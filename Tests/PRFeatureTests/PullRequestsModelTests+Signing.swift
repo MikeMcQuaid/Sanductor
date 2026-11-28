@@ -62,6 +62,29 @@ extension PullRequestsModelTests {
     }
 
     @Test
+    func `sign and push survives a refresh while confirming the same tip`() async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        model.tipSignature = .unsigned
+        var rebases = 0
+        model.performRebase = { _ in rebases += 1; return "origin/main" }
+        model.checkSignature = { _, _ in rebases > 0 }
+        var tipReads = 0
+        model.fetchTipCommit = { worktree in
+            tipReads += 1
+            if tipReads == 2 {
+                await model.refreshWorktreeFacts(worktree)
+            }
+            return "rebased"
+        }
+        var pushes = 0
+        model.performPush = { _ in pushes += 1; return .origin }
+
+        #expect(await model.publish())
+        #expect(rebases == 1)
+        #expect(pushes == 1)
+    }
+
+    @Test
     func `the second rebase also waits for its signature`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         var rebases = 0

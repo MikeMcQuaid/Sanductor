@@ -24,7 +24,7 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.
 - Saves prompts, attaches files and schedules recurring tasks per repo.
 - Groups work by repository or latest event, with unpushed commits, CI, reviews, dated blockers, bulk actions and alerts.
-- Edits code with syntax highlighting, fuzzy file search and shell tabs.
+- Edits highlighted code with file links, fuzzy search and shell tabs.
 - Starts tasks and checks blockers through Shortcuts and Siri, with an [iPhone companion](#-iphone-companion-app) and agent shortcut keys.
 
 ## 📋 Requirements

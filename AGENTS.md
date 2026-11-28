@@ -460,11 +460,10 @@ Hard-won on macOS 27 beta; check before assuming they expired.
   SwiftTerm. Shift or Option already worked: the encoder falls back
   to the key's own text as soon as a modifier is held. Recheck on a
   SwiftTerm upgrade.
-- An agent pane keeps no scrollback of its own, through
-  `changeScrollback(nil)`: herdr owns the history and answers a
-  scroll with a full repaint, so a local history filled up with
-  the screens those repaints replaced and the same output showed
-  two and three times over.
+- Agent panes disable local history with `changeScrollback(nil)`.
+  The wheel scrolls herdr's history or goes to a fullscreen agent.
+  Keeping local history saved the screens those repaints replaced
+  and showed output two and three times over.
 - `sanductor <file>` can be handed anything readable: a file
   belonging to no worktree opens in whichever worktree is on
   screen, and the editor takes an absolute path as the file

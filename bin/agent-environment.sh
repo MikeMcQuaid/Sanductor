@@ -1,4 +1,10 @@
 #!/bin/sh
+# Claude's classic renderer appends a copy of redrawn rows to herdr's scrollback on resize.
+case "${SANDUCTOR_WORKTREE_AGENT:-}" in
+  claude | 'claude '*) export CLAUDE_CODE_NO_FLICKER="${CLAUDE_CODE_NO_FLICKER:-1}" ;;
+  *) ;;
+esac
+
 # Git runs post-checkout inside a newly added worktree, including in another repository.
 # Named hooks coexist with the repository's hooks and apply only to this agent's processes.
 # The hook expands this in the agent's Git process.

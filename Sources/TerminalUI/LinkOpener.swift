@@ -184,6 +184,45 @@ public enum LinkOpener {
 public enum FileOpener {
     // MARK: Public
 
+    /// The link action for a document in the editor's Markdown preview.
+    @preconcurrency
+    @MainActor
+    public static func markdownLinks(in document: String, worktreePath: String) -> OpenURLAction {
+        OpenURLAction { link in
+            let path = link.path(percentEncoded: false)
+            guard link.scheme == nil || link.isFileURL,
+                  (link.host ?? "").isEmpty || (link.isFileURL && link.host == "localhost"),
+                  path.isEmpty == false, path.utf8.contains(0) == false
+            else {
+                LinkOpener.action(link)
+                return .handled
+            }
+
+            let worktree = URL(filePath: worktreePath, directoryHint: .isDirectory).standardizedFileURL
+            let source = URL(filePath: document, relativeTo: worktree).standardizedFileURL
+            let directory = source.deletingLastPathComponent()
+            let outside = document.hasPrefix("/")
+                && source.pathComponents.starts(with: worktree.pathComponents) == false
+            let scope = outside ? directory.path : worktreePath
+            let root = URL(filePath: scope).resolvingSymlinksInPath().pathComponents
+            let file = URL(filePath: path, relativeTo: directory).resolvingSymlinksInPath()
+            guard file.pathComponents.starts(with: root),
+                  (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            else {
+                ErrorLog.shared.report("Cannot open the linked file: " + link.relativeString)
+                return .discarded
+            }
+
+            open(
+                relativePath: file.pathComponents.dropFirst(root.count).joined(separator: "/"),
+                line: nil,
+                worktreePath: scope,
+                showingIn: worktreePath,
+            )
+            return .handled
+        }
+    }
+
     /// Runs the external editor command on absolute paths: a
     /// worktree's root, or the root and then a file in it, which an
     /// editor that takes a folder opens in that worktree's window.

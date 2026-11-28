@@ -290,17 +290,6 @@ public extension SessionService {
         }
     }
 
-    /// How much of a session's output a whole-output copy takes:
-    /// herdr's recent scrollback, which is what a person scrolled
-    /// through to want it.
-    static let copiedOutputLines = 5_000
-
-    /// A session's recent output, the hard wraps of the terminal's
-    /// width removed; nil when herdr cannot answer.
-    func readOutput(sessionName: String) async -> String? {
-        await herdr.readOutput(sessionName: sessionName, lines: Self.copiedOutputLines)
-    }
-
     /// Waits until a session's agent changes state or the wait
     /// times out; false means unchanged or no pane to watch.
     func waitForAgentChange(session: AgentSession, timeoutMilliseconds: Int) async -> Bool {

@@ -43,6 +43,21 @@ SANDUCTOR_EDITS='' AGENTIDE_EDITS=old /bin/sh -c \
 [[ ! -s "${scratch}/canonical.out" && ! -s "${scratch}/canonical.err" ]]
 echo 'Legacy environment compatibility tests passed'
 
+# Both the app and SSH source this file in the agent's worktree.
+agent_renderer() (
+  cd "${scratch}/workspace/repositories/example"
+  export SANDUCTOR_WORKTREE_AGENT="$1"
+  # shellcheck source=bin/agent-environment.sh
+  . "${OLDPWD}/bin/agent-environment.sh"
+  printenv CLAUDE_CODE_NO_FLICKER || true
+)
+unset CLAUDE_CODE_NO_FLICKER
+if [[ "$(agent_renderer 'claude --model test')" != 1 || "$(CLAUDE_CODE_NO_FLICKER=0 agent_renderer claude)" != 0 ||
+-n "$(agent_renderer codex)" ]]; then
+  echo 'Expected fullscreen for Claude, honouring an explicit renderer override' >&2
+  exit 1
+fi
+
 mkdir -p "${scratch}/script" "${scratch}/bin" "${scratch}/Sanductor.xcodeproj"
 cp bin/environment.sh "${scratch}/bin/"
 

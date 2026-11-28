@@ -32,7 +32,6 @@ public struct TerminalPaneView: View {
         isActive: Bool = true,
         stageAttachment: (@Sendable (PromptAttachment) throws -> String)? = nil,
         onCopyReply: (() async -> String?)? = nil,
-        onCopyAllOutput: (() async -> String?)? = nil,
         onProcessTerminated: (@MainActor () -> Void)? = nil,
         reattachRequest: Int = 0,
     ) {
@@ -42,7 +41,6 @@ public struct TerminalPaneView: View {
         self.isActive = isActive
         self.stageAttachment = stageAttachment
         self.onCopyReply = onCopyReply
-        self.onCopyAllOutput = onCopyAllOutput
         self.onProcessTerminated = onProcessTerminated
         ownerReattachRequest = reattachRequest
     }
@@ -64,7 +62,6 @@ public struct TerminalPaneView: View {
         self.isActive = isActive
         stageAttachment = nil
         onCopyReply = nil
-        onCopyAllOutput = nil
         self.onProcessTerminated = onProcessTerminated
         ownerReattachRequest = 0
     }
@@ -80,7 +77,6 @@ public struct TerminalPaneView: View {
                 isActive: isActive,
                 stageAttachment: stageAttachment,
                 onCopyReply: onCopyReply,
-                onCopyAllOutput: onCopyAllOutput,
                 clearRequest: clearShellRequest,
                 onProcessTerminated: onProcessTerminated,
                 onHandoff: { isHandedOff = $0 },
@@ -118,9 +114,6 @@ public struct TerminalPaneView: View {
     /// Reads the newest reply's Markdown, for agent panes.
     private let onCopyReply: (() async -> String?)?
 
-    /// Reads the whole recent output, for agent panes.
-    private let onCopyAllOutput: (() async -> String?)?
-
     private let onProcessTerminated: (@MainActor () -> Void)?
 }
 
@@ -147,7 +140,6 @@ struct TerminalRepresentable: NSViewRepresentable {
 
     let stageAttachment: (@Sendable (PromptAttachment) throws -> String)?
     let onCopyReply: (() async -> String?)?
-    let onCopyAllOutput: (() async -> String?)?
     let clearRequest: Int
     let onProcessTerminated: (@MainActor () -> Void)?
     let onHandoff: (Bool) -> Void
@@ -226,7 +218,6 @@ struct TerminalRepresentable: NSViewRepresentable {
             }
         }
         view.onCopyReply = onCopyReply
-        view.onCopyAllOutput = onCopyAllOutput
         applyTheme(to: view, context: context)
         // Hidden in AppKit's sense, not merely transparent: a pane
         // at opacity zero still draws every frame its agent sends,

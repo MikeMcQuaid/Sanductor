@@ -156,15 +156,16 @@ extension PullRequestsModel {
             try? await Task.sleep(for: .milliseconds(Self.signatureSettleMilliseconds))
             signed = await checkSignature(worktree, commit)
         }
-        let confirmationGeneration = stacking.factsGeneration
-        guard await fetchTipCommit(worktree) == commit, listedWorktree == worktree,
-              confirmationGeneration == stacking.factsGeneration
-        else {
-            return (target, .unread)
-        }
+        // A concurrent refresh owns the displayed facts and may have seen a newer tip.
+        var confirmationGeneration: Int
+        repeat {
+            confirmationGeneration = stacking.factsGeneration
+            guard await fetchTipCommit(worktree) == commit, listedWorktree == worktree, Task.isCancelled == false else {
+                return (target, .unread)
+            }
+        } while confirmationGeneration != stacking.factsGeneration
 
         let signature: TipSignature = signed ? .signed : .unsigned
-        // A concurrent refresh owns the displayed facts even when it saw the same tip.
         if verificationGeneration == confirmationGeneration {
             rebaseNeed = need
             tipSignature = signature
