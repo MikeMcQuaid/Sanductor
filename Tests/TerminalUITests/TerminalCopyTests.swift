@@ -94,29 +94,24 @@ struct TerminalCopyTests {
         view.copyPasteboard = .withUniqueName()
         defer { view.copyPasteboard.releaseGlobally() }
         view.onCopyReply = { "Use **bold** and `code`." }
-        await view.copyOutput(lastReply: true)?.value
+        await view.copyLastReply()?.value
         #expect(view.copyPasteboard.string(forType: .string) == "Use **bold** and `code`.")
         #expect(view.copyPasteboard.string(forType: .html)?.contains("<strong>bold</strong>") == true)
         #expect(view.menu(for: NSEvent())?.items.map(\.title).contains("Copy Last Reply") == true)
     }
 
-    @Test(arguments: [false, true])
-    func `a terminal copy preserves anything newer copied during the read`(allOutput: Bool) async {
+    @Test
+    func `a reply copy preserves anything newer copied during the read`() async {
         let view = PaneTerminalView(frame: .zero)
         view.copyPasteboard = .withUniqueName()
         defer { view.copyPasteboard.releaseGlobally() }
-        let read = {
+        view.onCopyReply = {
             // A selection is copied while the reply is being read.
             view.copyPasteboard.clearContents()
             view.copyPasteboard.setString("newer", forType: .string)
             return "older reply"
         }
-        if allOutput {
-            view.onCopyAllOutput = read
-        } else {
-            view.onCopyReply = read
-        }
-        await view.copyOutput(lastReply: allOutput == false)?.value
+        await view.copyLastReply()?.value
         #expect(view.copyPasteboard.string(forType: .string) == "newer")
     }
 
@@ -124,25 +119,9 @@ struct TerminalCopyTests {
     func `the items a pane adds to its menu are enabled`() {
         let view = PaneTerminalView(frame: .zero)
         view.onCopyReply = { nil }
-        view.onCopyAllOutput = { nil }
         view.onReattach = { /* Only the item's presence matters. */ }
-        let added = view.menu(for: NSEvent())?
-            .items
-            .filter { ["Copy Last Reply", "Copy All Output", "Reattach"].contains($0.title) } ?? []
-        #expect(added.count == 3)
-        #expect(added.allSatisfy { view.validateUserInterfaceItem($0) })
-    }
-
-    @Test
-    func `copy all output uses the same cleanup`() async {
-        let view = PaneTerminalView(frame: .zero)
-        view.reflowsCopies = true
-        view.copyPasteboard = .withUniqueName()
-        defer { view.copyPasteboard.releaseGlobally() }
-        view.onCopyAllOutput = {
-            "\u{0}▎ Hello\u{0}world\u{07}\u{2066}  \r\n  wrapped text\u{2069}  "
-        }
-        await view.copyOutput(lastReply: false)?.value
-        #expect(view.copyPasteboard.string(forType: .string) == "Hello world wrapped text")
+        let items = view.menu(for: NSEvent())?.items.filter { $0.isSeparatorItem == false } ?? []
+        #expect(items.map(\.title) == ["Copy", "Paste", "Copy Last Reply", "Reattach"])
+        #expect(items.suffix(2).allSatisfy { view.validateUserInterfaceItem($0) })
     }
 }

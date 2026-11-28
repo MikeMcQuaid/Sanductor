@@ -10,10 +10,6 @@ extension RootView {
     /// The agent terminal: copies are prose, so multi-line copies
     /// reflow for pasting into chat and pull request bodies.
     func agentTerminal(for session: AgentSession, in worktreePath: String, isActive: Bool) -> some View {
-        // The whole recent output from herdr: the local buffer holds
-        // only the screen, so a selection can never reach what was
-        // scrolled past.
-        let readAll: () async -> String? = { await dependencies.service.readOutput(sessionName: session.name) }
         func attach(size: (Int, Int)?) -> [String] {
             session.paneID.map { dependencies.service.attachCommand(paneID: $0, size: size) } ?? []
         }
@@ -24,7 +20,6 @@ extension RootView {
             isActive: isActive,
             stageAttachment: dependencies.service.stageDroppedFile,
             onCopyReply: { await dependencies.service.lastReply(agent: session.agent, in: worktreePath) },
-            onCopyAllOutput: readAll,
             reattachRequest: dependencies.dashboard.reattachRequests[session.name] ?? 0,
         )
         // A hair of room either side: the agent's own frames draw to

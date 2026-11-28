@@ -9,24 +9,14 @@ struct TerminalScrollRoutingTests {
 
     @Test(arguments: [false, true])
     func `wheel commands carry the cell under the pointer`(precise: Bool) throws {
-        let view = PaneTerminalView(frame: NSRect(x: 100, y: 30, width: 400, height: 203))
-        view.hideScroller()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 300),
-            styleMask: [],
-            backing: .buffered,
-            defer: false,
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView?.addSubview(view)
+        let window = makeWindow()
         defer { window.close() }
         var commands = [String]()
         view.onScroll = { upwards, lines, column, row in
             commands.append(HerdrTerminal.scrollCommand(upwards: upwards, lines: lines, column: column, row: row))
         }
         let cell = PaneTerminalView.cellSize(of: view)
-        let wheel = try wheelEvent(in: view, window: window, cell: cell)
-        wheel.type = .scrollWheel
+        let wheel = try wheelEvent(in: window, cell: cell)
         wheel.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: 3)
         var event = try #require(NSEvent(cgEvent: wheel))
         if precise {
@@ -60,9 +50,47 @@ struct TerminalScrollRoutingTests {
         #expect(commands.count == 1)
     }
 
+    @Test
+    func `a trackpad flick keeps its full distance after the fingers lift`() throws {
+        let window = makeWindow()
+        defer { window.close() }
+        let cell = PaneTerminalView.cellSize(of: view)
+        let wheel = try wheelEvent(in: window, cell: cell)
+        wheel.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        var counts = [Int]()
+        view.onScroll = { upwards, lines, _, _ in counts.append(upwards ? lines : -lines) }
+        let flick: [(CGMomentumScrollPhase, Int)] = [(.begin, 8), (.continuous, 4), (.continuous, 2)]
+        for (phase, lines) in flick {
+            wheel.timestamp += 8_000_000
+            wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(phase.rawValue))
+            wheel.setIntegerValueField(
+                .scrollWheelEventPointDeltaAxis1, value: Int64(ceil(CGFloat(lines) * cell.height)),
+            )
+            let event = try #require(NSEvent(cgEvent: wheel))
+            #expect(event.momentumPhase == (phase == .begin ? .began : .changed))
+            #expect(view.routeWheel(event) == nil)
+        }
+        #expect(counts == [8, 4, 2])
+    }
+
     // MARK: Private
 
-    private func wheelEvent(in view: PaneTerminalView, window: NSWindow, cell: CGSize) throws -> CGEvent {
+    private let view: PaneTerminalView = .init(frame: NSRect(x: 100, y: 30, width: 400, height: 203))
+
+    private func makeWindow() -> NSWindow {
+        view.hideScroller()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 300),
+            styleMask: [],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(view)
+        return window
+    }
+
+    private func wheelEvent(in window: NSWindow, cell: CGSize) throws -> CGEvent {
         let mouse = try #require(NSEvent.mouseEvent(
             with: .leftMouseDown,
             location: view.convert(NSPoint(x: 7.5 * cell.width, y: view.bounds.height - 4.5 * cell.height), to: nil),
@@ -74,6 +102,8 @@ struct TerminalScrollRoutingTests {
             clickCount: 1,
             pressure: 0,
         ))
-        return try #require(mouse.cgEvent)
+        let wheel = try #require(mouse.cgEvent)
+        wheel.type = .scrollWheel
+        return wheel
     }
 }

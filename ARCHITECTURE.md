@@ -316,6 +316,11 @@ A Mac controller attaches with the measured columns and rows. An
 unsized attach briefly switches the agent to 120 × 40, which can leave
 a second copy of a redrawn reply in scrollback at a different width.
 Hidden Mac agent panes retain their last viewport until they are shown.
+Interactive Claude launches and resumes default `CLAUDE_CODE_NO_FLICKER`
+to `1` in the shared agent environment. Claude scrolls its own
+conversation on the alternate screen and receives the trackpad's
+momentum through the same wheel reports. Its classic renderer can
+append rows at each new width to herdr's history even while idle.
 Keystrokes go back as `terminal.input`, resizes as `terminal.resize` and
 the wheel as `terminal.scroll`. The channel reads its client through
 the pipe's readability handler, never a blocking read: every mounted
@@ -390,16 +395,14 @@ Rules that follow from that shape:
   instead (`PaneTerminalView.routeKey`), clearing the selection as
   normal typing does. Enter, Clear, modified presses and any pane
   that turned the kitty keyboard protocol on keep SwiftTerm's encoding.
-- **Scrollback lives in herdr.** The pane keeps none
-  (`changeScrollback(nil)`), since a scroll answers with a repaint and a
-  local history filled with replaced screens showed output three times
-  over. Wheel requests carry the pointer's terminal column and row:
-  herdr forwards them to agents handling mouse input, or pages its own
+- **The local pane keeps no scrollback.** `changeScrollback(nil)`
+  prevents SwiftTerm from saving the screen each repaint replaces.
+  Wheel requests carry the pointer's terminal column and row.
+  herdr forwards them to agents handling mouse input or pages its own
   history otherwise. Omitting the position sent every wheel event to
   the top-left cell, outside Codex's conversation. The scroll indicator
-  is hidden. Copy All Output reads `pane read --source recent-unwrapped`,
-  because a selection can never reach what scrolled past. Known
-  limitation: herdr does not rewrap scrollback on resize.
+  is hidden. Lines the agent hard-wrapped in herdr's history keep
+  their original breaks on resize.
 - **Copy Last Reply takes the reply from the transcript.** The screen
   holds the agent's own rendering of its Markdown, which pastes as
   neither Markdown nor formatted text. The pane's menu and the session
@@ -432,7 +435,7 @@ Rules that follow from that shape:
   spaces, byte-order marks and trailing row padding before reflow,
   even for single-line selections.
   Zero-width joiners and variation selectors remain intact for Unicode
-  text and emoji. Rectangles and Copy All Output use the same cleanup.
+  text and emoji. Rectangular selections use the same cleanup.
   Option-drag copies a rectangle on the character grid; the held block
   also supplies Cmd-C and the Copy menu, without prose reflow.
   Starting a native selection clears both the held block
@@ -2076,7 +2079,9 @@ steps.
   stale twin, not a parent). Signing checks both rebase attempts after
   allowing verification to settle. Each verification names the commit
   it checks. Push enables only if that commit is still the listed
-  branch's tip. A failed retry invalidates its signature reading.
+  branch's tip. If a refresh starts during that final tip read, signing
+  reads the tip again before continuing to push. A failed rebase retry
+  invalidates its signature reading.
   A local rebase that hits unmerged entries leaves a conflict badge on
   the worktree after Git aborts, until its branch or base moves or a
   retry succeeds. A stack retry rebases onto a pinned commit and tracks
@@ -3672,6 +3677,10 @@ states without flattening the document. Interface and code fonts follow
 Settings, Textual highlights code with the shared token colours and
 links use the existing opener. Its attachment loader handles local and
 remote images, resolving relative images beside the previewed file.
+The editor resolves file links beside the Markdown document and opens
+them through the same file opener as the finder. A worktree document
+can link within its worktree, and a document opened from outside it
+can link within its own directory.
 PR conversations supply their repository URL so bare issue and pull
 request references such as `#1234` become links in prose, including
 comments and disclosures, while code and existing links stay intact.

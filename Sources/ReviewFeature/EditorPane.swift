@@ -223,6 +223,7 @@ public struct EditorPane: View {
             target = nil
             editorFilePath = ""
         }
+        .environment(\.openURL, FileOpener.markdownLinks(in: result.file, worktreePath: worktreePath))
         .id(result.id)
     }
 

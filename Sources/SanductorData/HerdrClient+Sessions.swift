@@ -255,15 +255,6 @@ public extension HerdrClient {
         return result?.succeeded == true
     }
 
-    /// A session's recent output, unwrapped; nil without a pane.
-    func readOutput(sessionName: String, lines: Int) async -> String? {
-        guard let row = try? await snapshotRows().first(where: { $0.sessionName == sessionName }) else {
-            return nil
-        }
-
-        return await readPane(paneID: row.paneID, lines: lines)
-    }
-
     /// The pane's shell process id, the root of everything the
     /// session runs, for resource usage.
     func shellPID(paneID: String) async -> Int? {

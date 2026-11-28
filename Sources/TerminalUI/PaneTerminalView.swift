@@ -49,12 +49,6 @@ final class PaneTerminalView: TerminalView {
     var activatedLink = false
     var commandClick = false
 
-    /// Reads the pane's whole recent output, for agent panes whose
-    /// local buffer holds only the rendered screen: a selection can
-    /// never cover what was scrolled past, this can. Nil hides the
-    /// menu item.
-    var onCopyAllOutput: (() async -> String?)?
-
     /// Reads the newest reply's Markdown, for agent panes: the
     /// screen holds only the agent's rendering of it, which pastes
     /// as neither Markdown nor formatted text. Nil hides the menu
@@ -145,18 +139,11 @@ final class PaneTerminalView: TerminalView {
         let pasteItem = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "")
         pasteItem.target = self
         menu.addItem(pasteItem)
-        if onCopyReply != nil || onCopyAllOutput != nil {
-            menu.addItem(.separator())
-        }
         if onCopyReply != nil {
+            menu.addItem(.separator())
             let replyItem = NSMenuItem(title: "Copy Last Reply", action: #selector(copyReply(_:)), keyEquivalent: "")
             replyItem.target = self
             menu.addItem(replyItem)
-        }
-        if onCopyAllOutput != nil {
-            let allItem = NSMenuItem(title: "Copy All Output", action: #selector(copyAllOutput(_:)), keyEquivalent: "")
-            allItem.target = self
-            menu.addItem(allItem)
         }
         if onReattach != nil {
             menu.addItem(.separator())
@@ -199,8 +186,7 @@ final class PaneTerminalView: TerminalView {
         switch item.action {
         // SwiftTerm refuses every action it does not know, which
         // greyed out the items this pane adds to its own menu.
-        case #selector(copyAllOutput(_:)),
-             #selector(copyReply(_:)),
+        case #selector(copyReply(_:)),
              #selector(reattach(_:)):
             true
 
@@ -308,20 +294,13 @@ final class PaneTerminalView: TerminalView {
         return nil
     }
 
-    /// Gives up the local scrollback: herdr owns an agent pane's
-    /// history and repaints the whole screen for every scroll, so
-    /// each repaint pushed the screen it replaced into SwiftTerm's
-    /// own history and the same output turned up two and three
-    /// times over. Nothing is lost, since scrolling asks herdr,
-    /// which has the real thing.
+    /// Repainted screens from herdr must never enter SwiftTerm's history.
     func dropLocalScrollback() {
         changeScrollback(nil)
     }
 
-    /// Hides the scroll indicator. An agent pane's scrollback lives
-    /// in herdr, which owns the scrolling, so the knob never moves
-    /// and only takes up room; SwiftTerm gives the reserved width
-    /// back to the terminal once it is hidden.
+    /// Remote scrolling leaves the local knob stationary. Hiding it
+    /// gives its width back to the terminal.
     func hideScroller() {
         for scroller in subviews.compactMap({ $0 as? NSScroller }) {
             scroller.isHidden = true
