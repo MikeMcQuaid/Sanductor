@@ -7,14 +7,15 @@
 #   DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD
 # - NOTARIZATION_KEY, the contents of an App Store Connect API .p8 key,
 #   with NOTARIZATION_KEY_ID and NOTARIZATION_ISSUER_ID
-# - optionally SANDUCTOR_DEVELOPER_ID_PROFILE, a base64 encoded Developer
-#   ID provisioning profile with iCloud, for iPhone alerts
+# - SANDUCTOR_DEVELOPER_ID_PROFILE, the base64 encoded Developer ID
+#   provisioning profile for Sanductor's iCloud container
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 : "${DEVELOPER_ID_APPLICATION_CERTIFICATE:?}"
 : "${DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD:?}"
+: "${SANDUCTOR_DEVELOPER_ID_PROFILE:?Set the iCloud-enabled Developer ID profile for Sanductor}"
 : "${NOTARIZATION_KEY:?}"
 : "${NOTARIZATION_KEY_ID:?}"
 : "${NOTARIZATION_ISSUER_ID:?}"
@@ -55,29 +56,62 @@ if [[ ! "${identity}" =~ ^[[:xdigit:]]{40}$ ]]; then
   exit 1
 fi
 
-entitlements=App/Sanductor.entitlements
-# iPhone alerts need iCloud, which a Developer ID app reaches only with
-# its provisioning profile embedded. codesign expands no build settings,
-# so the identifiers are written out from the profile, and releases use
-# CloudKit's Production environment where local builds use Development.
-if [[ -n "${SANDUCTOR_DEVELOPER_ID_PROFILE:-}" ]]; then
-  base64 --decode <<<"${SANDUCTOR_DEVELOPER_ID_PROFILE}" >"${scratch}/profile.provisionprofile"
-  security cms -D -i "${scratch}/profile.provisionprofile" >"${scratch}/profile.plist"
-  team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "${scratch}/profile.plist")"
-  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")"
-  cp "${scratch}/profile.provisionprofile" "${app}/Contents/embedded.provisionprofile"
-  entitlements="${scratch}/Sanductor.entitlements"
-  sed "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/${bundle_id}/" App/Sanductor-iCloud.entitlements >"${entitlements}"
-  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${team}.${bundle_id}" \
-    -c "Add :com.apple.developer.team-identifier string ${team}" \
-    -c "Set :com.apple.developer.icloud-container-environment Production" "${entitlements}"
+base64 --decode <<<"${SANDUCTOR_DEVELOPER_ID_PROFILE}" >"${app}/Contents/embedded.provisionprofile"
+security cms -D -i "${app}/Contents/embedded.provisionprofile" >"${scratch}/profile.plist"
+team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "${scratch}/profile.plist")"
+application="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "${scratch}/profile.plist")"
+bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")"
+if [[ "${bundle_id}" != com.mikemcquaid.Sanductor || "${application#*.}" != "${bundle_id}" ]]; then
+  echo 'The app and Developer ID profile must both be for com.mikemcquaid.Sanductor' >&2
+  exit 1
 fi
+entitlements="${scratch}/Sanductor.entitlements"
+sed "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/${bundle_id}/" App/Sanductor-iCloud.entitlements >"${entitlements}"
+/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string ${application}" \
+  -c "Add :com.apple.developer.team-identifier string ${team}" \
+  -c "Set :com.apple.developer.icloud-container-environment Production" "${entitlements}"
 
 # The ad hoc build carries the get-task-allow entitlement, which
 # notarisation rejects, so sign again from the source entitlements with
 # the hardened runtime and secure timestamp notarisation requires.
 codesign --force --sign "${identity}" --keychain "${keychain}" \
   --options runtime --timestamp --entitlements "${entitlements}" "${app}"
+codesign --display --entitlements - --xml "${app}" >"${scratch}/signed.plist"
+python3 - "${scratch}/profile.plist" "${scratch}/signed.plist" "${bundle_id}" "${identity}" <<'PYTHON'
+from fnmatch import fnmatchcase
+from hashlib import sha1
+import plistlib, sys
+
+with open(sys.argv[1], 'rb') as f:
+    profile = plistlib.load(f)
+with open(sys.argv[2], 'rb') as f:
+    signed = plistlib.load(f)
+identity = sys.argv[4].upper()
+certificates = [sha1(cert).hexdigest().upper() for cert in profile['DeveloperCertificates']]
+if identity not in certificates:
+    sys.exit(f'Developer ID profile does not include the signing certificate {identity} '
+             f'(profile certificates: {", ".join(certificates) or "none"}). '
+             'Regenerate SANDUCTOR_DEVELOPER_ID_PROFILE with the certificate in DEVELOPER_ID_APPLICATION_CERTIFICATE.')
+grants = profile['Entitlements']
+expected = {
+    'com.apple.application-identifier': grants['com.apple.application-identifier'],
+    'com.apple.developer.team-identifier': profile['TeamIdentifier'][0],
+    'com.apple.developer.icloud-container-identifiers': ['iCloud.' + sys.argv[3]],
+    'com.apple.developer.icloud-services': ['CloudKit'],
+    'com.apple.developer.icloud-container-environment': 'Production',
+}
+for key, value in expected.items():
+    if signed.get(key) != value:
+        sys.exit(f'Signed app must have {key} = {value}, found {signed.get(key)}')
+for name in ('icloud-container-identifiers', 'icloud-services', 'icloud-container-environment'):
+    key = 'com.apple.developer.' + name
+    patterns = grants.get(key, [])
+    if isinstance(patterns, str):
+        patterns = [patterns]
+    requested = expected[key] if name == 'icloud-container-environment' else expected[key][0]
+    if not any(fnmatchcase(requested, pattern) for pattern in patterns):
+        sys.exit(f'Developer ID profile must allow {key} = {requested}')
+PYTHON
 
 zip="$(script/zip)"
 key="${scratch}/notarization.p8"

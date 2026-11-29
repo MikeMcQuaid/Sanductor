@@ -2683,7 +2683,7 @@ The variables shell files and scripts can read or set:
 | `SANDUCTOR_COLOR` | you | forces colour in `sanductor`'s output where no terminal is detected |
 | `SANDUCTOR_PERFORMANCE_LOG` | you | turns the performance log on, as `script/performance-log on` does |
 | `SANDUCTOR_DEVELOPMENT_TEAM` | you, running `script/build`, `script/install` or `script/test` | the Apple team id: `script/build` signs the app for iCloud with it, which iPhone alerts need, and `script/test` signs the app and the App Intents runner alike, which the framework requires; unset, `script/build` uses the team `script/signing` finds, while `script/test` skips the bundle; set empty, builds stay ad hoc |
-| `SANDUCTOR_DEVELOPER_ID_PROFILE` | the release workflow, running `script/package` | a base64 encoded Developer ID provisioning profile with iCloud; set, the packaged app is signed for iCloud and embeds it |
+| `SANDUCTOR_DEVELOPER_ID_PROFILE` | CI and releases running `script/package` | the required base64 encoded Developer ID provisioning profile for Sanductor's iCloud container |
 | `SANDUCTOR_SKIP_INTENT_TESTS` | you, running `script/test` | leaves the App Intents bundle out even with a team set |
 | `SANDUCTOR_DRY_RUN` | you, running `sanductor new` | prints what it would make, or ask the app for, instead of doing it |
 
@@ -2983,8 +2983,8 @@ touch keychains or the host's profiles. `script/build` signs for iCloud with
 `App/Sanductor-iCloud.entitlements` whenever a team is found;
 `SANDUCTOR_DEVELOPMENT_TEAM` names another, or keeps the build ad hoc
 when set empty. A checkout without such a profile stays ad hoc.
-`script/package` signs for Developer ID when
-`SANDUCTOR_DEVELOPER_ID_PROFILE` holds a profile.
+`script/package` requires `SANDUCTOR_DEVELOPER_ID_PROFILE` to sign
+the downloadable Mac app for the Production CloudKit environment.
 
 Sessions are reachable over SSH as the sandbox user; the
 [iPhone setup instructions](README.md#-iphone-companion) cover building,
@@ -3327,13 +3327,14 @@ so that only the last needs credentials:
   its private key, with
   `DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD`, is imported into a
   temporary keychain. The script selects its one valid Developer ID
-  Application identity, signs the app from
-  `App/Sanductor.entitlements` with a hardened runtime and secure
-  timestamp, and restores the user's keychain list on exit. With
-  `SANDUCTOR_DEVELOPER_ID_PROFILE` set, it embeds that profile and signs
-  from `App/Sanductor-iCloud.entitlements` instead, naming the
-  container, application and team identifiers from the profile, which
-  `codesign` cannot expand itself.
+  Application identity and embeds `SANDUCTOR_DEVELOPER_ID_PROFILE`.
+  It signs from `App/Sanductor-iCloud.entitlements` with the profile's
+  application and team identifiers, a hardened runtime and a secure
+  timestamp. Before notarisation it checks the profile includes the
+  signing certificate and grants CloudKit access to
+  `iCloud.com.mikemcquaid.Sanductor` in Production. It verifies those
+  entitlements in the signed app and restores the user's keychain list
+  on exit.
   `NOTARIZATION_KEY`, the contents of an App Store Connect API key's
   `.p8` file, `NOTARIZATION_KEY_ID` and `NOTARIZATION_ISSUER_ID` send
   the zip to `notarytool`. The script saves the submission ID before
@@ -3670,7 +3671,9 @@ Once per team, before the first build that carries the entitlements:
 4. Create a **Developer ID** provisioning profile for macOS on the same
    App ID with the Developer ID Application certificate, base64 encode
    it and save it as the `SANDUCTOR_DEVELOPER_ID_PROFILE` Actions
-   secret. Without it releases stay as they were and hide the toggles.
+   secret. If packaging reports a certificate mismatch, regenerate the
+   profile with the certificate in `DEVELOPER_ID_APPLICATION_CERTIFICATE`
+   and replace `SANDUCTOR_DEVELOPER_ID_PROFILE`.
 
 Local builds need Xcode signed into the team (**Settings → Accounts**)
 so `-allowProvisioningUpdates` and
