@@ -50,6 +50,7 @@ extension MobileSession {
             block: block,
             pullRequest: entry.target.branch == branch ? entry.pullRequest : nil,
             lastEventAt: matches ? entry.lastEventAt : nil,
+            isAutofixRunning: entry.target.branch == branch && entry.isAutofixRunning == true,
             paneID: id,
             transcriptPath: matches ? entry.transcriptPath : nil,
         )

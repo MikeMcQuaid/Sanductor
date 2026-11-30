@@ -1,10 +1,50 @@
+import AppKit
 @testable import PRFeature
 import SanductorData
 import SanductorDomain
+import SwiftUI
 import Testing
 
-/// What the tab says about a pull request's checks around a push.
+/// How the tab presents a pull request's checks.
 extension PullRequestsModelTests {
+    @Test
+    func `scrolling completed checks mounts no idle progress indicators`() throws {
+        var pullRequest = summary(7, head: "feature")
+        pullRequest.checkDetails = (1 ... 160).map { job in
+            PullRequestCheck(
+                name: "Job " + String(job),
+                status: "COMPLETED",
+                conclusion: job.isMultiple(of: 4) ? "FAILURE" : "SUCCESS",
+                requirement: .required,
+                link: "https://github.com/o/r/actions/runs/1/job/" + String(job),
+                startedAt: Date(timeIntervalSince1970: 100),
+                completedAt: Date(timeIntervalSince1970: 200),
+            )
+        }
+        let pane = PullRequestChecksView(model: makeModel(), summary: pullRequest, filter: .init())
+        let host = NSHostingView(rootView: pane)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 360), styleMask: [], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+
+        func descendants(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { descendants($0) }
+        }
+        let scroll = try #require(descendants(host).compactMap { $0 as? NSScrollView }.first)
+        let document = try #require(scroll.documentView)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: document.bounds.height - scroll.contentView.bounds.height))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        host.layoutSubtreeIfNeeded()
+        let views = descendants(host)
+        #expect(views.contains { $0.toolTip == "Copy the log for Job 160" })
+        #expect(views.count { $0 is NSProgressIndicator } == 0)
+    }
+
     @Test
     func `a push paints the pull request's checks pending at once`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])

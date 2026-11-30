@@ -9,13 +9,13 @@ extension ReviewModel {
         do {
             let number = threadPullRequestNumber
             try await setThreadResolved(thread, thread.isResolved == false, number)
+            UtilityTabTarget.resolutionMarksChanged()
             if thread.outsideDiffReviewID != nil {
                 if threadPullRequestNumber == number, let index = threads.firstIndex(where: { $0.id == thread.id }) {
                     threads[index].isResolved = thread.isResolved == false
                 }
-                UtilityTabTarget.resolutionMarksChanged()
             } else {
-                await reloadThreads()
+                await reloadThreads(force: true)
             }
         } catch {
             report(error.localizedDescription)
@@ -23,8 +23,8 @@ extension ReviewModel {
         hasLoaded = true
     }
 
-    func reloadThreads() async {
-        let loaded = await fetchThreads()
+    func reloadThreads(force: Bool = false) async {
+        let loaded = await fetchThreads(force)
         guard Task.isCancelled == false else {
             return
         }

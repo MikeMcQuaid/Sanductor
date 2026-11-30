@@ -196,6 +196,14 @@ public struct PendingThreadResolution: Codable, Equatable, Sendable {
     public let fixCommit: String?
     public let autofixAttemptID: String?
     public var requested = false
+
+    // MARK: Internal
+
+    static func log(_ message: String, url: String, thread: String) {
+        PerformanceLog.recordMessage(
+            "Resolve on push " + url + " " + thread + ": " + message, isError: false, enabled: true,
+        )
+    }
 }
 
 // MARK: - AutofixAttempt

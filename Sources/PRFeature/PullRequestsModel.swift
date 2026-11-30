@@ -227,6 +227,7 @@ final class PullRequestsModel {
 
     var summaries: [PullRequestSummary] = []
     var isLoading = false
+    var logCopyProgress: String?
     /// Bumped per reload: a page fetch a reload overtook leaves the
     /// loading state and the page to it.
     var checkCopyGeneration = 0

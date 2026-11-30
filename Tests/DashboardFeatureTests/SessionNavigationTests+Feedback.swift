@@ -6,6 +6,37 @@ import SanductorDomain
 import Testing
 
 extension SessionNavigationTests {
+    @Test(arguments: [0, 1, nil] as [Int?])
+    func `a marked branch refreshes its published head when no outgoing commits remain`(ahead: Int?) throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let model = fixture.model
+        let worktree = try #require(model.groups.first?.items.first?.worktree)
+        let summary = PullRequestSummary(
+            number: 7,
+            title: "Work",
+            url: "https://github.com/o/r/pull/7",
+            headBranch: worktree.branch,
+            mergeable: "",
+            reviewDecision: "",
+            checks: "",
+        )
+        let path = worktree.repositoryPath
+        model.pullRequests.rememberBranchSummary(summary, repositoryPath: path, branch: worktree.branch)
+        try model.pullRequests.updateAutomation(repositoryPath: path, summary: summary) { state in
+            state.resolutions["thread"] = .init(head: "previous", commentID: "comment")
+        }
+        let key = PullRequestStore.summaryKey(repositoryPath: path, number: summary.number)
+        model.store.update { $0.fetchedAt[key] = Date() }
+        func groups(_ commits: Int?) -> [RepositoryGroup] {
+            let item = WorktreeItem(worktree: worktree, session: nil, isDirty: false, aheadOfUpstream: commits)
+            return [RepositoryGroup(repository: fixture.repository, items: [item])]
+        }
+        model.notifyChanges(from: groups(2), to: groups(ahead))
+        #expect((model.store.load().fetchedAt[key] == nil) == (ahead == 0))
+        #expect(model.pullRequests.pendingResolution(pullRequestURL: summary.url, threadID: "thread"))
+    }
+
     @Test
     func `manual repository refresh reloads its required jobs`() async {
         _ = NSApplication.shared
@@ -68,7 +99,10 @@ extension SessionNavigationTests {
         let fixture = Fixture()
         defer { fixture.close() }
         let model = fixture.model
-        let item = try #require(model.groups.first?.items.first)
+        let item = try #require(model.groups.first?.items.first).with(session: AgentSession(
+            name: "session", agent: .codexCLI, status: .running, paneID: "pane",
+        ))
+        model.groups[0].items[0] = item
         let summary = PullRequestSummary(
             number: 7,
             title: "Work",
@@ -89,10 +123,14 @@ extension SessionNavigationTests {
         state.startLoop()
         model.store.update { $0.pullRequestAutomation[key] = state }
         #expect(model.feedbackStatus(for: item) == state.statusSummary)
+        model.cacheSidebar(model.groups)
+        #expect(model.publishedSidebar.first?.entries.first?.isAutofixRunning == true)
         state.isAutomatic = false
         state.loopResult = .finished
         model.store.update { $0.pullRequestAutomation[key] = state }
         #expect(model.feedbackStatus(for: item) == nil)
+        model.cacheSidebar(model.groups)
+        #expect(model.publishedSidebar.first?.entries.first?.isAutofixRunning == nil)
         state = PullRequestAutomation(repositoryPath: "/another-checkout", number: 7, url: url)
         state.startLoop()
         model.store.update { $0.pullRequestAutomation[key] = state }

@@ -30,11 +30,13 @@ extension GitHubClient {
             throw CheckJobUnavailable()
         }
 
-        let result = try await gh(
-            ["run", "view", String(runID), "--repo", repository, "--json", "jobs", "--jq", ".jobs"],
-            in: repositoryPath,
-        )
-        let jobs = try JSONDecoder().decode([RunJob].self, from: Data(result.standardOutput.utf8))
+        let jobs = try await runJobReads.run(key: [repositoryPath, repository, String(runID)]) {
+            let result = try await gh(
+                ["run", "view", String(runID), "--repo", repository, "--json", "jobs", "--jq", ".jobs"],
+                in: repositoryPath,
+            )
+            return try JSONDecoder().decode([RunJob].self, from: Data(result.standardOutput.utf8))
+        }
         let linked = jobs.filter { job in
             guard let link = job.url, let jobRepository = GitHubRemote.fullName(ofURL: link),
                   jobRepository.caseInsensitiveCompare(repository) == .orderedSame

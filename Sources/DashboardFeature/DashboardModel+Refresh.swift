@@ -213,10 +213,10 @@ public extension DashboardModel {
         if isStatusMode {
             startStatusDetailsRefresh()
         }
-        cacheSidebar(groups)
         if await service.refreshPullRequestAutomation(groups: groups) {
             UtilityTabTarget.pullRequestCacheChanged()
         }
+        cacheSidebar(groups)
         notifyFeedbackChanges()
     }
 

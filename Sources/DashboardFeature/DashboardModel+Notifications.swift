@@ -14,7 +14,24 @@ extension DashboardModel {
         // Uniquing, not trapping: duplicate ids would crash the poll.
         let oldItems = Dictionary(old.flatMap(\.items).map { ($0.id, $0) }) { first, _ in first }
         for item in new.flatMap(\.items) {
-            guard let session = item.session, let previous = oldItems[item.id] else {
+            guard let previous = oldItems[item.id] else {
+                continue
+            }
+
+            if previous.worktree.branch == item.worktree.branch, (previous.aheadOfUpstream ?? 0) > 0,
+               item.aheadOfUpstream == 0, let summary = pullRequest(for: item),
+               let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: summary.url)],
+               state.resolutions.isEmpty == false
+            {
+                PerformanceLog.recordMessage(
+                    "Resolve on push " + summary.url + ": no unpushed commits remain on " + item.worktree.branch
+                        + "; checking the published head",
+                    isError: false,
+                    enabled: true,
+                )
+                pullRequests.invalidate(repositoryPath: item.worktree.repositoryPath, number: summary.number)
+            }
+            guard let session = item.session else {
                 continue
             }
 

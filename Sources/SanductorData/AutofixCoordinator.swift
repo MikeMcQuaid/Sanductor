@@ -2,6 +2,7 @@ import Foundation
 import SanductorDomain
 
 actor AutofixCoordinator {
+    var observedResolutionHeads: [String: String] = [:]
     var isRefreshing = false
     var lastReported: [String: PullRequestAutomation] = [:]
 
@@ -18,7 +19,9 @@ actor AutofixCoordinator {
 
         isRefreshing = true
         defer { isRefreshing = false }
-        for (key, state) in store.load().pullRequestAutomation where state.needsRefresh {
+        let states = store.load().pullRequestAutomation
+        observedResolutionHeads = observedResolutionHeads.filter { states[$0.key]?.resolutions.isEmpty == false }
+        for (key, state) in states where state.needsRefresh {
             do {
                 let context = AutofixContext(key: key, store: store, driver: driver)
                 try await reconcile(context: context)
@@ -37,7 +40,10 @@ actor AutofixCoordinator {
         let store = context.store
         let driver = context.driver
         guard let state = store.load().pullRequestAutomation[key],
-              let summary = try await driver.summary(state, false), state.matches(summary),
+              let cached = try await driver.summary(state, false), state.matches(cached),
+              let summary = cached.state != "OPEN" && state.resolutions.isEmpty == false
+              ? try await driver.summary(state, true) : cached,
+              state.matches(summary),
               let head = summary.headCommit
         else {
             store.update { value in
@@ -48,7 +54,18 @@ actor AutofixCoordinator {
             return
         }
         guard summary.state == "OPEN" else {
+            guard ["CLOSED", "MERGED"].contains(summary.state) else {
+                return
+            }
+
             store.update { value in
+                guard value.pullRequestAutomation[key] == state else {
+                    return
+                }
+
+                for thread in state.resolutions.keys {
+                    PendingThreadResolution.log("PR " + summary.state + " at " + head, url: state.url, thread: thread)
+                }
                 value.pullRequestAutomation[key]?.pending = "Pull request is closed"
                 value.pullRequestAutomation[key]?.isAutomatic = false
                 value.pullRequestAutomation[key]?.attempt = nil

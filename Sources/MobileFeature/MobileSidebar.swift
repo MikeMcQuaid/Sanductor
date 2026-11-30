@@ -147,35 +147,44 @@
 
         private func sessionButton(_ session: MobileSession) -> some View {
             VStack(alignment: .leading, spacing: 0) {
-                Button { model.selection = session } label: {
-                    HStack(alignment: .top, spacing: Self.titleSpacing) {
-                        if model.sidebarEntry(for: session)?.block != nil {
-                            Image(systemName: "hand.raised.fill")
-                                .foregroundStyle(.orange)
-                                .accessibilityLabel("Blocked")
-                                .frame(width: Self.agentIconSize)
-                        } else {
-                            SessionStatusIcon(status: .running, activity: session.activity)
-                                .interfaceFont(.callout)
-                                .frame(width: Self.agentIconSize)
-                        }
-                        Text(session.branch).font(nameStyle.font).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(.primary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    if let entry = model.sidebarEntry(for: session) {
-                        Button(entry.block == nil ? "Block…" : "Edit block…") {
-                            pendingExistingBlock = entry.block
-                            pendingBlock = entry.target
-                        }
-                    }
-                }
+                sessionTitle(session, entry: model.sidebarEntry(for: session))
                 sessionLabel(session)
                     .padding(.leading, Self.agentIconSize + Self.titleSpacing)
+            }
+        }
+
+        private func sessionTitle(_ session: MobileSession, entry: SidebarEntry?) -> some View {
+            Button { model.selection = session } label: {
+                HStack(alignment: .top, spacing: Self.titleSpacing) {
+                    if entry?.block != nil {
+                        Image(systemName: "hand.raised.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Blocked")
+                            .frame(width: Self.agentIconSize)
+                    } else {
+                        SessionStatusIcon(status: .running, activity: session.activity)
+                            .interfaceFont(.callout)
+                            .frame(width: Self.agentIconSize)
+                    }
+                    Text(session.branch).font(nameStyle.font).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if entry?.isAutofixRunning == true {
+                        FeedbackLoopIcon(isRunning: true)
+                            .interfaceFont(.caption)
+                            .accessibilityLabel("Autofix running")
+                    }
+                }
+                .foregroundStyle(.primary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if let entry {
+                    Button(entry.block == nil ? "Block…" : "Edit block…") {
+                        pendingExistingBlock = entry.block
+                        pendingBlock = entry.target
+                    }
+                }
             }
         }
 

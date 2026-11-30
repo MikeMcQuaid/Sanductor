@@ -19,7 +19,7 @@ final class ReviewModel {
         git: GitClient,
         baseRefProvider: @escaping () async -> String? = { nil },
         draftMessage: @escaping () async -> String? = { nil },
-        fetchThreads: @escaping () async -> (number: Int?, threads: [ReviewThread]) = { (nil, []) },
+        fetchThreads: @escaping (_ force: Bool) async -> (number: Int?, threads: [ReviewThread]) = { _ in (nil, []) },
         setThreadResolved: @escaping (ReviewThread, Bool, Int?) async throws -> Void = { _, _, _ in
             // Without GitHub wiring resolve toggles are no-ops.
         },
@@ -107,7 +107,7 @@ final class ReviewModel {
     /// Internal, since the edits extension file resets files through it.
     let git: GitClient
 
-    let fetchThreads: () async -> (number: Int?, threads: [ReviewThread])
+    let fetchThreads: (_ force: Bool) async -> (number: Int?, threads: [ReviewThread])
     let setThreadResolved: (ReviewThread, Bool, Int?) async throws -> Void
 
     /// Shared with the reload and status extensions; not display state.

@@ -229,6 +229,7 @@ extension DashboardModel {
                         pullRequest: pullRequest(for: item).map(SidebarPullRequest.init),
                         lastEventAt: state.date,
                         hasUnpushedCommits: state.needsPush,
+                        isAutofixRunning: feedbackStatus(for: item) != nil,
                         paneID: item.session?.paneID,
                         transcriptPath: item.session?.transcriptPath,
                     )

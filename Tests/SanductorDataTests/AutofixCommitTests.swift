@@ -5,6 +5,24 @@ import Testing
 
 struct AutofixCommitTests {
     @Test
+    func `autofix completion preserves a manual next-push mark on an addressed thread`() async throws {
+        let fixture = try AutofixFixture()
+        let mark = PendingThreadResolution(head: "head", commentID: "comment")
+        fixture.store.update { value in
+            value.pullRequestAutomation[AutofixFixture.key]?.isAutomatic = true
+            value.pullRequestAutomation[AutofixFixture.key]?.autofixReviews = true
+            value.pullRequestAutomation[AutofixFixture.key]?.resolutions["thread"] = mark
+        }
+        await fixture.update { $0.comments = [AutofixFixture.thread("thread")]; $0.writers = ["human"] }
+        let driver = await fixture.driver()
+        let coordinator = AutofixCoordinator()
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        await fixture.complete(addressed: ["thread"])
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        #expect(fixture.store.load().pullRequestAutomation[AutofixFixture.key]?.resolutions["thread"] == mark)
+    }
+
+    @Test
     func `restarting handled CI with uncommitted fixes recovers only the commit step`() async throws {
         let fixture = try AutofixFixture()
         fixture.store.update { metadata in

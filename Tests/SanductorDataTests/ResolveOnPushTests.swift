@@ -43,6 +43,9 @@ struct ResolveOnPushTests {
         #expect(requests.pendingResolution(pullRequestURL: summary.url + "0", threadID: thread.id) == false)
         try await requests.toggleResolveOnPush(repositoryPath: "/repo", summary: summary, thread: thread)
         #expect(store.load().pullRequestAutomation[key]?.resolutions.isEmpty == true)
+        try await requests.markResolveOnPush(repositoryPath: "/repo", summary: summary, thread: thread)
+        #expect(requests.didSetThreadResolved(thread, repositoryPath: "/repo", number: summary.number) == nil)
+        #expect(requests.pendingResolution(pullRequestURL: summary.url, threadID: thread.id) == false)
     }
 }
 

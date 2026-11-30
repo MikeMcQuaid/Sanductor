@@ -2,11 +2,46 @@ import AppKit
 import Foundation
 @testable import PRFeature
 import SanductorData
+import SanductorDomain
 import TerminalUI
 import Testing
 
 /// Complete failing logs and recoverable failures from the copy action.
 extension PullRequestsModelTests {
+    @Test
+    func `bulk log reads overlap and keep check order`() async throws {
+        let model = makeModel()
+        var selected = summary(1, head: "feature")
+        selected.checkDetails = (1 ... 8).map { job in
+            PullRequestCheck(
+                name: String(job),
+                status: "COMPLETED",
+                conclusion: "FAILURE",
+                requirement: .required,
+                link: "https://github.com/o/r/actions/runs/1/job/" + String(job),
+            )
+        }
+        model.setIncludesOptionalLogs(true, for: selected)
+        var active = 0
+        var peak = 0
+        model.fetchCheckLog = { check, _ in
+            active += 1
+            peak = max(peak, active)
+            defer { active -= 1 }
+            try await Task.sleep(for: .milliseconds(check.name == "1" ? 80 : 5))
+            return CheckLogDocument(check.name)
+        }
+        var progress = [Int]()
+        let logs = try await model.failingLogs(for: selected) { completed, total in
+            #expect(total == 8)
+            progress.append(completed)
+        }
+        #expect(progress == Array(0 ... 8))
+        #expect(peak > 1 && peak <= 4)
+        let expected = (1 ... 8).lazy.map { "## \($0)\n\($0)" }.joined(separator: "\n\n")
+        #expect(logs == expected)
+    }
+
     @Test(arguments: [false, true])
     func `copying logs clears stale clipboard contents before fetching`(fails: Bool) async {
         let pasteboard = NSPasteboard.withUniqueName()

@@ -8,6 +8,25 @@ struct TerminalScrollRoutingTests {
     // MARK: Internal
 
     @Test(arguments: [false, true])
+    func `terminals skip window hit testing when scrolling another pane`(hidden: Bool) throws {
+        let window = makeWindow()
+        defer { window.close() }
+        let wheel = try wheelEvent(in: window, cell: PaneTerminalView.cellSize(of: view))
+        let event = try #require(NSEvent(cgEvent: wheel))
+        let neighbour = HitTestCounter(frame: window.contentLayoutRect)
+        window.contentView?.addSubview(neighbour)
+        view.onScroll = { _, _, _, _ in Issue.record("Scrolling another pane reached the terminal") }
+        if hidden {
+            view.setActive(false)
+        } else {
+            view.setFrameOrigin(NSPoint(x: event.locationInWindow.x + 1, y: 0))
+        }
+        let hits = neighbour.hits
+        #expect(view.routeWheel(event) === event)
+        #expect(neighbour.hits == hits)
+    }
+
+    @Test(arguments: [false, true])
     func `wheel commands carry the cell under the pointer`(precise: Bool) throws {
         let window = makeWindow()
         defer { window.close() }
@@ -74,6 +93,23 @@ struct TerminalScrollRoutingTests {
     }
 
     // MARK: Private
+
+    private final class HitTestCounter: NSView {
+        // MARK: Lifecycle
+
+        deinit {
+            // Only counts hits during the test.
+        }
+
+        // MARK: Internal
+
+        var hits = 0
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            hits += 1
+            return super.hitTest(point)
+        }
+    }
 
     private let view: PaneTerminalView = .init(frame: NSRect(x: 100, y: 30, width: 400, height: 203))
 

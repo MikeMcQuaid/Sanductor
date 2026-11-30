@@ -27,10 +27,18 @@ public extension PullRequestStore {
     func toggleResolveOnPush(repositoryPath: String, summary: PullRequestSummary, thread: ReviewThread) async throws {
         let threadID = thread.resolveID
         let key = PullRequestAutomation.key(for: summary.url)
-        if store.load().pullRequestAutomation[key]?.resolutions[threadID] != nil {
-            try store.updatePersisting { $0.pullRequestAutomation[key]?.resolutions[threadID] = nil }
+        if let mark = store.load().pullRequestAutomation[key]?.resolutions[threadID] {
+            PendingThreadResolution.log("Cancel clicked, marked head " + mark.head, url: summary.url, thread: threadID)
+            try store.updatePersisting { metadata in
+                if metadata.pullRequestAutomation[key]?.resolutions[threadID] == mark {
+                    metadata.pullRequestAutomation[key]?.resolutions[threadID] = nil
+                }
+            }
             return
         }
+        PendingThreadResolution.log(
+            "Mark clicked, displayed head " + (summary.headCommit ?? "unknown"), url: summary.url, thread: threadID,
+        )
         try await markResolveOnPush(repositoryPath: repositoryPath, summary: summary, thread: thread)
     }
 
@@ -49,7 +57,8 @@ public extension PullRequestStore {
             throw SessionServiceError("The pull request is closed. Its conversations cannot be marked Resolve on push.")
         }
         guard let head = fresh.headCommit, head.isEmpty == false,
-              threadID.isEmpty == false, thread.isResolved == false, let latest = thread.comments.last?.id
+              threadID.isEmpty == false, thread.isResolved == false, let latest = thread.comments.last?.id,
+              latest.isEmpty == false
         else {
             throw SessionServiceError("The pull request is still loading. Try marking this conversation again shortly.")
         }
@@ -57,6 +66,9 @@ public extension PullRequestStore {
         try updateAutomation(repositoryPath: repositoryPath, summary: fresh) { state in
             if state.resolutions[threadID] == nil {
                 state.resolutions[threadID] = PendingThreadResolution(head: head, commentID: latest)
+                PendingThreadResolution.log(
+                    "Marking at " + head + ", comment " + latest, url: fresh.url, thread: threadID,
+                )
             }
         }
     }
