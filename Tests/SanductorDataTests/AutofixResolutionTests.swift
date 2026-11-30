@@ -4,6 +4,45 @@ import Testing
 
 struct AutofixResolutionTests {
     @Test
+    func `a stale closed PR cannot discard marks on a reopened PR`() async throws {
+        let fixture = try AutofixFixture()
+        fixture.store.update { value in
+            value.pullRequestAutomation[AutofixFixture.key]?.resolutions["thread"] = .init(
+                head: "head", commentID: "comment",
+            )
+        }
+        await fixture.update { state in
+            state.cachedPRState = "CLOSED"
+            state.freshHead = "pushed"
+            state.comments = [AutofixFixture.thread("thread")]
+        }
+        await AutofixCoordinator().refresh(store: fixture.store, driver: fixture.driver())
+        #expect(await fixture.state.resolutions == ["thread"])
+    }
+
+    @Test
+    func `a missing latest comment is no evidence to discard a mark after pushing`() async throws {
+        let fixture = try AutofixFixture()
+        fixture.store.update { value in
+            value.pullRequestAutomation[AutofixFixture.key]?.resolutions["thread"] = .init(
+                head: "head", commentID: "comment",
+            )
+        }
+        await fixture.update { value in
+            value.head = "pushed"
+            value.freshHead = "pushed"
+            value.comments = [ReviewThread(id: "thread", path: "file", line: nil, isResolved: false, comments: [])]
+        }
+        let driver = await fixture.driver()
+        let coordinator = AutofixCoordinator()
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        #expect(fixture.store.load().pullRequestAutomation[AutofixFixture.key]?.resolutions["thread"] != nil)
+        await fixture.update { $0.comments = [AutofixFixture.thread("thread")] }
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        #expect(await fixture.state.resolutions == ["thread"])
+    }
+
+    @Test
     func `a late conversation read preserves only newly confirmed resolutions`() {
         let incoming = [AutofixFixture.thread("fixed"), AutofixFixture.thread("reopened")]
         var reopened = incoming[1]

@@ -73,7 +73,7 @@ extension ReviewModel {
                     }
                     originalMessage = message
                 }
-                let loaded = await fetchThreads()
+                let loaded = await fetchThreads(false)
                 try checkReload(generation)
                 (threadPullRequestNumber, threads) = loaded
             }

@@ -9,6 +9,49 @@ struct ReviewThreadRowTests {
     // MARK: Internal
 
     @Test
+    func `a pending conversation resolves directly from its collapsed header`() async throws {
+        var resolved = false
+        let host = NSHostingView(rootView: ReviewThreadRow(
+            thread: ReviewThread(id: "thread", path: "file.swift", line: 1, isResolved: false, comments: []),
+            onToggleResolved: { resolved = true },
+            onToggleResolveOnPush: { Issue.record("The mark should not be cancelled") },
+            isPendingResolution: true,
+        ))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 80), styleMask: [], backing: .buffered, defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        func resolveTooltip(_ view: NSView) -> NSView? {
+            if view.toolTip == "Resolve on GitHub" {
+                view
+            } else {
+                view.subviews.lazy.compactMap(resolveTooltip).first
+            }
+        }
+        await settle(host) { resolveTooltip(host) != nil }
+        let button = try #require(resolveTooltip(host))
+        let location = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            try window.sendEvent(#require(NSEvent.mouseEvent(
+                with: type,
+                location: location,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1,
+            )))
+        }
+        await settle(host) { resolved }
+        #expect(resolved)
+    }
+
+    @Test
     func `outside diff findings offer local resolution without resolve on push`() async throws {
         func finding(resolveID: String, actions: Bool) -> some View {
             ReviewThreadRow(

@@ -5,6 +5,8 @@ import TerminalUI
 
 /// Copies complete job diagnostics through the shared paste-size limit.
 extension PullRequestsModel {
+    typealias LogProgress = @MainActor @Sendable (Int, Int) -> Void
+
     func copyCheckLog(
         _ check: PullRequestCheck, for summary: PullRequestSummary, to clipboard: ClipboardCopy,
     ) async -> Bool {
@@ -64,35 +66,41 @@ extension PullRequestsModel {
     nonisolated static func copyableFailingChecks(
         in summary: PullRequestSummary, includeOptional: Bool = false,
     ) -> [PullRequestCheck] {
-        (summary.checkDetails ?? []).filter { check in
-            check.canReadLog && (includeOptional
+        let required = Set(summary.failingCheckLinks)
+        return (summary.checkDetails ?? []).filter { check in
+            (includeOptional
                 ? ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"]
                 .contains(check.conclusion)
-                : summary.failingCheckLinks.contains(check.link))
+                : required.contains(check.link)) && check.canReadLog
         }
     }
 
     /// Every selected failing job's diagnostics under its heading.
     @concurrent
-    func failingLogs(for summary: PullRequestSummary, failedStepsOnly: Bool = true) async throws -> String {
+    func failingLogs(
+        for summary: PullRequestSummary,
+        failedStepsOnly: Bool = true,
+        progress: LogProgress? = nil,
+    ) async throws -> String {
         if summary.checkDetails != nil {
-            var logs = [String]()
-            var unreadable: any Error?
             let includeOptional = await includesOptionalLogs(for: summary)
-            for check in Self.copyableFailingChecks(in: summary, includeOptional: includeOptional) {
+            let checks = Self.copyableFailingChecks(in: summary, includeOptional: includeOptional)
+            let logs = try await Self.readLogs(checks, progress: progress) { check in
+                let document: CheckLogDocument?
                 do {
-                    let document = try await fetchCheckLog(check, failedStepsOnly)
-                    logs.append("## " + check.name + "\n" + document.plainText(showTimestamps: false))
-                } catch {
-                    if check.conclusion != "CANCELLED" || error is GitHubClient.JobLogUnavailable == false {
-                        unreadable = unreadable ?? error
-                    }
+                    document = try await self.fetchCheckLog(check, failedStepsOnly)
+                } catch is GitHubClient.JobLogUnavailable where check.conclusion == "CANCELLED" {
+                    document = nil
                 }
+                return document.map { "## " + check.name + "\n" + $0.plainText(showTimestamps: false) }
+            }
+            if logs.isEmpty == false {
+                return logs.joined(separator: "\n\n")
             }
             let selected = (summary.checkDetails ?? []).filter { check in
                 includeOptional || summary.failingCheckLinks.contains(check.link)
             }
-            if logs.isEmpty, unreadable == nil, selected.isEmpty == false,
+            if selected.isEmpty == false,
                selected.allSatisfy({ check in
                    check.isComplete && ["CANCELLED", "SKIPPED", "SUCCESS", "NEUTRAL"].contains(check.conclusion)
                }),
@@ -100,42 +108,59 @@ extension PullRequestsModel {
             {
                 return "Cancelled or skipped checks produced no logs."
             }
-            guard logs.isEmpty == false else {
-                throw unreadable ?? GitHubClient.RunLogsUnavailable(
-                    failedJobs: summary.failingCheckLinks.count,
-                    links: summary.failingCheckLinks,
-                )
-            }
-
-            return logs.joined(separator: "\n\n")
+            throw GitHubClient.RunLogsUnavailable(
+                failedJobs: summary.failingCheckLinks.count, links: summary.failingCheckLinks,
+            )
         }
-        return try await failingRunLogs(for: summary)
-    }
-
-    /// Older cached summaries only identify runs, so ask gh for their failed steps.
-    @concurrent
-    private func failingRunLogs(for summary: PullRequestSummary) async throws -> String {
-        var runs = [String]()
-        var unreadable: any Error?
-        for runID in Self.runIDs(in: summary.failingCheckLinks) {
-            // A run with nothing to give is skipped, not fatal: what
-            // the other runs already have is what the prompt wants,
-            // and only every run coming back empty is worth saying.
-            let log: String
-            do {
-                log = try await fetchFailedRunLog(runID)
-            } catch {
-                unreadable = unreadable ?? error
-                continue
-            }
-
-            runs.append("## Run " + String(runID) + "\n" + log)
+        let runs = try await Self.readLogs(Self.runIDs(in: summary.failingCheckLinks), progress: progress) { runID in
+            try await "## Run " + String(runID) + "\n" + self.fetchFailedRunLog(runID)
         }
         guard runs.isEmpty == false else {
-            throw unreadable ?? GitHubClient.RunLogsUnavailable(failedJobs: 0)
+            throw GitHubClient.RunLogsUnavailable(failedJobs: 0)
         }
 
         return runs.joined(separator: "\n\n")
+    }
+
+    /// Limit simultaneous downloads while keeping paste order independent of completion order.
+    @concurrent
+    private static func readLogs<Item: Sendable>(
+        _ items: [Item],
+        progress: LogProgress?,
+        read: @escaping @Sendable (Item) async throws -> String?,
+    ) async throws -> [String] {
+        typealias LogResult = (index: Int, result: Result<String?, any Error>)
+        let readAt: @Sendable (Int) async -> LogResult = { index in
+            do {
+                return try await (index, .success(read(items[index])))
+            } catch {
+                return (index, .failure(error))
+            }
+        }
+        let limit = 4
+        await progress?(0, items.count)
+        let results = await withTaskGroup(of: LogResult.self) { group in
+            for index in 0 ..< min(limit, items.count) {
+                group.addTask { await readAt(index) }
+            }
+            var results = [LogResult]()
+            for await result in group {
+                results.append(result)
+                await progress?(results.count, items.count)
+                let next = limit + results.count - 1
+                if next < items.count {
+                    group.addTask { await readAt(next) }
+                }
+            }
+            return results.sorted { $0.index < $1.index }
+        }
+        let logs = results.compactMap { try? $0.result.get() }
+        if logs.isEmpty {
+            for result in results {
+                _ = try result.result.get()
+            }
+        }
+        return logs
     }
 
     /// Copies the failing logs to the clipboard; false opens the
@@ -144,6 +169,10 @@ extension PullRequestsModel {
     func copyFailingLogs(_ summary: PullRequestSummary, to clipboard: ClipboardCopy, failedStepsOnly: Bool = true)
         async -> Bool
     {
+        guard logCopyProgress == nil else {
+            return false
+        }
+
         let links = includesOptionalLogs(for: summary)
             ? (summary.checkDetails ?? []).map(\.link) : summary.failingCheckLinks
         let runs = Self.runIDs(in: links)
@@ -152,8 +181,12 @@ extension PullRequestsModel {
             return false
         }
 
+        logCopyProgress = "Copying"
+        defer { logCopyProgress = nil }
         do {
-            let text = try await failingLogs(for: summary, failedStepsOnly: failedStepsOnly)
+            let text = try await failingLogs(for: summary, failedStepsOnly: failedStepsOnly) { completed, total in
+                self.logCopyProgress = "Copying " + String(completed) + "/" + String(total)
+            }
             let prefix = feedbackPrefix(for: summary)
             guard await clipboard.writeText({ [preparePrompt] in
                 try preparePrompt(prefix + text)

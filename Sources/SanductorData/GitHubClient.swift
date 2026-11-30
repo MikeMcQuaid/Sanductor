@@ -225,6 +225,7 @@ public struct GitHubClient: Sendable {
     static let statusFields =
         "mergeable,reviewDecision,statusCheckRollup,autoMergeRequest,closedAt,updatedAt,reviewRequests,latestReviews"
 
+    let runJobReads: PullRequestReads<[RunJob]> = .init()
     let runner: any ProcessRunner
     var mergePolling: MergePolling = .init()
 

@@ -121,8 +121,8 @@ public struct PullRequestCheck: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var canRerun: Bool {
-        isComplete && runID != nil && jobID != nil
-            && ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"]
+        isComplete && ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"]
             .contains(conclusion)
+            && runID != nil && jobID != nil
     }
 }

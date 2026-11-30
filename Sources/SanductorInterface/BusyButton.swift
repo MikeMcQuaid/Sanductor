@@ -164,9 +164,7 @@ public struct BusyButton: View {
                 isBusy = false
             }
         } label: {
-            // Both states render and the hidden one keeps its size,
-            // so a press never resizes the button and the row never
-            // shuffles; while busy a spinner takes the icon's slot.
+            // Reserve both labels' space so a press never resizes the row.
             ZStack {
                 stateLabel(text: title, spinning: false, rich: richTitle)
                     .opacity(isBusy ? 0 : 1)
@@ -184,9 +182,13 @@ public struct BusyButton: View {
     private func stateLabel(text: String, spinning: Bool, rich: Text? = nil) -> some View {
         HStack(spacing: Self.iconSpacing) {
             if spinning {
-                ProgressView()
-                    .controlSize(.mini)
+                Color.clear
                     .frame(width: Self.iconSlot, height: Self.iconSlot)
+                    .overlay {
+                        if isBusy {
+                            ProgressView().controlSize(.mini)
+                        }
+                    }
                     .accessibilityHidden(true)
             } else if let systemImage {
                 Image(systemName: systemImage)

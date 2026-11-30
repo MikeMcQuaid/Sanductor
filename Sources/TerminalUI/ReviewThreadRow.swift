@@ -52,7 +52,9 @@ public struct ReviewThreadRow: View {
                 HStack {
                     Spacer()
                     resolveOnPushButton
-                    resolveButton
+                    if isPendingResolution == false || thread.isResolved {
+                        resolveButton
+                    }
                     if let onMakeFix, thread.isResolved == false {
                         BusyButton(
                             "Make fix",
@@ -179,7 +181,6 @@ public struct ReviewThreadRow: View {
     @ViewBuilder private var resolveButton: some View {
         // A REST-fallback thread carries no id to resolve.
         if thread.resolveID.isEmpty == false || localReviewer != nil || thread.outsideDiffReviewID != nil,
-           isPendingResolution == false || thread.isResolved,
            let onToggleResolved
         {
             BusyButton(
@@ -253,6 +254,9 @@ public struct ReviewThreadRow: View {
         HStack(spacing: Self.spacing) {
             ConversationAuthor(thread.comments.first?.author ?? "", showsAvatar: localReviewer == nil)
             collapseToggle
+            if isPendingResolution, thread.isResolved == false {
+                resolveButton.disabled(allowsActions == false)
+            }
             copyButton
             if let onEdit {
                 PaneIconButton(

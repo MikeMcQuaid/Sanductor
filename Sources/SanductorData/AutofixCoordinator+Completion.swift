@@ -92,7 +92,8 @@ extension AutofixCoordinator {
 
             for id in result.addressedThreadIDs {
                 guard let mark = attempt.threads[id],
-                      metadata.pullRequestAutomation[key]?.resolutions[id]?.commentID == mark.commentID,
+                      let pending = metadata.pullRequestAutomation[key]?.resolutions[id],
+                      pending.autofixAttemptID != nil, pending.requested == false, pending.commentID == mark.commentID,
                       let thread = threads.first(where: { $0.resolveID == id }),
                       thread.isResolved == false, thread.comments.last?.id == mark.commentID
                 else {

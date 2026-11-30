@@ -22,6 +22,7 @@ actor AutofixFixture {
     struct State {
         var head = "head"
         var freshHead = "head"
+        var cachedPRState = "OPEN"
         var freshSummaryAvailable = true
         var mergeable = ""
         var baseBranch = "main"
@@ -158,6 +159,7 @@ actor AutofixFixture {
             reviewDecision: "",
             checks: "FAILURE",
             baseBranch: state.baseBranch,
+            state: fresh ? "OPEN" : state.cachedPRState,
             headCommit: fresh ? state.freshHead : state.head,
             requestedReviewers: state.requestedReviewers,
             autofixChecks: AutofixChecks(required: ["test", "build"], results: [

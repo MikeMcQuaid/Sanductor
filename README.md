@@ -92,7 +92,8 @@ fi
 Use [TestFlight](https://apps.apple.com/app/testflight/id899247664) on iOS 26+ to [join the beta](https://testflight.apple.com/join/zA5bSe4d).
 Or clone this repo, put `DEVELOPMENT_TEAM = <your paid team ID>` in `Signing.xcconfig` at its root, run `script/bootstrap` and `script/install`, then build `Sanductor-iOS` in Xcode.
 Read and reply in Reader, with up to three recent turns on iPhone.
-Shows public and private PR status with conflict badges and prefers GitHub Mobile, falling back to GitHub.com; private PRs require sign-in.
+See running Autofix loops, public and private PR status and conflicts.
+PR links prefer GitHub Mobile over GitHub.com (sign in for private PRs).
 
 1. Copy the public key from iPhone Settings to your Mac's clipboard, then install it for the `sandvault-<you>` user:
    ```bash

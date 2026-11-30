@@ -14,7 +14,7 @@ struct PullRequestChecksView: View {
 
     var body: some View {
         if let checks = summary.checkDetails {
-            if let selected = checks.first(where: { $0.id == selectedID }) {
+            if let id = selectedID, let selected = checks.first(where: { $0.id == id }) {
                 CheckLogView(model: model, summary: summary, check: selected) {
                     selectedID = nil
                 }
@@ -40,13 +40,14 @@ struct PullRequestChecksView: View {
     private var utilityTab = ""
 
     private func list(_ checks: [PullRequestCheck]) -> some View {
-        ScrollView {
+        let filtered = filter == .init() ? checks : checks.filter(filter.includes)
+        return ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(checks.filter(filter.includes)) { check in
+                ForEach(filtered) { check in
                     row(check)
                     Divider()
                 }
-                if checks.contains(where: filter.includes) == false {
+                if filtered.isEmpty {
                     Text(checks.isEmpty ? "No CI checks." : "No matching checks.")
                         .interfaceFont(.callout)
                         .foregroundStyle(.secondary)

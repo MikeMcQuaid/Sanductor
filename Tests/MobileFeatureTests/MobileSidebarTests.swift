@@ -23,6 +23,7 @@ struct MobileSidebarTests {
                     activity: .idle,
                     block: nil,
                     pullRequest: pullRequest,
+                    isAutofixRunning: true,
                 ),
             ]),
         ]
@@ -36,6 +37,7 @@ struct MobileSidebarTests {
             directory: "/tree",
         )
         #expect(session.sidebarEntry(in: sidebar)?.pullRequest == (branch == "work" ? pullRequest : nil))
+        #expect((session.sidebarEntry(in: sidebar)?.isAutofixRunning == true) == (branch == "work"))
         #expect(session.sidebarEntry(in: [])?.pullRequest == nil)
     }
 

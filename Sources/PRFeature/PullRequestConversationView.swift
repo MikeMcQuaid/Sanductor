@@ -320,15 +320,14 @@ struct PullRequestConversationView: View {
         }
     }
 
-    /// Fetches the conversation and its threads, painting over the
-    /// cache and re-caching; failures log and the painted cache
-    /// stays.
-    private func refresh() async {
+    /// Refreshes the conversation and keeps the last good read on failure.
+    private func refresh(force: Bool = false) async {
         do {
             let answer = try await pullRequests.conversation(
                 repositoryPath: repositoryPath,
                 number: number,
                 seededBody: seededBody,
+                force: force,
             )
             guard Task.isCancelled == false else {
                 return
@@ -387,10 +386,11 @@ struct PullRequestConversationView: View {
                 threadID: thread.resolveID,
                 resolved: thread.isResolved == false,
             )
-            // Resolving is acting, not looking: the store forgets
-            // when it last asked so this reads the truth at once.
-            pullRequests.invalidate(repositoryPath: repositoryPath, number: number)
-            await refresh()
+            if let failure = pullRequests.didSetThreadResolved(thread, repositoryPath: repositoryPath, number: number) {
+                ErrorLog.shared.report(failure)
+            }
+            UtilityTabTarget.resolutionMarksChanged()
+            await refresh(force: true)
             await onResolvedChanged()
         } catch {
             ErrorLog.shared.report(error.localizedDescription)

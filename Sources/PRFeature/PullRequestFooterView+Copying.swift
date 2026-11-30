@@ -47,10 +47,10 @@ extension PullRequestFooterView {
             in: selected, includeOptional: model.includesOptionalLogs(for: selected),
         )
         BusyButton(
-            label: copyLabel("Checks", count: checks.count),
-            accessibilityLabel: Self.copyTitle("Checks", count: checks.count),
-            busy: "Copying " + String(checks.count),
-            disabled: checks.isEmpty,
+            label: model.logCopyProgress.map { Text($0) } ?? copyLabel("Checks", count: checks.count),
+            accessibilityLabel: model.logCopyProgress ?? Self.copyTitle("Checks", count: checks.count),
+            busy: model.logCopyProgress ?? "Copying 0/" + String(checks.count),
+            disabled: checks.isEmpty || model.logCopyProgress != nil,
         ) { modifiers in
             if modifiers.isDisjoint(with: [.command, .shift]) == false {
                 model.openFailingChecks(selected, inExternalBrowser: modifiers.contains(.command))
@@ -77,7 +77,9 @@ extension PullRequestFooterView {
                 await model.copyUnresolvedComments(selected, pasteboard: .general)
             }
             .disabled(reviewCount(for: selected) == 0)
-            BusyButton("Failing CI logs", busy: "Copying") {
+            BusyButton(
+                "Failing CI logs", busy: model.logCopyProgress ?? "Copying", disabled: model.logCopyProgress != nil,
+            ) {
                 await copyLogs(for: selected, failedStepsOnly: false)
             }
             .disabled(PullRequestsModel.copyableFailingChecks(
@@ -94,6 +96,10 @@ extension PullRequestFooterView {
     static let copyIcon = "doc.on.doc"
 
     private func copyLogs(for selected: PullRequestSummary, failedStepsOnly: Bool) async {
+        guard model.logCopyProgress == nil else {
+            return
+        }
+
         let clipboard = ClipboardCopy(clearing: true)
         if await model.copyFailingLogs(selected, to: clipboard, failedStepsOnly: failedStepsOnly) == false,
            clipboard.isCurrent

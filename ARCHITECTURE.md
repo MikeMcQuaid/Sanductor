@@ -308,6 +308,8 @@ cannot block the main thread and command order is preserved. Pipe reads
 split records once per chunk and batch adjacent frames without dropping
 ANSI updates. Precise wheel deltas use the terminal's actual cell size,
 retain momentum and reset fractional movement at a new gesture.
+Only visible terminals under the pointer hit-test the window, so wheel
+events over the Checks pane go straight to its list.
 Each whole line is a separate `terminal.scroll` record, batched into one
 write: herdr 0.9.5 ignores the `lines` count when forwarding wheel input to
 mouse-aware agents or alternate-screen applications. Sending one record
@@ -1906,6 +1908,10 @@ steps.
   Finished Actions jobs with logs offer a copy icon beside the compact
   rerun control in check rows, without opening the log. Copies include
   every group with timestamps hidden, matching the log viewer's default.
+  Action buttons reserve their busy label's space but mount a spinner
+  only while the action runs.
+  Bulk copies fetch up to four logs at once, report completed reads
+  against the total and retain check order in the clipboard.
   Bulk job copies and Autofix use the same timestamp-free text.
   Requirement labels precede the trailing actions, with rerun left of
   copy so different labels and absent reruns never shift copy buttons.
@@ -2744,6 +2750,8 @@ Repository and Status use the same compact row insets without separators.
 PR links share the repository and agent detail line, with closely spaced
 badges and the state expressed by its icon and accessibility label.
 The session and PR link remain separate touch targets.
+The phone shows the Mac's running Autofix indicator on the right of the
+worktree row, including for a local-only loop.
 Repository headers show owner/repository names, with the Mac's primary
 title colour, secondary count and adjacent primary-coloured plus for
 session creation.
@@ -3972,13 +3980,18 @@ removed; manual marks and user cancellations are preserved. The PR pane
 shows both pending activity and the last result, and individual threads
 show a cancellable pending mark. All these ledgers survive
 restarts and are not aged out with display caches.
-The compact Resolve on push action becomes Cancel while marked,
-hiding the immediate Resolve action until cancelled. Marking a thread
-collapses it like a resolved thread, with a pending clock icon instead
+Resolve on push records clicks, published heads and resolution outcomes
+in `messages.log`, even with performance logging off. When a branch's
+unpushed commit count drops to zero, Sanductor refreshes the PR head.
+A pending row offers Resolve in its header for an immediate retry.
+After GitHub confirms the change, both panes refresh the conversation
+even if clearing the local mark fails. The Messages pane reports the
+local failure separately.
+Marking a thread collapses it like a resolved thread, with a clock instead
 of the resolved checkmark. Cancelling the mark expands it again. Both
 states keep a clickable disclosure header, and copying remains available
 while collapsed. Expanding a pending thread exposes its contents and
-Cancel action; an actually resolved thread offers Unresolve. Resolution
+Cancel action. A resolved thread offers Unresolve. Resolution
 never disables browsing a thread.
 
 ## Potential future plans

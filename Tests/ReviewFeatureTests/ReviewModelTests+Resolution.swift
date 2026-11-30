@@ -118,7 +118,7 @@ extension ReviewModelTests {
             worktreePath: "/worktree",
             repositoryName: "repo",
             git: GitClient(runner: ResolutionRunner()),
-            fetchThreads: { Issue.record("Local resolution must not refresh GitHub"); return (nil, []) },
+            fetchThreads: { _ in Issue.record("Local resolution must not refresh GitHub"); return (nil, []) },
             setThreadResolved: { finding, value, number in
                 #expect(finding.id == thread.id)
                 #expect(number == 7)

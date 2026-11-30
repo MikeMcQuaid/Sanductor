@@ -13,11 +13,13 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         lastEventAt: Date? = nil,
         // swiftlint:disable:next discouraged_optional_boolean - Older projections lack this Git reading.
         hasUnpushedCommits: Bool? = nil,
+        isAutofixRunning: Bool = false,
         paneID: String? = nil,
         transcriptPath: String? = nil,
     ) {
         self.lastEventAt = lastEventAt
         self.hasUnpushedCommits = hasUnpushedCommits
+        self.isAutofixRunning = isAutofixRunning ? true : nil
         self.paneID = paneID
         self.transcriptPath = transcriptPath
         self.target = target
@@ -32,6 +34,8 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
 
     // swiftlint:disable:next discouraged_optional_boolean - Older projections lack this Git reading.
     public let hasUnpushedCommits: Bool?
+    // swiftlint:disable:next discouraged_optional_boolean - Older sidebar snapshots omit the indicator.
+    public let isAutofixRunning: Bool?
     public let lastEventAt: Date?
     public let paneID: String?
     public let transcriptPath: String?
@@ -50,6 +54,7 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
     // swiftlint:disable explicit_enum_raw_value
     private enum CodingKeys: String, CodingKey {
         case target
+        case isAutofixRunning
         case paneID
         case transcriptPath
         case hasUnpushedCommits

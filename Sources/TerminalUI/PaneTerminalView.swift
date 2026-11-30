@@ -259,8 +259,12 @@ final class PaneTerminalView: TerminalView {
         // window would actually hit takes the event, and only once,
         // however many monitors see it: scrolling twice asked herdr
         // for two repaints, which arrived as the same lines twice.
-        guard let onScroll, unsafe event.window === window,
-              let hit = unsafe window?.contentView?.hitTest(event.locationInWindow),
+        guard let onScroll, unsafe event.window === window, isOnScreen else {
+            return event
+        }
+
+        let point = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(point), let hit = unsafe window?.contentView?.hitTest(event.locationInWindow),
               hit === self || hit.isDescendant(of: self),
               Self.claim(event)
         else {
@@ -283,7 +287,6 @@ final class PaneTerminalView: TerminalView {
             lines = rounded != 0 ? rounded : (event.scrollingDeltaY > 0 ? 1 : event.scrollingDeltaY < 0 ? -1 : 0)
         }
         if lines != 0 {
-            let point = convert(event.locationInWindow, from: nil)
             onScroll(
                 lines > 0,
                 abs(lines),

@@ -36,20 +36,20 @@ public struct PullRequestConversation: Sendable {
 /// they are one screen and one question as far as anyone reading is
 /// concerned.
 public extension PullRequestStore {
-    /// The conversation, fetched only when the last one is a minute
-    /// old. `seededBody` is the description the listing already
-    /// carries, which saves fetching it again.
+    /// Reuses a recent conversation unless a confirmed mutation forces a fresh read.
+    /// `seededBody` is the description the listing already carries.
     func conversation(
         repositoryPath: String,
         number: Int,
         seededBody: String?,
         interval: TimeInterval = minimumInterval,
+        force: Bool = false,
     ) async throws -> PullRequestConversation {
         let key = Self.conversationKey(repositoryPath: repositoryPath, number: number)
         let threadsKey = AppMetadata.threadsKey(repositoryPath: repositoryPath, number: number)
         let previousThreads = store.load().threadsCache[threadsKey]
-        return try await Self.conversationReads.run(key: [store.file, key]) {
-            guard due(key, interval: interval) else {
+        return try await Self.conversationReads.run(key: [store.file, key, force ? "refresh" : "read"]) {
+            guard force || due(key, interval: interval) else {
                 return cachedConversation(repositoryPath: repositoryPath, number: number, seededBody: seededBody)
             }
 

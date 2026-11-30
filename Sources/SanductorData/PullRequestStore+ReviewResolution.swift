@@ -50,6 +50,32 @@ public extension PullRequestStore {
         return failures
     }
 
+    /// Reports a local cleanup failure separately from GitHub's confirmed resolution.
+    func didSetThreadResolved(_ thread: ReviewThread, repositoryPath: String, number: Int) -> String? {
+        invalidate(repositoryPath: repositoryPath, number: number)
+        guard thread.isResolved == false,
+              let (key, state) = store.load().pullRequestAutomation.first(where: { _, state in
+                  state.repositoryPath == repositoryPath && state.number == number
+                      && state.resolutions[thread.resolveID] != nil
+              }), let mark = state.resolutions[thread.resolveID], mark.commentID == thread.comments.last?.id
+        else {
+            return nil
+        }
+
+        do {
+            try store.updatePersisting { metadata in
+                if metadata.pullRequestAutomation[key]?.resolutions[thread.resolveID] == mark {
+                    metadata.pullRequestAutomation[key]?.resolutions[thread.resolveID] = nil
+                }
+            }
+        } catch {
+            return "GitHub resolved the conversation in #" + String(number)
+                + ". Could not clear its local Resolve on push mark: " + error.localizedDescription
+        }
+        PendingThreadResolution.log("Resolved manually", url: state.url, thread: thread.resolveID)
+        return nil
+    }
+
     /// Changes only the captured review's finding, preserving concurrent updates.
     func setLocalResolved(_ threadID: String, resolved: Bool, review: LocalReview, path: String) throws {
         try store.updatePersisting { metadata in
