@@ -356,10 +356,11 @@ fi
 [[ ! -e "${scratch}/installation-started" ]] || exit 1
 [[ ! -s "${scratch}/installation-events" ]] || exit 1
 
-for missing in DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD NOTARIZATION_KEY NOTARIZATION_KEY_ID NOTARIZATION_ISSUER_ID; do
+for missing in DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD NOTARIZATION_KEY NOTARIZATION_KEY_ID NOTARIZATION_ISSUER_ID SANDUCTOR_DEVELOPER_ID_PROFILE; do
   if env -i PATH="${scratch}/bin:/usr/bin:/bin" \
     DEVELOPER_ID_APPLICATION_CERTIFICATE=fixture DEVELOPER_ID_APPLICATION_CERTIFICATE_PASSWORD=fixture \
-    NOTARIZATION_KEY=fixture NOTARIZATION_KEY_ID=fixture NOTARIZATION_ISSUER_ID=fixture "${missing}=" \
+    NOTARIZATION_KEY=fixture NOTARIZATION_KEY_ID=fixture NOTARIZATION_ISSUER_ID=fixture \
+    SANDUCTOR_DEVELOPER_ID_PROFILE=fixture "${missing}=" \
     "${scratch}/script/package" >"${scratch}/package.log" 2>&1; then
     echo "Packaging accepted missing ${missing}" >&2
     exit 1
