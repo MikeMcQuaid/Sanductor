@@ -6,6 +6,30 @@ import TerminalUI
 /// model body for length; the merge queue, loading and page-limit
 /// flags are settable here for that reason.
 extension PullRequestsModel {
+    var commitsAboveBase: Int {
+        guard let countedCommits, countedCommits.range == listedRange else {
+            return 0
+        }
+
+        return countedCommits.count
+    }
+
+    @discardableResult
+    func refreshCommitCount() async -> Int {
+        guard let worktree = listedWorktree, let range = listedRange else {
+            return 0
+        }
+
+        let generation = stacking.factsGeneration
+        let count = await fetchCommitCount(worktree, range)
+        guard generation == stacking.factsGeneration, range == listedRange else {
+            return 0
+        }
+
+        countedCommits = (range, count)
+        return count
+    }
+
     /// Reverify signing and rebase facts when the sidebar changes,
     /// keeping Push disabled until the new tip is verified.
     func reverifyBranchFacts(from oldItems: [WorktreeItem]) {
@@ -27,6 +51,7 @@ extension PullRequestsModel {
             }
 
             await refreshWorktreeFacts(current.worktree)
+            await refreshCommitCount()
         }
     }
 
@@ -84,14 +109,12 @@ extension PullRequestsModel {
         if let worktree = branchItem?.worktree {
             if refreshingFacts {
                 await refreshWorktreeFacts(worktree)
-            } else {
+            } else if isBrowsingRemoteBranch == false {
                 // An entry switch keeps the worktree's facts but
                 // fills the form from this entry's own commits.
                 await prefillFromSingleCommit(worktree)
             }
-            // The count belongs to the entry, not to the worktree,
-            // so an entry switch reads it again.
-            commitsAboveBase = await fetchCommitCount(listedWorktree ?? worktree, listedRange)
+            await refreshCommitCount()
         }
         defer {
             isLoading = false
@@ -102,6 +125,7 @@ extension PullRequestsModel {
                 return
             }
 
+            updateStackNavigation()
             // A branch with one live pull request opens it: there
             // is nothing else the list could be for.
             let chosen = summaries.first { $0.number == previous }

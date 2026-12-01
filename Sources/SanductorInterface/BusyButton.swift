@@ -1,7 +1,4 @@
 import SwiftUI
-#if os(macOS)
-    import AppKit
-#endif
 
 // MARK: - BusyButton
 
@@ -53,6 +50,7 @@ public struct BusyButton: View {
         prominent: Bool = false,
         disabled: Bool = false,
         keepsTitle: Bool = false,
+        borderless: Bool = false,
         action: @escaping @MainActor () async -> Void,
     ) {
         self.init(
@@ -66,6 +64,7 @@ public struct BusyButton: View {
             action: { _ in await action() },
             keepsTitle: keepsTitle,
         )
+        isBorderless = borderless
     }
 
     /// The same button over a label that is not plain text: a run
@@ -97,6 +96,8 @@ public struct BusyButton: View {
     public var body: some View {
         if isProminent {
             core.buttonStyle(.glassProminent)
+        } else if isBorderless {
+            core.buttonStyle(.borderless)
         } else {
             core.buttonStyle(.glass)
         }
@@ -139,6 +140,7 @@ public struct BusyButton: View {
     private let assetImage: String?
     private let spokenLabel: String?
     private let isProminent: Bool
+    private var isBorderless = false
     private let isDisabled: Bool
     private let action: @MainActor (EventModifiers) async -> Void
 

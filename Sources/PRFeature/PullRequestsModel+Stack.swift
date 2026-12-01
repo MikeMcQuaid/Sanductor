@@ -40,7 +40,7 @@ extension PullRequestsModel {
             }
         }
         guard let standing, standing.isStacked else {
-            return listedStack(containing: summary).feedbackPrefix(for: branch)
+            return listedStack(containing: summary, among: summaries).feedbackPrefix(for: branch)
         }
 
         let base = standing.base ?? summary.baseBranch
@@ -74,7 +74,7 @@ extension PullRequestsModel {
     func show(branch: String) -> Task<Void, Never>? {
         // Clearing below is for arriving somewhere new; re-listing
         // the entry already in view wiped typed text.
-        guard branch != stacking.selected else {
+        guard branch != stacking.selected || scope != .worktree else {
             return nil
         }
 
@@ -94,6 +94,10 @@ extension PullRequestsModel {
         loadingDraft = false
         // Every entry of a stack is one worktree, so nothing git
         // would be asked has changed: the move is a listing swap.
+        if scope != .worktree {
+            scope = .worktree
+            return nil
+        }
         return Task {
             await reload(keepingSelection: false, refreshingFacts: false)
         }
@@ -248,6 +252,7 @@ extension PullRequestsModel {
         }
 
         stacking.stack = facts.stack
+        updateStackNavigation()
         stacking.outOfPlaceBranches = facts.outOfPlace
         stacking.unpushedBranches = facts.unpushed
         stacking.unsignedBranches = facts.unsigned
@@ -255,9 +260,19 @@ extension PullRequestsModel {
         // else the first without an open pull request, else the checked-out
         // branch. A selection naming no branch of this stack goes.
         let remembered = StackSelection.branch(for: worktree.path)
-        let chosen = [remembered, stack.branches.first { hasOpenPullRequest($0) == false }, stack.checkedOut]
-            .compactMap(\.self)
-            .first { stacking.stack.branches.contains($0) }
+        if let remembered, navigationStack.branches.contains(remembered) == false, registeredStackRequest != nil {
+            await loadRegisteredStack()
+            guard generation == stacking.stackGeneration else {
+                return
+            }
+        }
+        let chosen = [
+            StackSelection.branch(for: worktree.path),
+            stack.branches.first { hasOpenPullRequest($0) == false },
+            stack.checkedOut,
+        ]
+        .compactMap(\.self)
+        .first { navigationStack.branches.contains($0) }
         stacking.selected = chosen
         StackSelection.remember(chosen, for: worktree.path)
     }
@@ -284,7 +299,7 @@ extension PullRequestsModel {
     /// queue, which gh joins through automerge and GitHub refuses
     /// for a stacked pull request.
     var isInStack: Bool {
-        stacking.stack.isStacked
+        stacking.stack.isStacked && isBrowsingRemoteBranch == false
     }
 
     /// Whether every pull request below this entry could merge on

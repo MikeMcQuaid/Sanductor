@@ -26,7 +26,7 @@ extension PullRequestsModel {
     }
 
     var canPublish: Bool {
-        guard branchItem != nil, isBranchActionRunning == false, isGuardedDefaultBranch == false,
+        guard listedWorktree != nil, isBranchActionRunning == false, isGuardedDefaultBranch == false,
               queuedBranchBlocker == nil
         else {
             return false

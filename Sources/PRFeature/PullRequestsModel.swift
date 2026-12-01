@@ -212,7 +212,7 @@ final class PullRequestsModel {
 
     /// The listed entry's own commits: what a push sends and what
     /// its pull request carries, counted from the branch's base.
-    var commitsAboveBase = 0
+    var countedCommits: (range: String, count: Int)?
 
     var tipSignature: TipSignature = .unread
 

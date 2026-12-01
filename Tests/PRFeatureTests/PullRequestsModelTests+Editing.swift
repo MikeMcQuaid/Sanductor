@@ -6,6 +6,90 @@ import Testing
 /// Editing an open pull request's title and body in the form.
 extension PullRequestsModelTests {
     @Test
+    func `one click saves the listed stack entry's sole commit and filled template`() async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        model.stacking.facts = { _ in
+            StackFacts(stack: BranchStack(base: "main", branches: ["lower", "feature"], checkedOut: "feature"))
+        }
+        model.fetchList = { _, _ in [summary(9, head: "lower", body: "Old body\n\n## Checklist\n- [x] Tests")] }
+        model.fetchTemplate = { _ in "## Checklist\n- [ ] Tests" }
+        model.fetchCommitCount = { _, range in range == "origin/HEAD..lower" ? 1 : 2 }
+        model.fetchCommitMessages = { _, range in
+            range == "origin/HEAD..lower" ? ["New title\n\nNew body."] : ["Wrong commit"]
+        }
+        var edits = [String]()
+        model.performEdit = { number, title, body in edits.append("\(number) \(title)\n\(body)") }
+
+        await model.reload()
+        let key = try #require(model.draftKey(editing: 9))
+        model.store.update { metadata in
+            metadata.pullRequestDrafts[key] = PullRequestFormDraft(title: "Old", body: "Draft", template: "")
+        }
+        #expect(model.canResetFromSingleCommit)
+        #expect(await model.resetFromSingleCommit(number: 9))
+
+        #expect(edits == ["9 New title\nNew body.\n\n## Checklist\n- [x] Tests"])
+        #expect(model.selected?.title == "New title")
+        #expect(model.summaries.first?.body == "New body.\n\n## Checklist\n- [x] Tests")
+        #expect(model.store.load().pullRequestDrafts[key] == nil)
+        #expect(model.isEditing == false)
+    }
+
+    @Test(arguments: ["- [x] Tested", "- [X] Tested", "Different checklist", "No template"])
+    func `quick reset preserves a filled opening checkbox or leaves the PR intact`(opening: String) async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        let original = "Old description\n\n" + opening
+        model.fetchList = { _, _ in [summary(9, head: "feature", body: original)] }
+        model.fetchTemplate = { _ in opening == "No template" ? nil : "- [ ] Tested" }
+        model.fetchCommitCount = { _, _ in 1 }
+        model.fetchCommitMessages = { _, _ in ["New title\n\nNew description"] }
+        var saved: String?
+        model.performEdit = { _, _, body in saved = body }
+        await model.reload()
+        let succeeded = await model.resetFromSingleCommit(number: 9)
+
+        if opening == "Different checklist" {
+            #expect(succeeded == false)
+            #expect(saved == nil)
+            #expect(model.selected?.body == original)
+        } else {
+            #expect(succeeded)
+            #expect(saved == (opening == "No template" ? "New description" : "New description\n\n" + opening))
+        }
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func `quick reset requires one commit on the open PR's own branch`(count: Int) async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        model.fetchCommitCount = { _, _ in count }
+        model.fetchList = { _, _ in [summary(9, head: "feature")] }
+        await model.reload()
+        #expect(model.canResetFromSingleCommit == (count == 1))
+        model.selected = summary(10, head: "another")
+        #expect(model.canResetFromSingleCommit == false)
+        model.selected = summary(9, head: "feature", state: "MERGED")
+        #expect(model.canResetFromSingleCommit == false)
+        model.scope = .open
+        model.selected = summary(11, head: "feature")
+        #expect(model.canResetFromSingleCommit == false)
+    }
+
+    @Test
+    func `quick reset rechecks the count before saving`() async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        model.fetchCommitCount = { _, _ in 1 }
+        model.fetchList = { _, _ in [summary(9, head: "feature")] }
+        await model.reload()
+        #expect(model.canResetFromSingleCommit)
+        model.fetchCommitCount = { _, _ in 2 }
+        model.fetchCommitMessages = { _, _ in ["A non-merge commit"] }
+        model.performEdit = { _, _, _ in Issue.record("A second commit must prevent the edit") }
+        #expect(await model.resetFromSingleCommit(number: 9))
+        #expect(model.canResetFromSingleCommit == false)
+        #expect(model.selected?.title == "Title 9")
+    }
+
+    @Test
     func `editing fills the form from the pull request and saves it back`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 0)])
         await model.reload()

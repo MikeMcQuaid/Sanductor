@@ -2124,7 +2124,15 @@ steps.
   so a half-done edit survives a tab switch and never touches the
   draft of a pull request yet to open. What it is for is bringing a
   description up to date with what was actually pushed before the
-  pull request merges.
+  pull request merges. When the PR's local branch has one commit, a
+  small borderless Reset button beside the title saves that commit's
+  subject and body in one click, keeping the filled-in template. A
+  checked opening box still identifies the template. If a repository
+  template cannot be located in the PR body, Reset reports why and
+  leaves the PR intact. It uses the same U-turn arrow as other reset
+  controls. Hover highlights the arrow and adds a subtle circular fill
+  within its existing bounds.
+  A stack entry counts only its own commits.
 - **The creation form** shows when the branch has no open pull request:
   title, body and template as fields, with drafts saved after typing
   has been quiet for 350 ms. Pending text is saved before leaving the
@@ -2296,6 +2304,10 @@ steps.
   approved. Standing (`2/3`) measures the remote stack from GitHub's
   REST metadata when available, otherwise the cached pull request chain,
   and includes unpublished branches when the local stack is taller.
+  The PR branch strip also shows the other layers when a rebase
+  separates their local histories. Selecting one opens its PR.
+  The inferred PR chain excludes fork children so that each layer's
+  branch name resolves in the base repository.
   Local rebase and push operations still use the worktree's derived stack.
 - **One merge button shows whether merging is scheduled.**
   Standalone pull requests and stacks share the same button. It says

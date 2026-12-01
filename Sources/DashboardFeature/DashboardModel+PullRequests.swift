@@ -153,7 +153,7 @@ extension DashboardModel {
         var byHead = [String: PullRequestSummary]()
         // Stacking is a question about open pull requests; a merged
         // one's base is history.
-        for summary in openPullRequests(in: item.worktree.repositoryPath) {
+        for summary in stackCandidates(for: item) {
             byHead[summary.headBranch] = summary
         }
         guard var current = byHead[item.worktree.branch] else {
@@ -174,7 +174,7 @@ extension DashboardModel {
     public func stackStanding(for item: WorktreeItem) -> StackStanding {
         var byHead = [String: PullRequestSummary]()
         var byBase = [String: PullRequestSummary]()
-        for summary in openPullRequests(in: item.worktree.repositoryPath) {
+        for summary in stackCandidates(for: item) {
             byHead[summary.headBranch] = summary
             byBase[summary.baseBranch] = summary
         }
@@ -210,21 +210,10 @@ extension DashboardModel {
 
     // MARK: Private
 
-    /// Every open pull request the app knows of in a repository:
-    /// the per-branch answers the poll keeps, plus every listing
-    /// the shared store has cached. A stack's other branches have
-    /// no worktree of their own, so their pull requests only ever
-    /// arrive through the tab's listings, and a chain walked over
-    /// the poll's answers alone stopped at the first of them.
-    private func openPullRequests(in repositoryPath: String) -> [PullRequestSummary] {
-        let prefix = repositoryPath + "#"
-        let polled = store.load().pullRequestCache.filter { $0.key.hasPrefix(prefix) }.map(\.value)
-        let listed = store.load()
-            .pullRequestListsCache
-            .filter { $0.key.hasPrefix("list#" + repositoryPath + "#") }
-            .flatMap(\.value.summaries)
-        var seen = Set<Int>()
-        return (polled + listed).filter { $0.state == "OPEN" && seen.insert($0.number).inserted }
+    private func stackCandidates(for item: WorktreeItem) -> [PullRequestSummary] {
+        let repository = groups.group(holding: item)?.repository.fullName
+        return pullRequests.cachedOpenPullRequests(in: item.worktree.repositoryPath)
+            .filter { $0.hasUpstreamHead(in: repository) }
     }
 
     private static let selectedInterval: TimeInterval = 60

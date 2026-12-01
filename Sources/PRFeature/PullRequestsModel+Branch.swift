@@ -15,7 +15,7 @@ extension PullRequestsModel {
         stacking.factsGeneration += 1
         let generation = stacking.factsGeneration
         await loadStack()
-        guard generation == stacking.factsGeneration else {
+        guard generation == stacking.factsGeneration, isBrowsingRemoteBranch == false else {
             return
         }
 
@@ -359,18 +359,15 @@ extension PullRequestsModel {
         }
     }
 
-    /// The branch item's worktree with the checked-out branch
-    /// substituted, so pushes and rebases act on what is actually
-    /// checked out.
-    var actionWorktree: Worktree? {
-        worktree(on: currentBranch)
-    }
-
     /// The same worktree with the listed entry's branch: a pull
     /// request is opened for the branch whose form was filled in,
     /// which in a stack need not be the one checked out.
     var listedWorktree: Worktree? {
-        worktree(on: listedBranch)
+        if isBrowsingRemoteBranch {
+            nil
+        } else {
+            worktree(on: listedBranch)
+        }
     }
 
     /// The branch item's worktree as it stands on another of its

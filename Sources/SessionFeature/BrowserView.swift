@@ -33,7 +33,7 @@ public struct BrowserView: View {
                     .focused($editingAddress)
                     .onSubmit { load() }
                     .hoverHelp("Enter an address and press return; useful for dev servers the agent starts")
-                Button("Reset browser", systemImage: "xmark.circle") { reset() }
+                Button("Reset browser", systemImage: ActionSymbol.reset) { reset() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .disabled(request == nil && address.isEmpty)

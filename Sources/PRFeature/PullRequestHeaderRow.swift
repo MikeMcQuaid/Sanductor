@@ -1,6 +1,6 @@
 import SanductorDomain
+import SanductorInterface
 import SwiftUI
-import TerminalUI
 
 // MARK: - PullRequestHeaderRow
 
@@ -22,9 +22,8 @@ struct PullRequestHeaderRow: View {
     /// Starts an agent on the pull request, in the list alone.
     var onStartAgent: StartAgentAction?
 
-    /// Opens the title and body for editing, on the conversation's
-    /// header alone.
-    var onEdit: (@MainActor () -> Void)?
+    /// The conversation supplies its editing actions.
+    var editModel: PullRequestsModel?
     var onAskBot: (@MainActor (ReviewBot) async -> Bool)?
     var requestableBots: Set = .init(ReviewBot.allCases)
     var reviewBot: ReviewBot?
@@ -45,7 +44,7 @@ struct PullRequestHeaderRow: View {
                 onCopyComments: onCopyComments,
                 onOpenChecks: onOpenChecks,
                 onStartAgent: onStartAgent,
-                onEdit: onEdit,
+                editModel: editModel,
                 onAskBot: onAskBot,
                 requestableBots: requestableBots,
                 reviewBot: reviewBot,

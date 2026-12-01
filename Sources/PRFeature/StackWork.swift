@@ -6,7 +6,18 @@ import SanductorDomain
 /// What the tab knows about the stack this branch belongs to: the
 /// stack itself, and the work it can be asked to do as a whole.
 struct StackWork {
+    struct Registration: Equatable {
+        // Synthesised equality restarts SwiftUI's registration task when the model changes.
+        // periphery:ignore
+        let model: ObjectIdentifier
+        let pullRequest: Int
+        let standing: StackStanding
+    }
+
     var stack: BranchStack = .init(base: nil, branches: [], checkedOut: "")
+
+    var navigation: BranchStack?
+    var registered: (request: Registration, stack: BranchStack)?
 
     /// The entry the tab is listing, always named rather than left
     /// to the branch the worktree holds: reading up and down a stack
@@ -32,6 +43,7 @@ struct StackWork {
     /// overlap constantly, and sharing a counter let a stack read
     /// discard the facts, leaving Rebase greyed with nothing to
     /// put it right until a later read happened to win.
+    var registrationGeneration = 0
     var stackGeneration = 0
     var factsGeneration = 0
 
