@@ -2,6 +2,28 @@ import Foundation
 import SanductorDomain
 
 public extension GitHubClient {
+    /// The branches GitHub lists in the pull request's registered stack, bottom first.
+    func registeredStack(
+        containing pullRequest: Int, number: Int?, repositoryPath: String,
+    ) async throws -> BranchStack? {
+        let stacks = try await stacks(containing: pullRequest, in: repositoryPath)
+        guard let stack = stacks.first(where: { stack in
+            stack.open && (number == nil || number == stack.number)
+                && stack.pullRequests.contains { $0.number == pullRequest }
+        }) else {
+            return nil
+        }
+
+        let branches = stack.pullRequests.compactMap { $0.head?.ref }
+        guard branches.count == stack.pullRequests.count,
+              let head = stack.pullRequests.first(where: { $0.number == pullRequest })?.head?.ref
+        else {
+            return nil
+        }
+
+        return BranchStack(base: stack.base?.ref, branches: branches, checkedOut: head)
+    }
+
     /// Reads only the current PR number for each stack layer, bottom first.
     internal func openStackNumbers(repositoryPath: String, branches: [String]) async throws -> [Int] {
         let data = try await queryStackBranches(repositoryPath: repositoryPath, branches: branches) { variable in
@@ -139,11 +161,17 @@ public extension GitHubClient {
 // MARK: - GitHubStack
 
 private struct GitHubStack: Decodable {
+    struct Ref: Decodable {
+        let ref: String
+    }
+
     struct PullRequest: Decodable {
+        let head: Ref?
         let number: Int
     }
 
     let number: Int
     let open: Bool
+    let base: Ref?
     let pullRequests: [PullRequest]
 }

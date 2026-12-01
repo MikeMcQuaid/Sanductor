@@ -8,6 +8,7 @@ extension PullRequestsModel {
     /// every listed row, so what the sidebar just learnt shows here
     /// too; the cache is written by whichever side fetched last.
     func repaintFromCache() {
+        updateStackNavigation()
         let listed = pullRequests.cachedListing(
             repositoryPath: repository.path,
             scope: scope.listScope(branch: listedBranch),
@@ -36,7 +37,7 @@ extension PullRequestsModel {
 
     /// Mine and Open may drop a merged PR and retarget its child in the same refresh.
     private func successorOfMergedSelection(in fresh: [PullRequestSummary]) -> PullRequestSummary? {
-        guard scope != .worktree, let selected, canHaveStackChildren(selected) else {
+        guard scope != .worktree, let selected, isStackCandidate(selected) else {
             return nil
         }
 
@@ -46,7 +47,7 @@ extension PullRequestsModel {
             return nil
         }
 
-        let children = summaries.filter { $0.state == "OPEN" && $0.baseBranch == selected.headBranch }
+        let children = summaries.filter { isStackCandidate($0) && $0.baseBranch == selected.headBranch }
         guard children.count == 1, let child = children.first else {
             return nil
         }
@@ -61,12 +62,12 @@ extension PullRequestsModel {
     }
 
     /// Follows the visible PR chain when the worktree has no local stack for this PR.
-    func listedStack(containing summary: PullRequestSummary) -> BranchStack {
-        let parents = listedParents(of: summary)
+    func listedStack(containing summary: PullRequestSummary, among rows: [PullRequestSummary]) -> BranchStack {
+        let parents = listedParents(of: summary, among: rows)
         var branches = parents.reversed().map(\.headBranch) + [summary.headBranch]
-        let byBase = Dictionary(grouping: summaries.filter { $0.state == "OPEN" }, by: \.baseBranch)
+        let byBase = Dictionary(grouping: rows.filter(isStackCandidate), by: \.baseBranch)
         var current = summary
-        while canHaveStackChildren(current), let children = byBase[current.headBranch],
+        while isStackCandidate(current), let children = byBase[current.headBranch],
               children.count == 1, let child = children.first, branches.contains(child.headBranch) == false
         {
             branches.append(child.headBranch)
@@ -78,15 +79,17 @@ extension PullRequestsModel {
 
     /// Counts the selected layer and its open ancestors in the PR listing.
     func stackDepth(for summary: PullRequestSummary) -> Int {
-        listedParents(of: summary).count + 1
+        listedParents(of: summary, among: summaries).count + 1
     }
 
-    private func listedParents(of summary: PullRequestSummary) -> [PullRequestSummary] {
-        guard summary.state == "OPEN" else {
+    private func listedParents(
+        of summary: PullRequestSummary, among rows: [PullRequestSummary],
+    ) -> [PullRequestSummary] {
+        guard isStackCandidate(summary) else {
             return []
         }
 
-        let byHead = Dictionary(grouping: summaries.filter { canHaveStackChildren($0) }, by: \.headBranch)
+        let byHead = Dictionary(grouping: rows.filter(isStackCandidate), by: \.headBranch)
         var parents = [PullRequestSummary]()
         var current = summary
         var seen = Set([current.headBranch])
@@ -99,10 +102,9 @@ extension PullRequestsModel {
         return parents
     }
 
-    private func canHaveStackChildren(_ summary: PullRequestSummary) -> Bool {
-        let baseRepository = repository.fullName ?? GitHubRemote.fullName(ofURL: summary.url)
-        return summary.state == "OPEN" && summary.headBranch != defaultBranch
-            && (summary.headRepository == nil || summary.headRepository?.lowercased() == baseRepository?.lowercased())
+    private func isStackCandidate(_ summary: PullRequestSummary) -> Bool {
+        summary.state == "OPEN" && summary.headBranch != defaultBranch
+            && summary.hasUpstreamHead(in: repository.fullName)
     }
 
     /// What the listing on screen is of, so an answer that arrives

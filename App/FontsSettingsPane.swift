@@ -116,10 +116,12 @@ private struct FontSettingsSection: View {
                         value: sizeBinding,
                         in: AppSettings.fontSizeRange,
                     )
-                    Button("Reset") {
+                    Button("Reset", systemImage: ActionSymbol.reset) {
                         fontName = defaultName
                         fontSize = defaultSize
                     }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
                     .disabled(fontName == defaultName && sizeBinding.wrappedValue == defaultSize)
                     .hoverHelp("Restore the original font and size for " + title.lowercased())
                 }

@@ -37,8 +37,6 @@ struct PullRequestConversationPane: View {
     let onThreadsChanged: @MainActor (Int) -> Void
     let onReviewEventsChanged: @MainActor () -> Void
 
-    /// Opens the title and body for editing.
-    var onEdit: (@MainActor () -> Void)?
     var onAskBot: (@MainActor (ReviewBot) async -> Bool)?
     var requestableBots: Set = .init(ReviewBot.allCases)
     var reviewBot: ReviewBot?
@@ -90,7 +88,7 @@ struct PullRequestConversationPane: View {
             onBack: onBack,
             onCopyComments: onCopyComments,
             onOpenChecks: onOpenChecks,
-            onEdit: onEdit,
+            editModel: model,
             onAskBot: onAskBot,
             requestableBots: requestableBots,
             reviewBot: reviewBot,

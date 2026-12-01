@@ -5,7 +5,7 @@ import SanductorDomain
 extension PullRequestsModel {
     /// Explicitly resets the description to the commits, keeping the template.
     func resetToCommits() async {
-        guard let worktree = actionWorktree else {
+        guard let worktree = listedWorktree else {
             return
         }
 

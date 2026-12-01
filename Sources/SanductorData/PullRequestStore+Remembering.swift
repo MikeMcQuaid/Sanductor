@@ -4,6 +4,23 @@ import SanductorDomain
 /// and hold off later fetches like the store's own. Split from the
 /// store for length.
 public extension PullRequestStore {
+    /// Every open pull request the app knows of in a repository:
+    /// the per-branch answers the poll keeps, plus every listing
+    /// the shared store has cached. A stack's other branches have
+    /// no worktree of their own, so their pull requests only ever
+    /// arrive through the tab's listings, and a chain walked over
+    /// the poll's answers alone stopped at the first of them.
+    func cachedOpenPullRequests(in repositoryPath: String) -> [PullRequestSummary] {
+        let prefix = repositoryPath + "#"
+        let polled = store.load().pullRequestCache.filter { $0.key.hasPrefix(prefix) }.map(\.value)
+        let listed = store.load()
+            .pullRequestListsCache
+            .filter { $0.key.hasPrefix("list#" + repositoryPath + "#") }
+            .flatMap(\.value.summaries)
+        var seen = Set<Int>()
+        return (polled + listed).filter { $0.state == "OPEN" && seen.insert($0.number).inserted }
+    }
+
     /// Remembers a listing fetched elsewhere, so it answers later
     /// reads and holds off later fetches like the store's own, and
     /// hands it back as the caches took it: a pushed branch's row

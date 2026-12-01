@@ -226,7 +226,7 @@ extension PullRequestsModel {
     /// text is replaced only when `replacing`, which the form asks
     /// about first.
     func generateDescription(replacing: Bool = false) async -> Bool {
-        guard let worktree = actionWorktree else {
+        guard let worktree = listedWorktree else {
             return false
         }
 
@@ -392,5 +392,6 @@ extension PullRequestsModel {
         await reload(keepingSelection: true)
         await loadMergeQueue()
         await loadDefaultBranchPolicy()
+        await loadRegisteredStack()
     }
 }

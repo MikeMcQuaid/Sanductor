@@ -90,8 +90,10 @@ struct PullRequestCreateForm: View {
                 .textFieldStyle(.plain)
                 .readOnly(isGenerating || isBlocked)
                 .hoverHelp("The pull request title; git convention keeps it short and imperative")
-            generateButton
-            resetButton
+            if model.listedWorktree != nil {
+                generateButton
+                resetButton
+            }
         }
         .padding(.horizontal, Self.fieldPadding)
         .padding(.vertical, Self.fieldVerticalPadding)
@@ -111,7 +113,7 @@ struct PullRequestCreateForm: View {
                 }
             }
         } label: {
-            Image(systemName: "arrow.counterclockwise")
+            Image(systemName: ActionSymbol.reset)
                 .accessibilityLabel("Reset to the commit message")
         }
         .buttonStyle(.borderless)

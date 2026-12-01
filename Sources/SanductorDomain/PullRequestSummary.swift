@@ -282,6 +282,12 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
         "#" + String(number)
     }
 
+    /// Whether the head branch can be identified by name in the base repository.
+    public func hasUpstreamHead(in repository: String?) -> Bool {
+        let base = repository ?? GitHubRemote.fullName(ofURL: url)
+        return headRepository == nil || headRepository?.lowercased() == base?.lowercased()
+    }
+
     /// The summary with its title and body as an edit left them,
     /// everything else standing.
     public func retitled(_ title: String, body: String) -> Self {

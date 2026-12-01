@@ -21,10 +21,7 @@ struct PullRequestRowView: View {
     /// no repository of the sandbox's to start one in.
     var onStartAgent: StartAgentAction?
 
-    /// Opens the title and body for editing; nil where the row is
-    /// not the open conversation's header, or the pull request is
-    /// no longer open to edit.
-    var onEdit: (@MainActor () -> Void)?
+    var editModel: PullRequestsModel?
 
     /// Asks a remote bot for a review, or another after a push; nil where
     /// the row is not the open conversation's header.
@@ -77,6 +74,11 @@ struct PullRequestRowView: View {
 
     // MARK: Private
 
+    @AppStorage(UtilityTabTarget.key)
+    private var utilityTab = ""
+
+    @State private var isResetHovered = false
+
     private var nameStyle: NameStyle = .init()
 
     private var stateHelp: String {
@@ -124,6 +126,36 @@ struct PullRequestRowView: View {
             }
             statusBadges
             Text(summary.title).interfaceFont(.headline).lineLimit(1)
+            resetButton
+        }
+    }
+
+    @ViewBuilder private var resetButton: some View {
+        if let editModel, editModel.canResetFromSingleCommit {
+            let disabled = editModel.isOpening || editModel.isBranchActionRunning
+            let highlighted = isResetHovered && disabled == false
+            BusyButton(
+                "",
+                busy: "",
+                systemImage: ActionSymbol.reset,
+                accessibilityLabel: "Reset title and body",
+                disabled: disabled,
+                borderless: true,
+            ) {
+                if await editModel.resetFromSingleCommit(number: summary.number) == false {
+                    utilityTab = UtilityTabTarget.errors
+                }
+            }
+            .controlSize(.mini)
+            .interfaceFont(.caption)
+            .foregroundStyle(highlighted ? .primary : .secondary)
+            .background {
+                if highlighted {
+                    Circle().fill(.quaternary)
+                }
+            }
+            .onHover { isResetHovered = $0 }
+            .hoverHelp("Reset the PR title and body to the branch’s single commit and save them")
         }
     }
 
@@ -206,14 +238,15 @@ struct PullRequestRowView: View {
 
     private var actions: some View {
         HStack(spacing: Self.rowPadding) {
-            if let onEdit, summary.state == "OPEN" {
+            if let editModel, summary.state == "OPEN" {
                 Button {
-                    onEdit()
+                    editModel.beginEditing()
                 } label: {
                     Image(systemName: "pencil")
                         .accessibilityLabel("Edit title and body")
                 }
                 .buttonStyle(.glass)
+                .disabled(editModel.isOpening)
                 .hoverHelp("Edit the title and body, to say what was actually pushed before it merges")
             }
             reviewMenu

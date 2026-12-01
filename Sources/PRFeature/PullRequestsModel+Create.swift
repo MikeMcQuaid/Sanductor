@@ -10,7 +10,7 @@ import TerminalUI
 extension PullRequestsModel {
     var canOpenPullRequest: Bool {
         isOpening == false && isBranchActionRunning == false && isDefaultBranch == false
-            && branchItem != nil && (isInStack == false || stack.stackingBlocker == nil) && unopenedBelow == nil
+            && listedWorktree != nil && (isInStack == false || stack.stackingBlocker == nil) && unopenedBelow == nil
             && prTitle.trimmingCharacters(in: .whitespaces).isEmpty == false && templateUnedited == false
             && (isFullyPushed || canPublish)
     }

@@ -19,7 +19,7 @@ struct FeedbackPromptEditor: View {
             .interfaceFont(.body)
             .frame(minHeight: Self.height)
             .accessibilityLabel(kind.rawValue)
-        Button("Reset prompt", systemImage: "arrow.counterclockwise") { text = kind.defaultText }
+        Button("Reset prompt", systemImage: ActionSymbol.reset) { text = kind.defaultText }
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(text == kind.defaultText)

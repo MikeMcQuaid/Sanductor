@@ -20,13 +20,59 @@ extension PullRequestsModel {
         isEditing && editingSplitsTemplate
     }
 
+    var canResetFromSingleCommit: Bool {
+        guard let selected, selected.state == "OPEN", selected.headBranch == listedBranch,
+              listedWorktree != nil, commitsAboveBase == 1
+        else {
+            return false
+        }
+
+        // The branch listing includes the fork owner, so a same-named
+        // branch in Mine or Open cannot reset an unrelated PR.
+        return pullRequests.cachedListing(repositoryPath: repository.path, scope: .branch(selected.headBranch))?
+            .contains { $0.number == selected.number } == true
+    }
+
+    func resetFromSingleCommit(number: Int) async -> Bool {
+        guard canResetFromSingleCommit, selected?.number == number, let worktree = listedWorktree,
+              isEditing == false, isOpening == false, isBranchActionRunning == false
+        else {
+            return true
+        }
+
+        isOpening = true
+        defer { isOpening = false }
+        let range = listedRange
+        let messages = await fetchCommitMessages(worktree, range)
+        guard await refreshCommitCount() == 1, canResetFromSingleCommit, range == listedRange,
+              let selected, selected.number == number
+        else {
+            return true
+        }
+        guard messages.count == 1, let message = messages.first else {
+            report("Could not read a single commit message for `" + selected.headBranch + "`.")
+            return false
+        }
+
+        let description = Self.description(splitFromMessage: message)
+        let template = Self.splitTemplate(from: selected.body ?? "", template: originalTemplate)?.template
+        guard hasTemplate == false || template != nil else {
+            report("Could not locate the repository template in PR #" + String(number) + ". Review it in Edit PR.")
+            return false
+        }
+
+        return await saveEdits(
+            to: selected, title: description.title, body: Self.joined(body: description.body, template: template ?? ""),
+        )
+    }
+
     /// Puts the selected pull request's title and body in the form,
     /// the template apart when the body holds it. An edit left half
     /// done comes back: the form's draft is keyed by the pull request
     /// while it is edited, so it never touches the draft of a pull
     /// request yet to open.
     func beginEditing() {
-        guard let selected, selected.state == "OPEN" else {
+        guard let selected, selected.state == "OPEN", isOpening == false else {
             return
         }
 
@@ -59,16 +105,17 @@ extension PullRequestsModel {
     /// itself keeps it. Repeated separators are counted back from
     /// the last match, keeping edited sections and the closing rule.
     static func splitTemplate(from body: String, template: String) -> (body: String, template: String)? {
-        let lines = template.split(whereSeparator: \.isNewline).map(String.init).filter { isBlank($0) == false }
-        guard let marker = lines.first,
-              let start = body.ranges(of: marker)
-                  .filter({ range in
-                      (range.lowerBound == body.startIndex || body[body.index(before: range.lowerBound)].isNewline)
-                          && (range.upperBound == body.endIndex || body[range.upperBound].isNewline)
-                  })
-                  .dropLast(lines.count(where: { $0 == marker }) - 1)
+        func marker(_ line: Substring) -> String {
+            String(line).replacing(/^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\](?=[ \t]|$)/) { $0.1 + "[ ]" }
+        }
+
+        let lines = template.split(whereSeparator: \.isNewline).map(marker)
+        guard let first = lines.first(where: { isBlank($0) == false }),
+              let start = body.split(whereSeparator: \.isNewline)
+                  .filter({ marker($0) == first })
+                  .dropLast(lines.count(where: { $0 == first }) - 1)
                   .last?
-                  .lowerBound
+                  .startIndex
         else {
             return nil
         }
@@ -93,25 +140,36 @@ extension PullRequestsModel {
             return false
         }
 
-        let title = prTitle.trimmingCharacters(in: .whitespaces)
+        isOpening = true
+        defer { isOpening = false }
+        let body = editingSplitsTemplate ? Self.joined(body: prBody, template: prTemplate) : prBody
+        return await saveEdits(to: selected, title: prTitle, body: body)
+    }
+
+    private func saveEdits(to summary: PullRequestSummary, title rawTitle: String, body: String) async -> Bool {
+        let title = rawTitle.trimmingCharacters(in: .whitespaces)
         guard title.isEmpty == false else {
             report("the pull request needs a title")
             return false
         }
 
-        isOpening = true
-        defer { isOpening = false }
-        let body = editingSplitsTemplate ? Self.joined(body: prBody, template: prTemplate) : prBody
+        let key = draftKey(editing: summary.number)
         do {
-            try await performEdit(number, title, body)
-            let edited = selected.retitled(title, body: body)
+            try await performEdit(summary.number, title, body)
+            let edited = summary.retitled(title, body: body)
             cacheEnriched(edited, headRefreshed: false)
-            self.selected = edited
-            if let index = summaries.firstIndex(where: { $0.number == number }) {
+            if selected?.number == summary.number {
+                selected = edited
+            }
+            if let index = summaries.firstIndex(where: { $0.number == summary.number }) {
                 summaries[index] = edited
             }
-            note("edited `#" + String(number) + "`")
-            cancelEditing()
+            if editingNumber == summary.number, draftKey == key {
+                cancelEditing()
+            } else {
+                clearDraft(for: key)
+            }
+            note("edited `#" + String(summary.number) + "`")
             return true
         } catch {
             report(error.localizedDescription)

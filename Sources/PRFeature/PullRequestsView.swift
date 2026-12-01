@@ -68,7 +68,7 @@ public struct PullRequestsView: View {
             Divider()
             // Shown only by a stack, so a lone branch's tab is the
             // one it always was.
-            if model.stack.isStacked {
+            if model.navigationStack.isStacked {
                 stackStrip
                 Divider()
             }
@@ -122,6 +122,7 @@ public struct PullRequestsView: View {
                 await model.reload(keepingSelection: true)
             }
         }
+        .task(id: model.registeredStackRequest) { await model.loadRegisteredStack() }
         .onChange(of: items) { model.items = items }
         // The sidebar's poll cached a fresher summary: the pane reads
         // the same cache, so the header and the row change together.
@@ -188,7 +189,7 @@ public struct PullRequestsView: View {
 
     private var stackStrip: some View {
         BranchStackStrip(
-            stack: model.stack,
+            stack: model.navigationStack,
             selected: model.listedBranch ?? "",
             worktree: Worktree(
                 repositoryName: model.repository.name,
@@ -245,7 +246,6 @@ public struct PullRequestsView: View {
             onResolvedChanged: { await model.refreshSummary(summary.number) },
             onThreadsChanged: { model.updateUnresolved($0, number: summary.number) },
             onReviewEventsChanged: { model.botAsks += 1 },
-            onEdit: { model.beginEditing() },
             onAskBot: { await model.requestBotReview($0, summary: summary) },
             requestableBots: Set(ReviewBot.allCases.filter { model.canRequestBotReview($0, summary: summary) }),
             reviewBot: model.selectedReviewBot(summary),

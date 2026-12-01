@@ -17,8 +17,8 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 ## ✨ Features
 
 - Runs [Codex CLI] or [Claude Code] with web links and file previews in parallel [worktrees](https://git-scm.com/docs/git-worktree) as a sandboxed non-admin macOS user, without containers or virtual machines.
-- Reviews changes with fresh agent sessions, [CodeRabbit](https://www.coderabbit.ai) or [Copilot](https://docs.github.com/copilot/code-review), including findings outside the diff.
-- Copies stack feedback, resolves marked reviews on push and reruns CI.
+- Finds issues inside and outside the diff with fresh agent reviews, [CodeRabbit](https://www.coderabbit.ai) or [Copilot](https://docs.github.com/copilot/code-review).
+- Resets single-commit PR titles and bodies in one click, copies stack feedback, resolves marked reviews on push and reruns CI.
 - Opt-in autofix feeds reviews, CI failures and merge conflicts back to agents, resumes after relaunch and never signs or pushes.
 - Rebases, signs and pushes stacks, advances after merges and supports labels, queues, automerge and branch and temporary file cleanup.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.

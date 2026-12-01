@@ -227,7 +227,7 @@ struct DiffFileView: View {
         Button {
             isConfirmingReset = true
         } label: {
-            Image(systemName: "arrow.uturn.backward")
+            Image(systemName: ActionSymbol.reset)
                 .accessibilityLabel("Reset file")
         }
         .buttonStyle(.borderless)

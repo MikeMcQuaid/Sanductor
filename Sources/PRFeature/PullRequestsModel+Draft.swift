@@ -21,7 +21,7 @@ extension PullRequestsModel {
     /// Whether the list pane shows the creation form instead: the
     /// worktree scope with no open pull request for the branch.
     var needsCreateForm: Bool {
-        scope == .worktree && branchItem != nil && hasLoaded
+        scope == .worktree && listedWorktree != nil && hasLoaded
             && summaries.contains { $0.headBranch == listedBranch && $0.state == "OPEN" } == false
     }
 
@@ -66,7 +66,11 @@ extension PullRequestsModel {
 
     /// Where a branch's draft is stored, nil without a branch.
     var draftKey: String? {
-        listedBranch.map { repository.path + "#" + $0 + (editingNumber.map { "#" + String($0) } ?? "") }
+        draftKey(editing: editingNumber)
+    }
+
+    func draftKey(editing number: Int?) -> String? {
+        listedBranch.map { repository.path + "#" + $0 + (number.map { "#" + String($0) } ?? "") }
     }
 
     /// Whether the template still reads as the repository's own: a
