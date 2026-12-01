@@ -28,6 +28,64 @@ extension SessionNavigationTests {
     }
 
     @Test
+    func `shift selection adds the shown rows between the open worktree and the click`() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let main = try #require(fixture.model.groups.first?.items.first)
+        let first = Fixture.item("first", repository: fixture.repository)
+        let second = Fixture.item("second", repository: fixture.repository)
+        let third = Fixture.item("third", repository: fixture.repository)
+        let hidden = Fixture.item("hidden", repository: fixture.repository)
+        fixture.model.groups[0].items = [main, first, second, third, hidden]
+        let shown = [main, third, second, first]
+        fixture.model.select(third)
+        fixture.model.selectSidebar(first, extending: false, through: shown)
+        #expect(fixture.model.selectedItems == [first, second, third])
+        #expect(fixture.model.selection?.id == third.id)
+        fixture.model.selectSidebar(main, extending: false, through: shown)
+        #expect(fixture.model.selectedItems == [main, first, second, third])
+        fixture.model.selectSidebar(hidden, extending: false, through: shown)
+        #expect(fixture.model.selectedItems == [main, first, second, third, hidden])
+        fixture.model.selectSidebar(first, extending: false, through: shown)
+        #expect(fixture.model.selectedItems == [main, first, second, third, hidden])
+    }
+
+    @Test
+    func `shift selection skips rows in a collapsed status group`() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let main = try #require(fixture.model.groups.first?.items.first)
+        let first = Fixture.item("first", repository: fixture.repository)
+        let blocked = Fixture.item("blocked", repository: fixture.repository)
+        fixture.model.groups = [
+            RepositoryGroup(repository: fixture.repository, items: [main, first, blocked], defaultBranch: "main"),
+        ]
+        let target = SidebarTarget(blocked.worktree)
+        let block = WorkBlock(target: target, scope: .worktree, dependency: .note("Release"))
+        #expect(fixture.model.editBlocks(block, targets: [target], replacing: []) == nil)
+        // Worktree, then Blocked, then Default branch: the blocked row
+        // sits between the anchor and the click. Stored preferences
+        // are set aside so they cannot hide a group first.
+        let defaults = UserDefaults.standard
+        let keys = [SidebarStatus.worktree, .blocked, .defaultBranch].map(\.collapsedKey)
+        let previous = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, previous) {
+                defaults.set(value, forKey: key)
+            }
+        }
+        for key in keys {
+            defaults.set(false, forKey: key)
+        }
+        let rows = { fixture.model.shownRows(in: .status, sortedBy: .name) { _ in true } }
+        #expect(rows().map(\.worktree.branch) == ["first", "blocked", "main"])
+        defaults.set(true, forKey: SidebarStatus.blocked.collapsedKey)
+        fixture.model.select(first)
+        fixture.model.selectSidebar(main, extending: false, through: rows())
+        #expect(fixture.model.selectedItems == [main, first])
+    }
+
+    @Test
     func `removed rows leave the selection and busy batches cannot change it`() throws {
         let fixture = Fixture()
         defer { fixture.close() }
@@ -60,6 +118,7 @@ extension SessionNavigationTests {
         #expect(fixture.model.batchItems(for: .fetch, in: items) == [main, other])
         #expect(fixture.model.batchItems(for: .fetchAndReset, in: items) == [main])
         #expect(fixture.model.batchItems(for: .cleanUp, in: items) == [second, third, other])
+        #expect(fixture.model.batchItems(for: .delete, in: items) == [second, third, other])
     }
 
     @Test(arguments: WorkBlock.Scope.allCases)

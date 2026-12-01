@@ -1322,15 +1322,28 @@ is removed. Blocks label and group work without stopping agents or
 changing automation. Host metadata owns blocks across restarts.
 
 Cmd-click on the Mac adds or removes worktrees from a selection without
-switching the current pane. The selection survives sorting and status
+switching the current pane, and Shift-click adds every row on screen
+between the open worktree and the clicked one, in the order the current
+mode and sort show them; rows in collapsed repositories or status groups
+are never part of a range. The selection survives sorting and status
 changes; an ordinary click returns to one worktree. Its shared menu can
-apply or remove blockers, fetch, fetch and reset, clean up after merge
-or refresh. Block edits validate every captured target before one
-metadata write. Fetch and refresh run once per repository; fetch and
-reset applies only to selected main checkouts, keeping the existing
+apply or remove blockers, fetch, fetch and reset, clean up after merge,
+delete or refresh. Block edits validate every captured target before
+one metadata write. Fetch and refresh run once per repository; fetch
+and reset applies only to selected main checkouts, keeping the existing
 hard-reset behaviour. Cleanup retains dirty or unmerged worktrees and
-reports why. Counts name the affected items, and batch actions lock
-the selection until they finish.
+reports why. Delete is the forced Delete worktree for every selected
+worktree except main checkouts, after one dialog naming which branches
+would lose uncommitted changes or commits, redrawn as the sidebar
+refreshes, as the single-row dialog is. Like deleting one worktree,
+it fades those rows and clears the selection at once, then removes them
+one at a time while the rest of the sidebar stays usable. Every selected
+agent stops before the first removal, so the worktrees still waiting
+cannot gain work the dialog never named: each goes as it was when the
+deletion was confirmed, as a single deletion does. A fading row offers
+no actions, and a path in `deletingPaths` is released only by the
+deletion or cleanup that claimed it. Counts name the affected items,
+and the other batch actions lock the selection until they finish.
 
 Status mode enriches open PRs through the shared pull request store,
 reusing the summary and conversation caches across panes in one
@@ -2449,7 +2462,9 @@ steps.
   Optional branch and remote cleanup failures are reported separately
   and do not undo a successful worktree removal or its sidebar refresh.
   Delete worktree also deletes its branch, including unmerged work,
-  after a dialog naming what is lost. An already absent branch succeeds;
+  after a dialog naming what is lost, listing a branch never compared
+  with the default branch as unchecked rather than as nothing to lose.
+  An already absent branch succeeds;
   other deletion failures are reported. Filesystem removal retries as the
   sandbox user only while the worktree directory still exists, preserving
   branch-deletion errors after it has gone. A repository is deleted

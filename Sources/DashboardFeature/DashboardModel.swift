@@ -240,30 +240,16 @@ public final class DashboardModel {
     /// Deletes a worktree; its conversations stay readable in the
     /// repository's sessions browser. The path joins
     /// `deletingPaths` immediately, so the row can grey out the
-    /// moment the click lands rather than when the deletion ends.
+    /// moment the click lands rather than when the deletion ends; a
+    /// path another deletion or cleanup already holds is left to it,
+    /// since only the holder may release it.
     public func delete(item: WorktreeItem) async {
-        deletingPaths.insert(item.worktree.path)
-        defer { deletingPaths.remove(item.worktree.path) }
-        // Deselect immediately: the detail pane must not keep
-        // showing, or allow re-entering, a worktree mid-deletion.
-        if selection?.id == item.id {
-            selection = nil
-        }
-        guard item.isPlaceholder == false else {
-            // Nothing was ever created under `.pending`: the row is
-            // a drawing of work that failed to start, and asking git
-            // to remove it reported a missing file and a missing
-            // branch, neither of which meant anything.
-            forgetPlaceholder(item.worktree)
+        guard deletingPaths.insert(item.worktree.path).inserted else {
             return
         }
 
-        do {
-            try await service.deleteWorktree(item: item)
-            await refresh()
-        } catch {
-            ErrorLog.shared.report(error.localizedDescription, about: item.worktree.repositoryName)
-        }
+        defer { deletingPaths.remove(item.worktree.path) }
+        await deleteHeld(item)
     }
 
     /// The repository's open issues, cached for instant pickers; an
