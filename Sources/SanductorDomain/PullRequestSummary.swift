@@ -282,8 +282,12 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
         "#" + String(number)
     }
 
-    /// Whether the head branch can be identified by name in the base repository.
-    public func hasUpstreamHead(in repository: String?) -> Bool {
+    /// Whether this PR's head can be a layer in a chain of open PRs in the repository.
+    public func isStackCandidate(in repository: String?, defaultBranch: String?) -> Bool {
+        guard state == "OPEN", headBranch != defaultBranch, headBranch != baseBranch else {
+            return false
+        }
+
         let base = repository ?? GitHubRemote.fullName(ofURL: url)
         return headRepository == nil || headRepository?.lowercased() == base?.lowercased()
     }

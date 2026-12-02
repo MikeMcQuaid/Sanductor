@@ -211,9 +211,9 @@ extension DashboardModel {
     // MARK: Private
 
     private func stackCandidates(for item: WorktreeItem) -> [PullRequestSummary] {
-        let repository = groups.group(holding: item)?.repository.fullName
+        let group = groups.group(holding: item)
         return pullRequests.cachedOpenPullRequests(in: item.worktree.repositoryPath)
-            .filter { $0.hasUpstreamHead(in: repository) }
+            .filter { $0.isStackCandidate(in: group?.repository.fullName, defaultBranch: group?.defaultBranch) }
     }
 
     private static let selectedInterval: TimeInterval = 60

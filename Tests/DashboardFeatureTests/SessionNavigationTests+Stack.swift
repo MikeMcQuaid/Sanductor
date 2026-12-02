@@ -4,6 +4,35 @@ import SanductorDomain
 import Testing
 
 extension SessionNavigationTests {
+    @Test(arguments: [("trunk", "trunk"), (nil, "trunk"), ("trunk", "release")])
+    func `a fork PR from the default branch cannot put a standalone PR in a stack`(
+        defaultBranch: String?, forkBase: String,
+    ) throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let model = fixture.model
+        let item = try #require(model.groups.first?.items.first).renamed(branch: "feature")
+        model.groups = [RepositoryGroup(repository: fixture.repository, items: [item], defaultBranch: defaultBranch)]
+        func summary(_ number: Int, head: String, base: String) -> PullRequestSummary {
+            PullRequestSummary(
+                number: number,
+                title: head,
+                url: "",
+                headBranch: head,
+                mergeable: "",
+                reviewDecision: "",
+                checks: "",
+                baseBranch: base,
+            )
+        }
+        model.pullRequests.rememberListing(
+            repositoryPath: fixture.repository.path,
+            scope: .open,
+            summaries: [summary(1, head: "trunk", base: forkBase), summary(2, head: "feature", base: "trunk")],
+        )
+        #expect(model.stackStanding(for: item) == StackStanding(position: 1, height: 1, base: "trunk"))
+    }
+
     @Test
     func `a merged PR with unfinished stack branches keeps the row out of Merged`() throws {
         let fixture = Fixture()

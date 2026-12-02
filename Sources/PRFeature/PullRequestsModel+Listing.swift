@@ -103,8 +103,7 @@ extension PullRequestsModel {
     }
 
     private func isStackCandidate(_ summary: PullRequestSummary) -> Bool {
-        summary.state == "OPEN" && summary.headBranch != defaultBranch
-            && summary.hasUpstreamHead(in: repository.fullName)
+        summary.isStackCandidate(in: repository.fullName, defaultBranch: defaultBranch)
     }
 
     /// What the listing on screen is of, so an answer that arrives
