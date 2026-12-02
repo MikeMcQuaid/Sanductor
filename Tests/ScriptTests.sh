@@ -52,8 +52,9 @@ agent_renderer() (
   printenv CLAUDE_CODE_NO_FLICKER || true
 )
 unset CLAUDE_CODE_NO_FLICKER
-if [[ "$(agent_renderer 'claude --model test')" != 1 || "$(CLAUDE_CODE_NO_FLICKER=0 agent_renderer claude)" != 0 ||
--n "$(agent_renderer codex)" ]]; then
+if [[ "$(agent_renderer 'claude --model test')" != 1 ]] ||
+  [[ "$(CLAUDE_CODE_NO_FLICKER=0 agent_renderer claude)" != 0 ]] ||
+  [[ -n "$(agent_renderer codex)" ]]; then
   echo 'Expected fullscreen for Claude, honouring an explicit renderer override' >&2
   exit 1
 fi
