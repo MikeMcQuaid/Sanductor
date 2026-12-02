@@ -2319,8 +2319,9 @@ steps.
   and includes unpublished branches when the local stack is taller.
   The PR branch strip also shows the other layers when a rebase
   separates their local histories. Selecting one opens its PR.
-  The inferred PR chain excludes fork children so that each layer's
-  branch name resolves in the base repository.
+  The sidebar and PR pane exclude known forks and the repository's default
+  branch from inferred PR chains. Matching head and base names identify
+  a fork even when a cached PR has no head repository.
   Local rebase and push operations still use the worktree's derived stack.
 - **One merge button shows whether merging is scheduled.**
   Standalone pull requests and stacks share the same button. It says
