@@ -9,7 +9,7 @@ public struct SidebarStatusGroup<Content: View>: View {
         self.status = status
         self.count = count
         self.content = content()
-        _collapsed = AppStorage(wrappedValue: false, "collapsedSidebarStatus." + status.rawValue)
+        _collapsed = AppStorage(wrappedValue: false, status.collapsedKey)
     }
 
     // MARK: Public

@@ -44,6 +44,7 @@ public struct DashboardView: View {
             WorktreeBlockSheet(selection: selection, model: model) { pendingBlock = nil }
                 .frame(width: Self.blockEditorWidth)
         }
+        .modifier(BatchDeleteConfirmation(pending: $pendingBatchDelete, model: model))
         .task(id: mode) {
             model.isStatusMode = mode == .status
             if mode == .status {
@@ -72,6 +73,10 @@ public struct DashboardView: View {
     // Shared with the selection extension.
     // swiftlint:disable:next private_swiftui_state
     @State var pendingBlock: WorktreeBlockSelection?
+
+    // The selected worktrees awaiting a confirmed forced deletion.
+    // swiftlint:disable:next private_swiftui_state discouraged_optional_collection
+    @State var pendingBatchDelete: [WorktreeItem]?
 
     // swiftformat:enable privateSwiftUIDynamicProperties
 
@@ -114,7 +119,9 @@ public struct DashboardView: View {
         let isSelected = model.isSelected(item)
         let isEmphasised = isSelected && controlActiveState != .inactive
         return Button {
-            model.selectSidebar(item, extending: NSEvent.modifierFlags.contains(.command))
+            let flags = NSEvent.modifierFlags
+            let range = flags.contains(.shift) ? shownRows : []
+            model.selectSidebar(item, extending: flags.contains(.command), through: range)
         } label: {
             rowLabel(for: item)
                 // Deleting takes a moment; the row fades the instant the
@@ -133,7 +140,10 @@ public struct DashboardView: View {
         .background(RoundedRectangle(cornerRadius: Self.rowCornerRadius)
             .fill(selectionFill(isSelected: isSelected, isEmphasised: isEmphasised)))
         .padding(.leading, Self.rowIndent)
-        .contextMenu { contextActions(for: item).disabled(model.batchAction != nil) }
+        .contextMenu {
+            contextActions(for: item)
+                .disabled(model.batchAction != nil || model.deletingPaths.contains(item.worktree.path))
+        }
         .popover(isPresented: pendingBinding($pendingStack, for: item), arrowEdge: .trailing) {
             StackPopover(item: item, model: model) { pendingStack = nil }
         }
@@ -235,10 +245,14 @@ public struct DashboardView: View {
 
     @ViewBuilder
     private func contextActions(for item: WorktreeItem) -> some View {
-        if model.actionItems(for: item).count > 1 {
-            WorktreeBatchActions(items: model.actionItems(for: item), model: model) {
-                pendingBlock = WorktreeBlockSelection(items: model.actionItems(for: item), model: model)
-            }
+        let items = model.actionItems(for: item)
+        if items.count > 1 {
+            WorktreeBatchActions(
+                items: items,
+                model: model,
+                onDelete: { pendingBatchDelete = $0 },
+                onBlock: { pendingBlock = WorktreeBlockSelection(items: items, model: model) },
+            )
         } else if item.worktree.isHostDirectory {
             HostDirectoryActions(item: item, model: model)
         } else {
@@ -292,22 +306,8 @@ public struct DashboardView: View {
         "Delete the worktree for \(item.worktree.branch)?"
     }
 
-    /// Names exactly what forcing would destroy, so the choice is
-    /// never made on a generic warning.
     private func forceDeleteMessage(for item: WorktreeItem) -> String {
-        var losses = [String]()
-        if item.isDirty || pendingForceDelete?.refusal == .dirty {
-            losses.append("its uncommitted changes")
-        }
-        if pendingForceDelete?.refusal == .unmerged || (item.aheadOfDefault ?? 0) > 0 {
-            losses.append("commits not on the default branch")
-        }
-        let loss = losses.isEmpty
-            ? "The worktree and its branch are removed."
-            : "This permanently discards " + losses.joined(separator: " and ") + "."
-        let remaining = model.unfinishedMergeBranches(for: item)
-        let stack = remaining.isEmpty ? "" : " Unfinished stack branches: " + remaining.joined(separator: ", ") + "."
-        return loss + stack + " Conversations stay readable on the repository page."
+        model.deletionWarning(for: [item], refusal: pendingForceDelete?.refusal)
     }
 
     /// Offers explicit deletion only for a dirty or unmerged worktree outside an unfinished stack.

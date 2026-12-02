@@ -31,6 +31,12 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
 
     // MARK: Public
 
+    /// Where a sidebar remembers that this status's group is
+    /// collapsed, shared so a Shift-click range skips what it hides.
+    public var collapsedKey: String {
+        "collapsedSidebarStatus." + rawValue
+    }
+
     /// Linked worktrees stay distinct even when they hold the default branch.
     public static func inactiveStatus(for target: SidebarTarget, defaultBranch: String?) -> Self {
         if target.path != target.repositoryPath {

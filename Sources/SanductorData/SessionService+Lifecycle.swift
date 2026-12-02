@@ -35,10 +35,7 @@ public extension SessionService {
             )
         }
 
-        let sessionName = item.session?.name
-            ?? SessionName.make(repository: worktree.repositoryName, branch: worktree.branch, agent: .claudeCode)
-        rememberResumeID(sessionName: sessionName, worktreePath: worktree.path)
-        await killSession(name: sessionName)
+        await stopSession(of: item)
 
         let repository = Repository(name: worktree.repositoryName, path: worktree.repositoryPath)
         do {
@@ -60,6 +57,17 @@ public extension SessionService {
             try await git.forgetWorktree(repository: repository, branch: worktree.branch)
         }
         try await git.removeUnusedForkRemotes(repositoryPath: repository.path)
+    }
+
+    /// Records the resume id of a worktree's session and kills it, as
+    /// deleting the worktree does first; a batch deletion stops every
+    /// worktree's this way before removing any.
+    func stopSession(of item: WorktreeItem) async {
+        let worktree = item.worktree
+        let sessionName = item.session?.name
+            ?? SessionName.make(repository: worktree.repositoryName, branch: worktree.branch, agent: .claudeCode)
+        rememberResumeID(sessionName: sessionName, worktreePath: worktree.path)
+        await killSession(name: sessionName)
     }
 
     /// Deletes a repository's checkout from disk, refusing while the

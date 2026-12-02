@@ -20,6 +20,10 @@ extension DashboardView {
         }
     }
 
+    var shownRows: [WorktreeItem] {
+        model.shownRows(in: mode, sortedBy: repositorySort, isExpanded: isExpanded)
+    }
+
     var sidebarContent: some View {
         LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
             if mode == .repository {

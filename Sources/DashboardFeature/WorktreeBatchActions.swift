@@ -6,6 +6,9 @@ struct WorktreeBatchActions: View {
 
     let items: [WorktreeItem]
     let model: DashboardModel
+    /// Hands the worktrees to delete to the sidebar, which confirms
+    /// first: a menu cannot hold the dialog.
+    let onDelete: ([WorktreeItem]) -> Void
     let onBlock: () -> Void
 
     var body: some View {
@@ -28,6 +31,9 @@ struct WorktreeBatchActions: View {
             Divider()
             action(.cleanUp)
                 .hoverHelp("Clean up merged work only; dirty or unmerged worktrees are left alone")
+            Divider()
+            action(.delete)
+                .hoverHelp("Force-delete the selected worktrees and their branches after confirming what would be lost")
         }
         .disabled(model.batchAction != nil)
     }
@@ -35,7 +41,8 @@ struct WorktreeBatchActions: View {
     // MARK: Private
 
     private func action(_ action: WorktreeBatchAction) -> some View {
-        let count = model.batchItems(for: action, in: items).count
+        let targets = model.batchItems(for: action, in: items)
+        let count = targets.count
         let unit =
             switch action {
             case .fetch,
@@ -45,12 +52,18 @@ struct WorktreeBatchActions: View {
             case .fetchAndReset:
                 count == 1 ? " main checkout" : " main checkouts"
 
-            case .cleanUp:
+            case .cleanUp,
+                 .delete:
                 count == 1 ? " worktree" : " worktrees"
             }
-        return Button(action.rawValue + " (" + String(count) + unit + ")") {
-            Task {
-                await model.performBatch(action, items: items)
+        let role: ButtonRole? = action == .delete ? .destructive : nil
+        return Button(action.rawValue + " (" + String(count) + unit + ")", role: role) {
+            if action == .delete {
+                onDelete(targets)
+            } else {
+                Task {
+                    await model.performBatch(action, items: items)
+                }
             }
         }
         .disabled(count == 0)

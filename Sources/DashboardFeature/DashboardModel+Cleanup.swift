@@ -98,8 +98,10 @@ public extension DashboardModel {
             )
             return .unverified
         }
+        guard deletingPaths.insert(item.worktree.path).inserted else {
+            return .unverified
+        }
 
-        deletingPaths.insert(item.worktree.path)
         defer { deletingPaths.remove(item.worktree.path) }
         do {
             let refusal = try await service.cleanUpMergedWorktree(
