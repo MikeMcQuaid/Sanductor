@@ -6,6 +6,11 @@ public extension SessionService {
     @concurrent
     func maintainConversations() async {
         repeat {
+            do {
+                try removeExpiredRepositoryTokens(nil, .now)
+            } catch {
+                PerformanceLog.recordMessage("Expiring repository tokens: " + error.localizedDescription, isError: true)
+            }
             await expireConversations()
             await compressConversationBackups()
             do {

@@ -209,8 +209,8 @@ public struct FeedbackView: View {
 
     @State private var initial: PullRequestAutomation
     @State private var message = ""
-    @Environment(\.feedbackStackPrefix)
-    private var feedbackStackPrefix
+    @Environment(\.feedbackStack)
+    private var feedbackStack
 
     @State private var isCopying = false
     @State private var isReviewing = false
@@ -232,8 +232,8 @@ public struct FeedbackView: View {
         defer { isCopying = false }
         do {
             let text = try await service.copyFeedback(state)
-            guard await clipboard.writeText({ [feedbackStackPrefix, service] in
-                try service.promptForPasting(feedbackStackPrefix + text)
+            guard await clipboard.writeText({ [prefix = feedbackStack?.prefix ?? "", service] in
+                try service.promptForPasting(prefix + text)
             }) else {
                 message = clipboard.isCurrent ? "Could not copy feedback" : "Kept the newer clipboard contents"
                 return

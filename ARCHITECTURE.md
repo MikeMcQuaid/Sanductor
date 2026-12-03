@@ -72,9 +72,9 @@ Boundary facts the design relies on:
   are unreadable from inside.
 - The shared workspace is writable by both users through inheriting
   ACLs; it is the data plane for code, prompts and events.
-- The sandbox has no GitHub credentials: `gh` is unauthenticated there
-  and agent settings deny `git push`. Pushing and everything
-  credentialled happens host-side.
+- Sanductor passes a repository PAT only to an opted-in agent. Other
+  sessions start without GitHub credentials. Agent settings deny
+  `git push`, and the host handles pushes.
 - Users can explicitly share individual named secrets in prompts. Other
   host credentials stay outside the sandbox. Agent sign-in happens in
   the sandbox user's own account.
@@ -637,9 +637,14 @@ an unhelpful "error -50". The Mac agent terminal opens a web link from
 herdr’s OSC 8 frame in the Browser tab. Cmd-click uses the configured
 external browser. Clicking an underlined label without a destination
 looks up its Markdown link in the agent’s transcript. Only an
-unambiguous destination opens. The terminal and Reader use Quick Look
-to preview private copies of regular files up to 64 MiB from the shared
-workspace. Dragging selects text and bare file paths remain selectable.
+unambiguous destination opens. Local links in the terminal, Reader and
+saved conversations open files inside the current worktree in the
+Editor tab, at the linked line when supplied. Images display there
+without entering a text buffer. The editor checks the worktree
+boundary again on read and save. Elsewhere in the shared workspace,
+Quick Look opens a private copy. Both routes resolve symlinks and
+accept regular files up to 64 MiB. Dragging selects text and bare file
+paths remain selectable.
 The iPhone opens web links in its browser.
 
 ### The AgentRunner seam
@@ -718,7 +723,7 @@ preserving their identities, next run and launch history.
 Prompt titles show the repository owner's avatar when known and the
 sidebar's folder fallback otherwise. Edit and Delete sit above a compact
 schedule toggle and icon-only Start button on the right. Repository,
-recurrence, agent and last/next run share one line, with full details on
+recurrence and last/next run share one line, with full details on
 hover.
 Repository names and pickers reuse the sidebar's owner avatars.
 The session form's Saved prompts menu lists reusable text and the
@@ -728,6 +733,11 @@ draft, preserving pasted text and unfinished edits,
 then focuses the editor. It changes neither the selected source nor the
 agent, model or effort, and never launches or advances a schedule.
 Settings → Secrets manages named values in the host login Keychain.
+GitHub personal access tokens have their own section. It lists repository
+names and expiries from Keychain attributes. Older items use their stored
+IDs until GitHub resolves their names. Replace opens an empty secure
+field and verifies the new token before updating the existing item.
+Delete removes the local credential. Revocation takes place on GitHub.
 The Mac substitutes `$NAME` or `${NAME}` in user-entered prompt text
 when delivering it to the agent, including saved and scheduled prompts
 and review briefs. Unknown names stay literal. Values are inserted once.
@@ -977,9 +987,9 @@ page resumes any past conversation into a fresh worktree.
 
 ### Watch and steer
 
-Work settings provide an opt-in visibility filter for selected GitHub
-organisations or individual owner/repository names, using local working
-days and hours (Monday to Friday, 09:00 to 17:00 by default). Outside
+The Work hours pane provides an opt-in visibility filter for selected
+GitHub organisations or individual owner/repository names, using local
+working days and hours (Monday to Friday, 09:00 to 17:00 by default). Outside
 those hours their repositories and selected panes are hidden and work
 alerts, sounds and Dock badges are silent; schedules and agents continue
 running. The filter updates at the next boundary and on wake or settings
@@ -988,7 +998,7 @@ Holiday mode is available only with the filter enabled and hides work
 until a chosen date, also skipping scheduled work jobs until it ends.
 Skipped occurrences are not replayed. Snooze reveals work for exactly
 15 minutes without restoring notifications or scheduled holiday jobs.
-Both deadlines persist across relaunches. Work settings list selected
+Both deadlines persist across relaunches. The pane lists selected
 organisations before individual repositories below the other controls,
 with compact add pickers. Selected rows and menus share the sidebar's
 cached GitHub avatars, using the organisation or repository owner's
@@ -1027,8 +1037,9 @@ date identifier, reused for one automatic retry. Failures after retry
 appear in Messages and beside the schedule. Launches do not change the
 current selection or foreground launch progress.
 
-The session manager lives in Settings' Sessions pane, also opened by
-the Manage Sessions app menu command. Browser close requests reach
+Settings → Sessions shows the default agent, model and effort for new
+sessions above the running agents and browser pages. The Manage Sessions
+app menu command opens the same pane. Browser close requests reach
 the main window through the existing defaults signal bus. Pull request
 rows, conversation headers and footer actions offer Copy pull request
 URL and Copy branch name for the pull request they display. Branch
@@ -1454,9 +1465,9 @@ scope, including historical commits, unpushed commits and stack entries.
 Review reads explicit commit lists in ordered batches so even large
 branches fit Foundation's limit of 4,096 arguments per process.
 The process runner rejects commands over that limit before launch.
-Fixed instructions keep source text untrusted and require findings
-anchored to the diff; the tool restrictions and output schema remain
-enforced by the app.
+The default review instructions treat source text as untrusted and ask
+for findings anchored to the diff. The app enforces the tool
+restrictions, output schema and anchor checks.
 The default prompt requests actionable bugs and major readability,
 documentation and security improvements, excluding cosmetic preferences.
 `AgentRunner` and `SandvaultLauncher` run the chosen agent outside the
@@ -1652,8 +1663,10 @@ side editor. Buffers survive every such displacement because an editor
 saves on its way off screen; the Close button is the one deliberate
 discard, and a file a command waits on is never written behind its
 back. The two slots mounting together share one ripgrep file listing
-per worktree (`FileListings`), joining a run in flight rather than
-spawning a second. The editing shortcuts (Cmd-/ comment toggling per
+for the same worktree revision and agent state (`FileListings`). Find
+Files refreshes its current results on local Git changes, including a
+commit, when an agent completes a turn or exits, and when the finder
+gains focus. The editing shortcuts (Cmd-/ comment toggling per
 language, Tab and Shift-Tab at the file's own indentation unit,
 Option-arrow line moves, Cmd-D duplication, Cmd-Shift-K deletion and
 Return carrying the line's indentation) are pure `LineEditing` rules
@@ -1710,8 +1723,9 @@ A plain click for a worktree other than the selected one opens the
 file in the selected one by its absolute path, since a request for
 another worktree waits unseen until that one is selected.
 
-The **external editor** is the command Settings → Editor holds,
-split on spaces and run through `ProcessRunner` with absolute paths
+Settings → General → External apps holds the browser for Cmd-clicked web
+links and the **external editor** command. Sanductor splits the command
+on spaces and runs it through `ProcessRunner` with absolute paths
 appended. `FileOpener.openInExternalEditor` serves both its callers: a
 Cmd-clicked file, and `ExternalEditorButton`'s worktree or directory
 root, on a sidebar row's menu and the review toolbar. A Cmd-clicked
@@ -2373,8 +2387,9 @@ steps.
   hour; queued pull requests keep it until they leave the queue. A
   stack request gives every branch through the selected layer this
   cadence.
-  Cleanup stays with that poll's observed merge, leaving the selected
-  worktree in place. Enabling and cancelling automerge use
+  The poll fetches the remote refs on an observed merge. Worktree and
+  session removal require an explicit cleanup or deletion action.
+  Enabling and cancelling automerge use
   `gh pr merge`; leaving a queue uses `dequeuePullRequest`, since
   disabling automerge and removing a queued entry are separate actions.
   Conversations omits successful merges and lists all other queue
@@ -2446,10 +2461,10 @@ steps.
   that the API gives a job's log up only once the job has finished
   and links each failed job's page (the run's own address and the
   job's id, from `--json url,jobs`).
-- **Cleanup after merge** runs from the context menu and the poll
-  (only on an observed open-to-merged transition, never a
-  missing pull request) through one path: dirty worktrees and branches
-  with commits absent from the base are refused. Before reporting
+- **Cleanup after merge** runs when the user selects it. The poll
+  fetches on an observed open-to-merged transition so the local
+  remote-tracking refs reflect the merge. Cleanup keeps dirty worktrees
+  and branches with commits absent from the base. Before reporting
   unmerged commits in a linked worktree, cleanup fetches the remote
   default branch once and repeats its checks. A failed fetch leaves
   the worktree in place. When a PR merges
@@ -2615,8 +2630,8 @@ travel with it. Host commands, signing and workspace paths restored from
 another configuration can be reviewed in General settings before use.
 Performance logging and pairing stay local.
 
-Saved prompts, schedules, custom review briefs and Work settings live in
-`~/.sanductor/private/settings.plist`. The upgrade copies these entries
+Saved prompts, schedules, built-in prompt overrides and Work hours settings
+live in `~/.sanductor/private/settings.plist`. The upgrade copies these entries
 out of older dotfiles before removing them. Both signing modes use the same
 local file, including existing symlinks. Entitled builds back up and
 restore these settings through the user's private CloudKit database.
@@ -2624,8 +2639,8 @@ The Prompts pane shows the backup status.
 Changes since the last successful backup merge by preference and prompt
 ID. A new Mac keeps its unique prompts and restores the cloud copy of
 matching entries. Development and Production have separate databases.
-Imported schedules start paused. Review restored custom briefs in
-General. Launch claims and history stay local.
+Imported schedules start paused. Review restored prompt overrides
+in General. Launch claims and history stay local.
 
 The window's own shape is stored independently.
 `WindowConfigurator` keeps the frame, the display it was on and whether
@@ -2799,6 +2814,10 @@ without sessions; the top new-session menu still offers every repository.
 Repository and Status use the same compact row insets without separators.
 PR links share the repository and agent detail line, with closely spaced
 badges and the state expressed by its icon and accessibility label.
+The sidebar and selected session show the Mac's stack icon and position,
+including for unpublished branches. The snapshot carries the position
+and height for stacked worktrees. A branch switch hides the old badge.
+Partially merged sessions carry the same orange stack icon as on the Mac.
 The session and PR link remain separate touch targets.
 The phone shows the Mac's running Autofix indicator on the right of the
 worktree row, including for a local-only loop.
@@ -3086,8 +3105,9 @@ after transient resizes).
 1. **Host to sandbox**: the sudoers surface is exactly `/bin/zsh`,
    `/usr/bin/env` and `/usr/bin/true` as the sandbox user (plus root
    teardown the app never uses).
-2. **Sandbox to network**: no GitHub credentials, `git push` denied by
-   agent settings.
+2. **Sandbox to network**: an opted-in middle-pane agent can read the
+   repositories the user selected on GitHub. Agent settings deny
+   `git push`.
 3. **App to GitHub**: `gh`'s own credentials, read by `gh` alone, never
    in any launch environment.
 4. **Host to guest-written data** (P7): every host git invocation goes
@@ -3775,7 +3795,7 @@ conversation headers. Other GitHub commenters reuse `OwnerAvatar` and
 its memory and disk cache, with a person placeholder while unavailable;
 local agent findings keep their existing agent marks. The timeline keeps
 the description above the reviews and orders dated entries newest first
-or oldest first according to Settings → Review. It shows the latest
+or oldest first according to Settings → General. It shows the latest
 entry from each bot, adding "Latest of N comments" beside its name when
 more than one exists. Inline findings remain separate. Bot bodies hide command help, the
 change-stack link and the Autofix checkbox. CodeRabbit’s billing notices
@@ -3947,9 +3967,28 @@ collections run beside dashboard refreshes, retain CLI diagnostics on
 failure and use the existing captured-diff and revision validation.
 The fixing agent runs relevant local checks; the app has no CI runner.
 
-Settings → Review edits the local review, local fix-and-commit, GitHub
-fix-and-commit and commit-only briefs. The app appends captured scope,
-untrusted-feedback rules, no-push instructions and the result protocol.
+Settings → Prompts lists saved and built-in prompts with their intended
+use. Previews omit blank lines and preserve indentation. Built-in
+defaults display in full and carry a `(default)` suffix. Saved and
+customised previews show up to the longest built-in's nonblank line
+count. Edit opens the complete original text, including blank lines.
+Built-ins usable with either agent show both the OpenAI and Claude
+icons, regardless of launch and reviewer preferences. On-device drafting
+shows Apple and the CodeRabbit request shows CodeRabbit. Hover and
+VoiceOver explain how each prompt reaches its recipient.
+Only saved prompts with a schedule show a provider and model name.
+Template fields and references to configured secrets use the code font
+in previews and editors. Only secret names are needed for formatting.
+Built-in templates can be filtered by category. Both lists open an editor
+with Save and Cancel. Resetting a built-in template takes effect on Save.
+Settings → Review offers the same editor for the local review brief,
+review inputs and CodeRabbit
+request. Pull request sessions ask the agent to continue on the same branch.
+Templates insert captured values once, preserving literal placeholders
+in feedback, diffs and GitHub text. Prompt overrides are private
+preferences. Feedback invites disagreement, taking no action, addressing
+a finding with a comment or asking for guidance. Autofix asks the agent
+to follow the session’s existing commit practice.
 Fix prompts travel through `herdr agent prompt` to the existing visible
 terminal. Autofix and the UI feedback copy buttons share a 32 KiB UTF-8
 paste budget: ordinary text stays inline, while oversized text is stored
@@ -4063,6 +4102,218 @@ Not scheduled, recorded so the pieces already built line up with them:
 - Seeding the local buffer from `pane read --format ansi` on attach so
   scrollback reflows on resize, keeping the wheel local off the
   alternate screen.
+
+### Assessing a move to sandvault 2
+
+Homebrew's sandvault 1.44.0 ships the pre-release `sv2` alongside `sv`
+on Apple silicon. An opt-in Mac trial with a fresh profile would let us
+test the account boundary and session lifecycle before moving an
+existing workspace. [Upstream proposal][sv2-pr].
+
+For a host-side trial, run [`script/sv2-trial`](script/sv2-trial) in a
+normal Mac terminal after `sv2 install`. It creates a fresh profile,
+prints its identity and paths, checks SSH policy with `sv2 doctor` and
+looks up a detached herdr workspace from a second launch. It prints
+the profile name for further testing and eventual removal.
+A host run with sv2 0.3.0 on 3 December 2026 confirmed the mode-0700
+home, SSH login refusal, shell pipe round trip and detached workspace.
+The trial exercised a shell pane. Live agent input, resize, transcript
+resume and iPhone control remain separate integration tests.
+
+- **Launching and steering.** After an administrator runs `sv2 install`,
+  the public CLI handles the account switch, clean environment and
+  default-deny policy in the profile account's own login context.
+  `SandvaultLauncher`, `sanductor new` and `script/attach` could use
+  `sv2 -p PROFILE shell COMMAND` in place of assembling sudo commands.
+  Setup and herdr startup also expect v1's `~/configure`. Other callers
+  detect `SV_SESSION_ID` or derive paths from the username. Use
+  `SV2_PROFILE` and `SV2_WORKSPACE` and pass the app's session label
+  explicitly. Detached children can survive the launcher. Test the
+  app's actual herdr JSON pipes, input, resize and reattach after quit
+  with both agents. Measure cold attach and idle process launches.
+- **Conversation history.** The Mac reads and watches Claude and Codex
+  transcripts in the v1 sandbox home for Reader, resume, backups and
+  retention. The sv2 home is mode 0700. Move discovery and tailing
+  into the profile account and stream the records to the existing
+  readers. Verify an older conversation from a deleted worktree too.
+  The host's private backup holds only the newest conversation per
+  worktree. Install the hooks from trusted source and resolve the event
+  directory in the guest. The sv2 home template feeds every profile.
+- **Remote access.** sv2 explicitly refuses SSH logins to its accounts.
+  Its sshd configuration denies the `sv2-sandboxes` group, including
+  public-key authentication, because an SSH login would start outside
+  the profile. Sanductor's v1 key and `SetEnv` cannot grant that access.
+  The iPhone uses that login for its sidebar, Reader, terminal and
+  session creation. It can steer an agent after the Mac app quits.
+  One way to keep that would be an authenticated Mac-side service that
+  exposes only those operations and runs independently of the app.
+  Keep v1 available to phone users while that design is evaluated.
+- **Host trust.** The helper reduces privileged work on guest-controlled
+  files. Sanductor still runs Git and GitHub operations in shared
+  checkouts. Its Git checks and explicit host signing and pushing remain
+  necessary. Leave sv2's optional guest GitHub token and write-enabled
+  deploy keys out of setup. Upstream also documents a remaining limit
+  to the sandbox policy in its [security model][sv2-guide].
+
+An agent may need to read private issues, reviews or CI logs itself.
+Both v1's `sv-gh-token` and `sv2 gh-token` guide the user through creating a
+fine-grained personal access token. Both prefill read access to issues,
+pull requests, contents, Actions and commit statuses. `--owner` selects
+one user or organisation. On GitHub the user can choose one repository,
+several or all repositories of that owner, subject to their access and
+organisation policy. The five permissions concern repositories. Any
+organisation-level API permissions would need a separate grant.
+sv2 can suggest the current repository. Neither
+helper verifies the permissions or repository selection of the pasted
+token. Every agent sharing the profile can read its gh credential.
+[v1 helper][sv1-token] · [sv2 helper][sv2-token] · [GitHub PATs][pat].
+
+The Mac session form resolves the selected worktree (or the checkout
+for a new worktree) on the host and looks up its GitHub repository ID.
+Checking Read-only GitHub access looks for a saved token. The user
+opens the GitHub creation form with a button. Sanductor asks sandvault
+1.45 or later for the URL with
+`sv-gh-token --days 30 url OWNER/REPO`. The host CLI equivalent is
+[`script/github-token-url OWNER/REPO`](script/github-token-url).
+Sanductor names the token `Sanductor OWNER/REPO`, shortening long names
+to GitHub’s 40-character limit. It prefills the primary repository’s
+owner, read permissions and a 30-day expiry. GitHub leaves repository
+selection to the user. Choose **Only select repositories**, include the
+primary repository and any others it needs from the same owner, then
+click **Generate token**. GitHub may require organisation approval.
+[Merged helper][sv1-token] and [GitHub’s creation flow][pat].
+
+Paste the PAT into Sanductor’s secure field and choose Save. The host
+checks that the token authenticates as the active GitHub account,
+reads the primary repository and expires within 30 days. Repository
+selection and permissions are set on GitHub.
+The host saves the PAT and its verified expiry together in Keychain,
+keyed by account and primary repository ID. The form shows the expiry.
+Daily maintenance and the next use remove expired credentials, and the
+form offers a new token. Older entries acquire an expiry on validation.
+Each opted-in launch rechecks the saved token with GitHub. A rejected
+token can be replaced in the same form.
+Agents share the v1 sandbox account. Only the selected agent process
+and its children inherit the variables.
+
+The form carries only the approved account and repository IDs. Sanductor checks the
+selected worktree’s GitHub ID again before passing the token.
+Expired or revoked tokens need a new GitHub authorisation. At a new
+middle-pane launch the agent and its children receive the same saved
+PAT in `GH_TOKEN` and `GITHUB_TOKEN`. The host hands it to the agent's
+launch subshell over a single-use Unix socket, checking the receiving
+account and the peer PID against the new pane’s foreground processes.
+The pane command contains only the socket path and a digest.
+The workspace, login shell, prompt, shell history and session metadata
+receive no PAT from Sanductor. An unchecked launch clears both
+variables in its subshell. Reattaching keeps the running process. A
+resume starts a fresh process without a token.
+
+GitHub’s organisation grant inspection endpoints require a separately
+authorised GitHub App and an exact match to the presented PAT.
+Ordinary user credentials cannot inspect the full grant on a
+personally owned repository.
+[Organisation PAT APIs][org-pats].
+
+For automatic issuance, a user-owned GitHub App could register with
+read-only permissions and be installed across an organisation. For each
+authorised session the host could mint a one-hour token for just its
+repository, keeping the App private key on the host. GitHub enforces
+both limits. The helpers accept fine-grained PATs only, so installation
+tokens would need a different issuance and renewal path.
+[GitHub App tokens][app-token].
+
+For existing users, rehearse the move with a disposable v1 workspace.
+`sv2 migrate --dry-run` previews the same-volume move from
+`/Users/Shared/sv-USER` to `/Users/sandvault/USER/default`. Stop the
+sessions, export retained transcripts and save Sanductor's host metadata
+before moving. The migration repairs linked worktrees and skips
+colliding entries. The old home at `/Users/sandvault-USER` stays behind.
+The new account starts with its own home at `/Users/sv2-USER-default`.
+Sign in there and replace any deploy keys the repository needs. Remap custom
+roots, worktree metadata, Claude project directories and Codex recorded
+working directories. Check resume, backup attribution and pending
+Autofix state before enabling schedules or cleanup. Rehearse the manual
+move back and Git worktree repair, preserving conversations created
+during the trial before removing the profile. [Migration guide][sv2-migrate].
+
+The most useful new feature would be assigning repositories to named
+profiles, for example keeping unpublished advisory work in an account
+separate from routine PRs. v1 already offers profiles. sv2 adds
+composable policies and `doctor` can report configuration drift.
+Each profile needs its own agent sign-in. The limit is 16 per host
+user in 1.44.0. A running herdr server keeps its original policy
+until restarted. [Policy guide][sv2-policies].
+Agent definitions could extend the launcher picker, though full support
+still needs an `AgentRunner` for models, transcripts and resume.
+A separate, finite browser or simulator job could return screenshots
+to Review. The [herdr wrapper][sv2-herdr] refuses both extras because
+they expire while its panes live on. Simulator apps run as the sandbox
+account outside its process policy, so this would be an explicit opt-in.
+
+#### Bundling only the v1 files Sanductor uses
+
+The current Homebrew cask already installs `herdr`, `ripgrep`, `gh`
+and `sandvault`. The signed zip relies on the setup checker to find
+them. Bundling v1 would remove one external dependency and let setup
+offer its own copy of `sv build`. Both routes would still need
+Homebrew, usable Git, a host Git identity and GitHub login, authorised
+sandbox setup and a sandbox login for at least one of Codex or Claude.
+Full Xcode and the development linters are for building from source.
+[Cask][sanductor-cask] · [Setup checks](Sources/SanductorData/SetupChecker.swift).
+
+The 1.44.0 formula's v1 runtime contains 35 entries, including one
+symlink, totalling about 318 KiB before compression. A release build
+could fetch a checksum-pinned upstream archive and copy an explicit
+file list into the signed app. Sanductor's repository would carry the
+pin and list. Keep the upstream licence and notices with the bundle.
+
+| Candidate resources, relative to upstream | Entries |
+|---|---:|
+| `sv`, `helpers/{sv-logging,sv-identity,sv-ownable}.sh`, `helpers/workspace-readme.md` | 5 |
+| `guest/home/{configure,.zshenv,.zprofile,.zshrc}` | 4 |
+| `guest/home/bin/{claude,codex,herdr,sv-tool-prompts.sh}` | 4 |
+| Guest clipboard support via `guest/home/bin/pbcopy` and the `pbpaste` symlink | +2 |
+| Guided personal access token setup via `sv-gh-token` | +1 |
+
+The 13 core files occupy 136,628 bytes. All 16 entries occupy 148,850
+bytes of regular-file content, before the licence. A staged copy passed
+shell syntax, version and help checks. This is a candidate for
+Sanductor's features. Full v1 CLI compatibility includes more agents,
+browser and simulator helpers, the clone command and other integrations.
+Upstream tests can run in packaging CI without shipping in the app.
+If the aim is a single download, bundling all 35 entries would keep
+upstream behaviour for about 172 KiB more than the 16-entry selection.
+[v1 launcher][sv1-launcher] · [Formula][sandvault-formula].
+
+Two integration details determine whether the smaller bundle works.
+First, `sv` links a host Claude skill whenever `~/.claude` exists. Its
+target also expects `sv-clone`. Suppress installation of that optional
+skill or ship the skill and its dependencies. Second, the generated
+build-home helper embeds the absolute path to `guest/home`. Use the
+installed app's stable path, point setup at its bundled executable and
+regenerate the helper when adopting a Homebrew installation. Preserve
+the account, workspace, transcript access and authorised phone keys.
+Agree which installation manages repairs and uninstall if both exist.
+Verify fresh setup, adoption, repair, app upgrade and iPhone attach on
+a Mac before dropping the cask dependency. A private bundle also puts
+security updates on Sanductor's release schedule. [Upstream fix after
+1.44.0][sv1-fix].
+
+[sv1-launcher]: https://github.com/webcoyote/sandvault/blob/v1.44.0/sv
+[sv1-fix]: https://github.com/webcoyote/sandvault/pull/436
+[sv1-token]: https://github.com/webcoyote/sandvault/blob/v1.45.0/sv-gh-token
+[sanductor-cask]: https://github.com/Homebrew/homebrew-cask/blob/2294f7974bbc8521b12533719f1c7894b58c2fec/Casks/s/sanductor.rb
+[sandvault-formula]: https://formulae.brew.sh/formula/sandvault
+[pat]: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+[org-pats]: https://docs.github.com/en/rest/orgs/personal-access-tokens
+[sv2-pr]: https://github.com/webcoyote/sandvault/pull/401
+[sv2-guide]: https://github.com/webcoyote/sandvault/blob/v1.44.0/README-SV2.md#what-a-sandbox-can-and-cannot-do
+[sv2-policies]: https://github.com/webcoyote/sandvault/blob/v1.44.0/README-SV2.md#policies-what-a-profiles-sandbox-allows
+[sv2-migrate]: https://github.com/webcoyote/sandvault/blob/v1.44.0/README-SV2.md#moving-from-sv
+[sv2-herdr]: https://github.com/webcoyote/sandvault/blob/v1.44.0/sv2/agents/herdr/run.sh
+[sv2-token]: https://github.com/webcoyote/sandvault/blob/v1.44.0/sv2/crates/cli/src/credentials.rs
+[app-token]: https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
 
 ## Risks
 

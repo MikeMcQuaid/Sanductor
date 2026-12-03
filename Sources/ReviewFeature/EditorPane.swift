@@ -18,14 +18,15 @@ public struct EditorPane: View {
     /// app is blocked on, which takes the pane over until it is
     /// dealt with.
     public init(
-        worktreePath: String,
+        listing: FileListingRequest,
         service: SessionService,
         role: Role = .utility,
         onMoveFile: ((_ file: String, _ line: Int?) -> Void)? = nil,
         onFinishedWaiting: (() -> Void)? = nil,
         waitingEdit: ExternalEdit? = nil,
     ) {
-        self.worktreePath = worktreePath
+        self.listing = listing
+        let path = listing.worktreePath
         self.service = service
         self.role = role
         self.onMoveFile = onMoveFile
@@ -36,9 +37,9 @@ public struct EditorPane: View {
         _finderFocusRequest = AppStorage(wrappedValue: 0, role.key("finderFocusRequest"))
         _editorFileRequest = AppStorage(wrappedValue: 0, role.key("editorFileRequest"))
         _editorFilePath = AppStorage(
-            wrappedValue: role.file(in: worktreePath) ?? "", role.key("editorFilePath", worktreePath: worktreePath),
+            wrappedValue: role.file(in: path) ?? "", role.key("editorFilePath", worktreePath: path),
         )
-        _editorFileLine = AppStorage(wrappedValue: 0, role.key("editorFileLine", worktreePath: worktreePath))
+        _editorFileLine = AppStorage(wrappedValue: 0, role.key("editorFileLine", worktreePath: path))
     }
 
     // MARK: Public
@@ -56,10 +57,15 @@ public struct EditorPane: View {
                 finder
             }
         }
-        .task(id: worktreePath) {
-            files = await service.listFiles(worktreePath: worktreePath)
-            if query.isEmpty == false {
+        .task(id: listing) { await refreshFiles() }
+        .onAppear {
+            if searchesContents {
                 search()
+            }
+        }
+        .task(id: finderFocused ? listing : nil) {
+            if finderFocused {
+                await refreshFiles()
             }
         }
         // Runs on mount and on later requests, so the menu's finder
@@ -100,11 +106,10 @@ public struct EditorPane: View {
 
     @FocusState private var finderFocused: Bool
 
-    private let worktreePath: String
+    private let listing: FileListingRequest
     private let service: SessionService
     private let role: Role
     private let waitingEdit: ExternalEdit?
-
     /// Sends the open file to the other slot; absent when the other
     /// slot cannot take one right now.
     private let onMoveFile: ((_ file: String, _ line: Int?) -> Void)?
@@ -112,6 +117,10 @@ public struct EditorPane: View {
     /// Told when a waiting file is dealt with, so the pane the
     /// command interrupted can come straight back.
     private let onFinishedWaiting: (() -> Void)?
+
+    private var worktreePath: String {
+        listing.worktreePath
+    }
 
     /// The file this pane is blocked on, until it is finished with:
     /// the answer takes a moment to reach the spool and come back,
@@ -162,7 +171,8 @@ public struct EditorPane: View {
                     query = ""
                     results = []
                 }
-            modePicker
+            FinderModePicker(searchesContents: $searchesContents)
+                .onChange(of: searchesContents) { highlighted = 0; search() }
             if query.isEmpty == false {
                 Button {
                     query = ""
@@ -185,19 +195,6 @@ public struct EditorPane: View {
         // A little air below the utility tab bar above.
         .padding(.top, Self.fieldTopPadding)
         .hoverHelp("Cmd-T focuses this; the toggle switches between fuzzy file names and ripgrep contents")
-    }
-
-    private var modePicker: some View {
-        Picker("Mode", selection: $searchesContents) {
-            Text("Files").tag(false)
-            Text("Contents").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .controlSize(.small)
-        .labelsHidden()
-        .fixedSize()
-        .onChange(of: searchesContents) { highlighted = 0; search() }
-        .hoverHelp("Files matches paths fuzzily; Contents searches file text with ripgrep")
     }
 
     private var resultsList: some View {
@@ -295,6 +292,19 @@ public struct EditorPane: View {
         FileOpener.open(relativePath: result.file, line: result.line, worktreePath: worktreePath)
         query = ""
         results = []
+    }
+
+    private func refreshFiles() async {
+        let updated = await service.listFiles(listing)
+        guard Task.isCancelled == false, updated != files else {
+            return
+        }
+
+        files = updated
+        if searchesContents == false, query.isEmpty == false {
+            highlighted = 0
+            search()
+        }
     }
 
     private func search() {

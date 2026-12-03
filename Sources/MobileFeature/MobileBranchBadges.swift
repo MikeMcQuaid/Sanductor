@@ -4,14 +4,14 @@
     import SwiftUI
     import UIKit
 
-    /// Universal links leave authentication and private repository access to GitHub.
-    struct MobilePullRequestLink: View {
+    /// The Mac’s stack marker and PR link for the current branch.
+    struct MobileBranchBadges: View {
         // MARK: Internal
 
-        let pullRequest: SidebarPullRequest
+        let entry: SidebarEntry
 
         var body: some View {
-            if let url = pullRequest.webURL {
+            if let pullRequest = entry.pullRequest, let url = pullRequest.webURL {
                 Link(destination: url) {
                     HStack(spacing: Self.badgeSpacing) {
                         if let details = pullRequest.details {
@@ -40,6 +40,7 @@
                         } else {
                             Label("#" + String(pullRequest.number), systemImage: "arrow.up.right")
                         }
+                        stackBadge
                     }
                 }
                 .interfaceFont(.caption)
@@ -58,6 +59,8 @@
                     }
                     return .handled
                 })
+            } else {
+                stackBadge
             }
         }
 
@@ -66,8 +69,15 @@
         private static let minimumTouchSize: CGFloat = 44
         private static let badgeSpacing: CGFloat = 2
 
+        @ViewBuilder private var stackBadge: some View {
+            if let standing = entry.stackStanding, standing.isStacked {
+                StackPositionLabel(standing)
+                    .interfaceFont(.caption)
+            }
+        }
+
         @ViewBuilder private var conflictBadge: some View {
-            if let mergeable = pullRequest.details?.mergeable,
+            if let mergeable = entry.pullRequest?.details?.mergeable,
                let icon = ChecksStyle.mergeableOcticonName(for: mergeable)
             {
                 Octicon(icon, colour: ChecksStyle.mergeableColour(for: mergeable))

@@ -175,15 +175,9 @@ public extension GitHubClient {
     /// the pull request are public before the advisory is, so the
     /// closing tells the agent what none of them may say.
     internal static func advisoryPrompt(_ advisory: SecurityAdvisoryDetail, context: String) -> String {
-        prompt(
-            heading: "Fix security advisory " + advisory.ghsaID + ": " + advisory.title,
-            body: ([advisory.body] + advisory.facts).filter { $0.isEmpty == false }.joined(separator: "\n\n"),
-            context: context,
-            closing: "Commit your work. The advisory is unpublished and the branch, its commits and the pull"
-                + " request they open are public, so write the commit message as an ordinary improvement"
-                + " would be written: what changed, in plain terms, and never why. Nothing in the commit"
-                + " message, the pull request title or the pull request body may mention the advisory, its"
-                + " identifier, security, a vulnerability, an exploit or a fix. Do not push.",
-        )
+        BuiltInPrompt.advisory.render([
+            "advisory": advisory.ghsaID, "title": advisory.title, "context": context,
+            "body": ([advisory.body] + advisory.facts).filter { $0.isEmpty == false }.joined(separator: "\n\n"),
+        ])
     }
 }

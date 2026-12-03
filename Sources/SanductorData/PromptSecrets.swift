@@ -8,20 +8,7 @@ public enum PromptSecrets {
     /// Settings needs only account names, also for items created with the security command.
     @concurrent
     public static func names() async throws -> [String] {
-        var request = query()
-        request[kSecReturnAttributes as String] = true
-        request[kSecMatchLimit as String] = kSecMatchLimitAll
-        var result: CFTypeRef?
-        let status = unsafe SecItemCopyMatching(request as CFDictionary, &result)
-        if status == errSecItemNotFound {
-            return []
-        }
-        try check(status)
-        guard let items = result as? [[String: Any]] else {
-            throw SessionServiceError("Could not read the secret names from Keychain.")
-        }
-
-        return Set(items.compactMap { $0[kSecAttrAccount as String] as? String })
+        try Set(keychain.attributes().compactMap { $0[kSecAttrAccount as String] as? String })
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
@@ -35,23 +22,21 @@ public enum PromptSecrets {
             throw SessionServiceError("Enter a non-empty value without a null character.")
         }
 
-        var request = query(name)
+        var request = keychain.query(name)
         let data = Data(value.utf8)
         if replacing {
-            try check(SecItemUpdate(request as CFDictionary, [kSecValueData as String: data] as CFDictionary))
+            let replacement = [kSecValueData as String: data] as CFDictionary
+            try KeychainPasswords.check(SecItemUpdate(request as CFDictionary, replacement))
         } else {
             request[kSecValueData as String] = data
-            try check(SecItemAdd(request as CFDictionary, nil))
+            try KeychainPasswords.check(SecItemAdd(request as CFDictionary, nil))
         }
     }
 
     /// Delete just this account from the Sanductor Keychain service.
     @concurrent
     public static func remove(name: String) async throws {
-        let status = SecItemDelete(query(name) as CFDictionary)
-        if status != errSecItemNotFound {
-            try check(status)
-        }
+        try keychain.remove(name)
     }
 
     /// A reference ready to copy into a prompt. Older names can contain spaces.
@@ -63,13 +48,24 @@ public enum PromptSecrets {
         }
     }
 
+    /// Matches only complete references to configured names, without retrieving values.
+    public static func referenceRanges(in text: String, names: Set<String>) -> [Range<String.Index>] {
+        guard names.isEmpty == false else {
+            return []
+        }
+
+        return text.matches(of: referencePattern).compactMap { match in
+            names.contains(String(match.1 ?? match.2 ?? "")) ? match.range : nil
+        }
+    }
+
     // MARK: Internal
 
     /// Only original matches are replaced. Unconfigured shell variables stay literal.
     @concurrent
     static func expand(_ template: String, read: @Sendable (String) throws -> String?) async throws -> String {
         var resolved = [String: String]()
-        return try template.replacing(/\$\{([^{}$\r\n]+)\}|\$([A-Za-z_][A-Za-z_0-9]*)/) { match in
+        return try template.replacing(referencePattern) { match in
             let name = String(match.1 ?? match.2 ?? "")
             if let value = resolved[name] {
                 return value
@@ -84,55 +80,19 @@ public enum PromptSecrets {
     }
 
     static func read(_ name: String) throws -> String? {
-        var request = query(name)
-        request[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        let status = unsafe SecItemCopyMatching(request as CFDictionary, &result)
-        guard status != errSecItemNotFound else {
-            return nil
-        }
-
-        try check(status)
-        guard let data = result as? Data, let value = String(data: data, encoding: .utf8),
-              value.isEmpty == false, value.utf8.contains(0) == false
-        else {
-            throw SessionServiceError("Replace the API key in Settings → Secrets.")
-        }
-
-        return value
+        try keychain.read(name)?.value
     }
 
     // MARK: Private
 
+    private static let keychain: KeychainPasswords = .init(service: "SanductorPromptReport")
+
+    // swiftlint:disable:next large_tuple - Regex supplies the whole match and one capture for each spelling.
+    private static var referencePattern: Regex<(Substring, Substring?, Substring?)> {
+        /\$\{([^{}$\r\n]+)\}|\$([A-Za-z_][A-Za-z_0-9]*)/
+    }
+
     private static func isIdentifier(_ name: String) -> Bool {
         name.wholeMatch(of: /[A-Za-z_][A-Za-z_0-9]*/) != nil
-    }
-
-    private static func query(_ name: String? = nil) -> [String: Any] {
-        var request: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "SanductorPromptReport",
-        ]
-        if let name {
-            request[kSecAttrAccount as String] = name
-        }
-        return request
-    }
-
-    private static func check(_ status: OSStatus) throws {
-        switch status {
-        case errSecSuccess:
-            return
-
-        case errSecDuplicateItem:
-            throw SessionServiceError("A secret with that name already exists.")
-
-        case errSecItemNotFound:
-            throw SessionServiceError("The secret is missing. Add it in Settings → Secrets.")
-
-        default:
-            let message = SecCopyErrorMessageString(status, nil) as String? ?? String(status)
-            throw SessionServiceError("Keychain: " + message)
-        }
     }
 }

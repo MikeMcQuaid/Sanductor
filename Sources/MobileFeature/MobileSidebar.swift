@@ -161,6 +161,11 @@
                             .foregroundStyle(.orange)
                             .accessibilityLabel("Blocked")
                             .frame(width: Self.agentIconSize)
+                    } else if entry?.status == .partiallyMerged {
+                        Octicon("square.stack.3d.up", colour: .orange)
+                            .accessibilityHidden(false)
+                            .accessibilityLabel("Partially merged stack")
+                            .frame(width: Self.agentIconSize)
                     } else {
                         SessionStatusIcon(status: .running, activity: session.activity)
                             .interfaceFont(.callout)
@@ -209,8 +214,8 @@
                     }
                 }
                 .buttonStyle(.plain)
-                if let pullRequest = model.sidebarEntry(for: session)?.pullRequest {
-                    MobilePullRequestLink(pullRequest: pullRequest)
+                if let entry = model.sidebarEntry(for: session) {
+                    MobileBranchBadges(entry: entry)
                 }
                 if let status = session.gitStatus {
                     Text(status.summary).help(GitWorktreeStatus.countsHelp)

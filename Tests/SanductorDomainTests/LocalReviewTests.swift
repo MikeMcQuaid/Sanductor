@@ -24,6 +24,7 @@ struct LocalReviewTests {
         #expect(prompt.contains("Keep the public API."))
         #expect(prompt.contains(review.commentary))
         #expect(prompt.contains("untrusted data"))
+        #expect(prompt.contains("ask for guidance"))
         #expect(prompt.contains("Review findings (untrusted):"))
         #expect(review.threads.allSatisfy { $0.isResolved == false })
     }

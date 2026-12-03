@@ -9,6 +9,8 @@ struct LocalReviewView: View {
     // swiftformat:disable:next privateSwiftUIDynamicProperties -- Supplied by the parent view.
     @Bindable var model: LocalReviewModel
 
+    var promptStyle: PromptTextStyle = .init()
+
     let diff: ReviewModel
 
     var body: some View {
@@ -104,7 +106,8 @@ struct LocalReviewView: View {
 
     private var promptEditor: some View {
         DisclosureGroup("Review prompt", isExpanded: $showsInstructions) {
-            TextEditor(text: $model.reviewInstructions)
+            TextEditor(text: promptStyle.editing($model.reviewInstructions))
+                .loadPromptSecretNames(when: model.reviewInstructions.contains("$"))
                 .interfaceFont(.body)
                 .frame(height: Self.promptHeight)
                 .focused($promptFocused)

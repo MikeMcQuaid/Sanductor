@@ -1,5 +1,4 @@
 import SanductorDomain
-import Synchronization
 
 // MARK: - AgentLaunchOptions
 
@@ -8,15 +7,19 @@ public struct AgentLaunchOptions: Hashable, Sendable {
     // MARK: Lifecycle
 
     /// Creates options.
-    public init(model: String? = nil, effort: String? = nil) {
+    public init(model: String? = nil, effort: String? = nil, repositoryTokenID: String? = nil) {
         self.model = model
         self.effort = effort
+        self.repositoryTokenID = repositoryTokenID
     }
 
     // MARK: Public
 
     /// The model name, nil for the agent's default.
     public let model: String?
+
+    /// The host Keychain item for the GitHub account and repository approved for this launch.
+    public let repositoryTokenID: String?
 
     /// The reasoning effort, nil for the agent's default.
     public let effort: String?
@@ -31,23 +34,6 @@ struct WorktreeSlot {
     let path: String
 }
 
-// MARK: - FileListings
-
-/// The file listings in flight, one per worktree at a time, so two
-/// editor panes mounting together share a single ripgrep run. A
-/// finished listing leaves at once; a later ask reads afresh.
-final class FileListings: Sendable {
-    // MARK: Lifecycle
-
-    deinit {
-        // Nothing to clean up: tasks remove themselves.
-    }
-
-    // MARK: Internal
-
-    let running: Mutex<[String: Task<[String], Never>]> = .init([:])
-}
-
 // MARK: - Prompt sources and search
 
 public extension SessionService {
@@ -60,6 +46,7 @@ public extension SessionService {
         options: AgentLaunchOptions = AgentLaunchOptions(),
         composing: @Sendable (String) -> String = \.self,
     ) async throws -> String {
+        let token = try await repositoryToken(for: options, at: worktree.path)
         let prepared = try await preparePrompt(prompt, composing: composing)
         let sessionName = SessionName.make(repository: worktree.repositoryName, branch: worktree.branch, agent: agent)
         // Cleared first and probed beside the kill, as creation does.
@@ -78,6 +65,7 @@ public extension SessionService {
             options: options,
             slot: slot,
             probed: probed,
+            repositoryToken: token,
         )
     }
 
@@ -99,6 +87,7 @@ public extension SessionService {
         baseBranch: String? = nil,
     ) async throws -> String {
         try validate(options, for: agent)
+        let token = try await repositoryToken(for: options, at: repository.path)
         await clearQuarantine(for: agent)
         async let probed = probeVersion(of: agent)
         let issue = try await github.issue(repositoryPath: repository.path, number: number)
@@ -116,6 +105,7 @@ public extension SessionService {
             options: options,
             slot: slot,
             probed: probed,
+            repositoryToken: token,
         )
     }
 
@@ -286,18 +276,18 @@ public extension SessionService {
     /// unstructured on purpose, so a joined listing never dies with
     /// whichever pane started it, and it removes itself on
     /// completion, so cleanup depends on no caller getting there.
-    func listFiles(worktreePath: String) async -> [String] {
+    func listFiles(_ request: FileListingRequest) async -> [String] {
         let listing = fileListings.running.withLock { listings -> Task<[String], Never> in
-            if let joined = listings[worktreePath] {
+            if let joined = listings[request] {
                 return joined
             }
 
             let listing = Task {
-                let files = await readFileList(worktreePath: worktreePath)
-                fileListings.running.withLock { $0[worktreePath] = nil }
+                let files = await readFileList(worktreePath: request.worktreePath)
+                fileListings.running.withLock { $0[request] = nil }
                 return files
             }
-            listings[worktreePath] = listing
+            listings[request] = listing
             return listing
         }
         return await listing.value

@@ -1,6 +1,7 @@
 import SanductorDomain
 import SanductorInterface
 import SwiftUI
+import TerminalUI
 
 /// The prompt library, including repository schedules, in Settings.
 public struct PromptsView: View {
@@ -14,34 +15,24 @@ public struct PromptsView: View {
     // MARK: Public
 
     public var body: some View {
-        VStack(alignment: .leading) {
-            header
-            Text(model.cloudStatus)
-                .interfaceFont(.caption)
-                .foregroundStyle(.secondary)
-            if let error = model.error {
-                Text(error).foregroundStyle(.red).textSelection(.enabled)
+        VStack(spacing: 0) {
+            Picker("Prompts", selection: $showsBuiltIn) {
+                Text("Saved").tag(false)
+                Text("Built-in").tag(true)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading) {
-                    ForEach(repositoryPrompts) { prompt in
-                        row(prompt)
-                        Divider()
-                    }
-                }
-            }
-            .overlay {
-                if repositoryPrompts.isEmpty {
-                    ContentUnavailableView(
-                        "No saved prompts",
-                        systemImage: "text.bubble",
-                        description: Text("Add reusable text and optionally configure a schedule."),
-                    )
-                }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, Self.selectorInset)
+            if showsBuiltIn {
+                builtInLibrary
+            } else {
+                savedLibrary
             }
         }
-        .padding()
+        .padding([.horizontal, .bottom])
         .frame(minHeight: Self.height)
+        .loadPromptSecretNames()
         .task(id: repositories.compactMap(\.owner)) { OwnerAvatar.preload(repositories.compactMap(\.owner)) }
         .sheet(item: $editing) { prompt in
             PromptEditorSheet(
@@ -52,10 +43,13 @@ public struct PromptsView: View {
 
     // MARK: Private
 
-    private static let previewLines = 2
+    private static let selectorInset: CGFloat = 8
+    private static let rowInset: CGFloat = 4
     private static let height: CGFloat = 480
     private static let avatarSize: CGFloat = 14
 
+    @State private var showsBuiltIn = false
+    @State private var category: BuiltInPrompt.Group?
     @State private var repositoryPath = ""
     @State private var editing: SavedPrompt?
 
@@ -76,6 +70,67 @@ public struct PromptsView: View {
         model.prompts
             .filter { repositoryPath.isEmpty || $0.schedule == nil || $0.repositoryPath == repositoryPath }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var builtInLibrary: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Picker("Category", selection: $category) {
+                    Text("All categories").tag(nil as BuiltInPrompt.Group?)
+                    ForEach(BuiltInPrompt.Group.allCases, id: \.self) { group in
+                        Text(group.rawValue).tag(group as BuiltInPrompt.Group?)
+                    }
+                }
+                Spacer()
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(category.map { [$0] } ?? BuiltInPrompt.Group.allCases, id: \.self) { group in
+                        if category == nil {
+                            Text(group.rawValue)
+                                .interfaceFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.vertical, Self.rowInset)
+                        }
+                        ForEach(group.prompts, id: \.key) { prompt in
+                            BuiltInPromptRow(prompt: prompt)
+                                .padding(.vertical, Self.rowInset)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var savedLibrary: some View {
+        VStack(alignment: .leading) {
+            header
+            Text(model.cloudStatus)
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
+            if let error = model.error {
+                Text(error).foregroundStyle(.red).textSelection(.enabled)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(repositoryPrompts) { prompt in
+                        row(prompt)
+                        Divider()
+                    }
+                }
+            }
+            .overlay {
+                if repositoryPrompts.isEmpty {
+                    ContentUnavailableView(
+                        "No saved prompts",
+                        systemImage: "text.bubble",
+                        description: Text("Add reusable text and optionally configure a schedule."),
+                    )
+                }
+            }
+        }
     }
 
     private var header: some View {
@@ -104,12 +159,11 @@ public struct PromptsView: View {
     }
 
     private func row(_ prompt: SavedPrompt) -> some View {
-        HStack {
+        HStack(alignment: .top) {
             details(prompt)
-            Spacer()
             controls(prompt)
         }
-        .padding(.vertical)
+        .padding(.vertical, Self.rowInset)
         .disabled(model.runningID == prompt.id)
     }
 
@@ -147,15 +201,17 @@ public struct PromptsView: View {
 
     private func details(_ prompt: SavedPrompt) -> some View {
         VStack(alignment: .leading) {
-            SavedPromptLabel(
-                prompt: prompt, owner: repositories.first { $0.path == prompt.repositoryPath }?.owner,
-            )
-            .interfaceFont(.headline)
-            Text(prompt.prompt)
-                .lineLimit(Self.previewLines)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            PromptLibraryPreview(
+                usage: prompt.schedule == nil ? "Inserts this prompt into a new session draft."
+                    : "Runs on its schedule or with Start and can also be inserted into a session draft.",
+                text: prompt.prompt,
+                model: prompt.schedule == nil ? nil : .scheduled(prompt.agent, prompt.model),
+                choices: dashboard.launchChoices,
+            ) {
+                SavedPromptLabel(
+                    prompt: prompt, owner: repositories.first { $0.path == prompt.repositoryPath }?.owner,
+                )
+            }
             if let schedule = prompt.schedule {
                 let summary = scheduleSummary(prompt, schedule: schedule)
                 HStack {
@@ -195,7 +251,7 @@ public struct PromptsView: View {
     private func scheduleSummary(_ prompt: SavedPrompt, schedule: PromptSchedule) -> String {
         var parts = [
             URL(filePath: prompt.repositoryPath).lastPathComponent,
-            schedule.frequency.rawValue.capitalized, prompt.agent.displayName,
+            schedule.frequency.rawValue.capitalized,
         ]
         if let last = prompt.lastRun {
             parts.append("Last: " + last.formatted(date: .abbreviated, time: .shortened))

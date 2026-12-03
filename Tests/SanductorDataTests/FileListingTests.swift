@@ -27,16 +27,27 @@ struct FileListingTests {
             processes: runner,
         )
 
-        async let first = service.listFiles(worktreePath: world.repository.path)
-        async let second = service.listFiles(worktreePath: world.repository.path)
+        let request = FileListingRequest(worktreePath: world.repository.path)
+        async let first = service.listFiles(request)
+        async let second = service.listFiles(request)
         let listings = await [first, second]
         #expect(listings[0] == ["one.swift", "two.swift"])
         #expect(listings[1] == listings[0])
         #expect(runner.runCount == 1)
 
+        let session = AgentSession(name: "agent", agent: .codexCLI, status: .running, activity: .done)
+        let next = FileListingRequest(worktreePath: world.repository.path, revision: "next")
+        async let unchanged = service.listFiles(request)
+        async let committed = service.listFiles(next)
+        async let completed = service.listFiles(FileListingRequest(
+            worktreePath: world.repository.path, revision: "next", session: session,
+        ))
+        _ = await [unchanged, committed, completed]
+        #expect(runner.runCount == 4)
+
         // A listing after the shared one finished reads afresh.
-        _ = await service.listFiles(worktreePath: world.repository.path)
-        #expect(runner.runCount == 2)
+        _ = await service.listFiles(request)
+        #expect(runner.runCount == 5)
     }
 
     @Test
@@ -74,7 +85,7 @@ struct FileListingTests {
         )
         try "x\n".write(toFile: world.repository.path + "/deep/nested.swift", atomically: true, encoding: .utf8)
 
-        let files = await world.service.listFiles(worktreePath: world.repository.path)
+        let files = await world.service.listFiles(FileListingRequest(worktreePath: world.repository.path))
         #expect(files.contains("deep/nested.swift"))
         #expect(files.contains("README.md"))
 
@@ -88,7 +99,7 @@ struct FileListingTests {
             atomically: true,
             encoding: .utf8,
         )
-        let withHidden = await world.service.listFiles(worktreePath: world.repository.path)
+        let withHidden = await world.service.listFiles(FileListingRequest(worktreePath: world.repository.path))
         #expect(withHidden.contains(".github/workflows/ci.yml"))
         #expect(withHidden.contains { $0.hasPrefix(".git/") } == false)
     }

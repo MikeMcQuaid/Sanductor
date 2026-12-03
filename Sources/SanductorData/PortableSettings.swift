@@ -52,8 +52,8 @@ public final class PortableSettings {
             AppSettings.repositoriesDirectoryKey: "Repositories",
             AppSettings.worktreesDirectoryKey: "Worktrees",
         ]
-        for brief in FeedbackPrompt.allCases {
-            titles[brief.key] = brief.rawValue
+        for brief in BuiltInPrompt.Group.allCases.flatMap(\.prompts) {
+            titles[brief.key] = brief.title
         }
         return titles
     }()

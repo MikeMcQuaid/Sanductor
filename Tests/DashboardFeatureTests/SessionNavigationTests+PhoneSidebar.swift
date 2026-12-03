@@ -102,6 +102,31 @@ extension SessionNavigationTests {
         #expect(try JSONDecoder().decode([SidebarRepository].self, from: Data(contentsOf: URL(filePath: file))).isEmpty)
     }
 
+    @Test
+    func `phone publishes local stack position without a pull request and removes it when unstacked`() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let model = fixture.model
+        let item = try #require(model.groups.first?.items.first).with(session: AgentSession(
+            name: "session", agent: .codexCLI, status: .running, paneID: "pane",
+        ))
+        model.groups[0].items = [item]
+        model.derivedStacks[item.worktree.path] = BranchStack(
+            base: "trunk", branches: ["lower", item.worktree.branch], checkedOut: item.worktree.branch,
+        )
+        model.cacheSidebar(model.groups)
+        let file = URL(filePath: fixture.root + "/shared/sanductor/sidebar-sanductor-dev.json")
+        func entry() throws -> SidebarEntry {
+            let sidebar = try JSONDecoder().decode([SidebarRepository].self, from: Data(contentsOf: file))
+            return try #require(sidebar.first?.entries.first)
+        }
+        #expect(try entry().stackStanding == StackStanding(position: 2, height: 2))
+        #expect(try entry().pullRequest == nil)
+        model.derivedStacks[item.worktree.path] = nil
+        model.cacheSidebar(model.groups)
+        #expect(try entry().stackStanding == nil)
+    }
+
     @Test(arguments: [SessionStatus.running, .finished])
     func `phone snapshot removes worktree details when its live pane closes`(status: SessionStatus) throws {
         let fixture = Fixture()

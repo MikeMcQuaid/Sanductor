@@ -55,3 +55,21 @@ struct FinderResult: Identifiable, Hashable {
         file + ":" + String(line ?? 0)
     }
 }
+
+// MARK: - FinderModePicker
+
+struct FinderModePicker: View {
+    @Binding var searchesContents: Bool
+
+    var body: some View {
+        Picker("Mode", selection: $searchesContents) {
+            Text("Files").tag(false)
+            Text("Contents").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.small)
+        .labelsHidden()
+        .fixedSize()
+        .hoverHelp("Files matches paths fuzzily; Contents searches file text with ripgrep")
+    }
+}

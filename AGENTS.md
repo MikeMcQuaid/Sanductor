@@ -518,9 +518,9 @@ Hard-won on macOS 27 beta; check before assuming they expired.
    before writing code whose behaviour they describe.
 2. Never widen the sandvault sudoers rules or otherwise weaken the
    sandbox; treat all agent output as untrusted input.
-3. Never run `gh` or any host-credentialled command inside the
-   sandbox. The host fetches GitHub data and passes it into prompts;
-   sandboxed pushes use per-repository deploy keys only.
+3. Keep host-credentialled commands on the host. An opted-in agent
+   can run `gh` with its saved repository PAT. Sandboxed pushes
+   use per-repository deploy keys only.
 4. Derive state from herdr, git and `gh` on demand rather than caching
    it. Sanductor must be killable at any moment losing nothing, and
    every conversation must stay browsable and resumable after its

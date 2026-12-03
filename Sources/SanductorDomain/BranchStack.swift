@@ -1,3 +1,5 @@
+// MARK: - BranchStack
+
 /// A stack of branches, as one worktree sees it (others may hold some
 /// of them): each branch built on the one below it, the bottom built
 /// on the repository's default branch.
@@ -52,13 +54,13 @@ public struct BranchStack: Hashable, Sendable, Codable {
     }
 
     /// Identifies the source of copied feedback when several branches share a stack.
-    public func feedbackPrefix(for branch: String, stackName: String = "stack") -> String {
+    public func feedbackStack(for branch: String, stackName: String = "stack") -> FeedbackStack? {
         guard isStacked, branches.contains(branch) else {
-            return ""
+            return nil
         }
 
         let chain = ([base].compactMap(\.self) + branches).joined(separator: " → ")
-        return "Feedback for " + branch + " (" + stackName + ": " + chain + ")\n\n"
+        return .local(branch: branch, name: stackName, chain: chain)
     }
 
     /// A queued branch and everything beneath it form a fixed base.
@@ -87,5 +89,31 @@ public struct BranchStack: Hashable, Sendable, Codable {
         }
 
         return index == 0 ? base : branches[index - 1]
+    }
+}
+
+// MARK: - FeedbackStack
+
+/// The selected stack context. Render its current template when the user copies feedback.
+public enum FeedbackStack: Equatable, Sendable {
+    case local(branch: String, name: String, chain: String)
+    case remote(branch: String, name: String, standing: StackStanding, base: String)
+
+    // MARK: Public
+
+    public var prefix: String {
+        let heading =
+            switch self {
+            case let .local(branch, name, chain):
+                BuiltInPrompt.stack.render(["branch": branch, "stack": name, "chain": chain])
+
+            case let .remote(branch, name, standing, base):
+                BuiltInPrompt.remoteStack.render([
+                    "branch": branch, "stack": name, "position": String(standing.position),
+                    "height": String(standing.height),
+                    "base": base.isEmpty ? "" : ", base: " + base,
+                ])
+            }
+        return heading + "\n\n"
     }
 }

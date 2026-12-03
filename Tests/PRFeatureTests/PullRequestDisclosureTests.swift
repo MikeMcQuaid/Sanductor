@@ -129,7 +129,9 @@ struct PullRequestDisclosureTests {
         #expect(PullRequestsModel.effort(inArguments: "") == nil)
         #expect(AgentOptionName.display("xhigh") == "Extra High")
         // An id is read as its words, never shown raw.
-        #expect(AgentOptionName.display("gpt-5.6-sol") == "GPT 5.6 Sol")
+        #expect(AgentOptionName.display("gpt-5.6-sol") == "Sol 5.6")
+        #expect(AgentOptionName.display("gpt-6.2-astra", named: ["gpt-6.2-astra": "GPT 6.2 Astra"]) == "Astra 6.2")
+        #expect(AgentOptionName.display("claude-fable-5.2") == "Fable 5.2")
         #expect(AgentOptionName.display("gpt-5.3-codex-spark") == "GPT 5.3 Codex Spark")
         // A name the agent itself reported wins; nothing about a
         // version is written down here, so an alias it said nothing

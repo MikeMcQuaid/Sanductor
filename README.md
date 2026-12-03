@@ -2,7 +2,7 @@
 
 Sanductor (formerly AgentIDE) is a free, native macOS app for running parallel coding agents and maintaining GitHub projects.
 [`sandvault`][sv] runs agents as a non-admin macOS user without permission prompts or access to your home, credentials or environment.
-Agents can read public repositories but have no GitHub credentials.
+Give agents 30-day read-only access to selected GitHub repositories.
 Go from a GitHub issue or advisory to a merged PR with clicks alone.
 
 ## 💡 Motivation
@@ -16,22 +16,22 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 
 ## ✨ Features
 
-- Runs [Codex CLI] or [Claude Code] with web links and file previews in parallel [worktrees](https://git-scm.com/docs/git-worktree) as a sandboxed non-admin macOS user, without containers or virtual machines.
+- Runs [Codex CLI] or [Claude Code] with web and file links in parallel [worktrees](https://git-scm.com/docs/git-worktree) as a sandboxed non-admin macOS user, without containers or virtual machines.
 - Finds issues inside and outside the diff with fresh agent reviews, [CodeRabbit](https://www.coderabbit.ai) or [Copilot](https://docs.github.com/copilot/code-review).
 - Resets single-commit PR text, copies past merge queue failures and stack feedback, resolves marked reviews on push and reruns CI.
 - Opt-in autofix handles reviews, PR and merge queue CI failures and conflicts, resumes after relaunch and never signs or pushes.
-- Rebases, signs and pushes stacks, advances after merges and supports labels, queues, automerge and branch and temporary file cleanup.
+- Rebases, signs and pushes stacks, advances after merges and supports labels, queues, automerge and manual worktree cleanup.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.
 - Saves prompts, attaches files and schedules recurring tasks per repo.
 - Groups work by repository or latest event, with unpushed commits, queue removals, CI, reviews, dated blockers, bulk actions and alerts.
-- Edits highlighted code with file links, fuzzy search and shell tabs.
+- Opens worktree links in the editor, with live search and shell tabs.
 - Starts tasks and checks blockers through Shortcuts and Siri, with an [iPhone companion](#-iphone-companion-app) and agent shortcut keys.
 
 ## 📋 Requirements
 
 - An Apple silicon Mac running macOS Tahoe (26) or later.
 - [Homebrew], [Git](https://git-scm.com), [`gh`][gh], [`herdr`][herdr] and [`ripgrep`](https://github.com/BurntSushi/ripgrep).
-- [`sandvault`][sv] 1.29 or later.
+- [`sandvault`][sv] 1.29 or later (1.45 for 30-day token forms).
 - A [Codex CLI] or [Claude Code] account.
 
 ## 📦 Installation
@@ -66,16 +66,15 @@ Upgrading from the former app preserves settings and conversations; keep old ses
 
 Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
-- **General**: Set defaults and review restored host settings.
-- **Work**: Set work hours, holidays and a 15-minute snooze.
-- **Prompts**: Back up prompts, schedules and Work settings in iCloud.
-- **Secrets**: Save a named Keychain value and use `$NAME` in prompts.
-- **Sessions**: Inspect and stop agents and browser pages.
-- **Review**: Pick reviewers, models, effort, prompts and comment order.
+- **General**: Review restored host settings and choose external apps, signing and PR comment order.
+- **Work hours**: Set working hours, holidays and a 15-minute snooze.
+- **Prompts**: Edit prompts, see scheduled models and back up to iCloud.
+- **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.
+- **Sessions**: Set launch defaults and manage agents and browser pages.
+- **Review**: Choose reviewers, models, effort and review prompts.
 - **Notifications**: Set Mac and iPhone alerts, sounds and a Dock badge.
 - **Fonts**: Customise fonts and sizes.
-- **Editor**: Choose the external editor for files and worktrees.
-- **Advanced**: Set paths, refresh intervals, idle sleep and logging.
+- **Advanced**: Set paths, refresh intervals, sleep and logging.
 
 Use `sanductor .` for a worktree or `sanductor /some/file` for a file.
 In Shell, set Sanductor as your editor in your shell configuration:
@@ -92,7 +91,7 @@ fi
 Use [TestFlight](https://apps.apple.com/app/testflight/id899247664) on iOS 26+ to [join the beta](https://testflight.apple.com/join/zA5bSe4d).
 Or clone this repo, put `DEVELOPMENT_TEAM = <your paid team ID>` in `Signing.xcconfig` at its root, run `script/bootstrap` and `script/install`, then build `Sanductor-iOS` in Xcode.
 Read and reply in Reader, with up to three recent turns on iPhone.
-See running Autofix loops, public and private PR status and conflicts.
+See public and private PRs, conflicts, stack positions and Autofix.
 PR links prefer GitHub Mobile over GitHub.com (sign in for private PRs).
 
 1. Copy the public key from iPhone Settings to your Mac's clipboard, then install it for the `sandvault-<you>` user:

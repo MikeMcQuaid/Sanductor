@@ -1,0 +1,61 @@
+#!/bin/bash
+# Run from a host terminal after 'sv2 install'. Keep the trial profile for
+# inspection. Removing the profile later also removes its sandbox home.
+set -euo pipefail
+
+host_user=$(id -un)
+if [[ ${EUID} == 0 || ${host_user} == sandvault-* || ${host_user} == sv2-* ||
+  -n ${SV_SESSION_ID:-} || -n ${SV2_PROFILE:-} ]]; then
+  echo "Run this from your normal Mac account in Terminal." >&2
+  exit 1
+fi
+
+# Keep host-side discovery outside the checkout and trial sessions free
+# of the user's sv2 home and workspace templates.
+cd /
+export SV2_NO_SYNC=1
+sv2 --version
+profile="trial$(uuidgen | tr -d '-' | cut -c 1-11 | tr '[:upper:]' '[:lower:]')"
+echo "Creating profile ${profile}. To remove its account and home later, run:"
+echo "  sv2 profile remove ${profile}"
+sv2 profile add "${profile}"
+sv2 profile list
+doctor_status=0
+sv2 doctor || doctor_status=$?
+
+guest=(sv2 -p "${profile}" shell)
+echo "v1 home /Users/sandvault-${host_user}"
+echo "v1 workspace /Users/Shared/sv-${host_user}"
+# shellcheck disable=SC2016 # Expand these inside the new sandbox.
+"${guest[@]}" /bin/sh -eu -c '
+  id -un
+  stat -f "sv2 home %N (%Sp)" "$HOME"
+  printf "sv2 workspace %s\n" "$SV2_WORKSPACE"
+  test "$PWD" = "$SV2_WORKSPACE"
+'
+
+echo "Checking that sv2 preserves stdin and stdout."
+sample='Sanductor pipe test'
+"${guest[@]}" /bin/cat <<<"${sample}" | cmp - <(printf '%s\n' "${sample}")
+
+# shellcheck disable=SC2016 # Start the server and its workspace as the profile user.
+"${guest[@]}" /usr/bin/env HERDR_SESSION=sv2-trial /bin/zsh -eu -c '
+  herdr server </dev/null >"$HOME/herdr-trial.log" 2>&1 &!
+  for _ in {1..50}; do
+    if herdr api snapshot >/dev/null 2>&1; then
+      exec herdr workspace create --cwd "$SV2_WORKSPACE" --label sv2-trial --no-focus
+    fi
+    sleep 0.1
+  done
+  echo "herdr did not start. See $HOME/herdr-trial.log in the profile." >&2
+  exit 1
+' >/dev/null
+
+echo "Checking the snapshot from a second sv2 launch."
+"${guest[@]}" /usr/bin/env HERDR_SESSION=sv2-trial herdr api snapshot |
+  /usr/bin/jq -e '.result.snapshot.workspaces | any(.label == "sv2-trial")' >/dev/null
+echo "The new sv2 launch found the detached herdr workspace."
+"${guest[@]}" herdr session stop sv2-trial
+echo "To explore the profile, run: SV2_NO_SYNC=1 sv2 -p ${profile} shell"
+echo "For optional one-day GitHub access, run: sv2 gh-token --profile ${profile} --days 1 login"
+exit "${doctor_status}"
