@@ -1301,11 +1301,11 @@ review conversations; missing information never claims readiness.
 The sidebar compares a branch with its published tip. A restack that
 only replays published patches or a merged layer whose remote was
 pruned does not by itself require a push. Unpublished branches must
-have commits absent from the remote refs. A confirmed
-push supersedes older counts and review decisions until GitHub sees its
-new head. A first push also shows the CI wait while GitHub discovers
-the PR, bounded by the same push timeout. The host also sends a fallback
-status that earlier phones can decode.
+have commits absent from the remote refs. A confirmed push supersedes
+older counts. Branches without a PR keep their agent or branch status.
+An open PR shows a CI wait after a push only if its previous check
+rollup recorded a run or a required check. The host also sends a
+fallback status that earlier phones can decode.
 
 A row's Block action applies to its worktree or current branch and
 records a note, a date or a dependency on another worktree, open issue
@@ -1781,15 +1781,11 @@ steps.
   repositories, collapsed ones rarely. A pull request with checks
   running or queued is asked every half minute, back to its tier after
   an hour (a stalled run or an outage must not be polled at that rate).
-  A push paints its pull request's checks pending at once, in every
-  cache a row or a pane reads (`markChecksPending`), since the last
-  run's verdict is about commits that are gone; the mark outlives the
-  paint, since GitHub takes a minute to see the commits and a listing
-  fetched inside it still says what the old run did, so every fetched
-  summary of that branch is painted pending until GitHub reports a
-  head commit other than the one it last reported (`headCommit`), or
-  a quarter of an hour passes. The push looks again a minute later,
-  where the run it started shows.
+  A push marks a pull request's known checks pending in the row and
+  pane caches (`markChecksPending`). GitHub can still return the old
+  commit's results, so the mark applies until GitHub reports a new
+  `headCommit` or 15 minutes pass. The app checks again a minute
+  after the push.
   An agent's finished turn forgets its own branch's stamps, on the
   assumption the turn committed, so the same reading's pull request
   pass re-asks at once rather than waiting out the tier.

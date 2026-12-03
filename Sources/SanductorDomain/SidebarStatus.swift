@@ -1,5 +1,3 @@
-import Foundation
-
 // MARK: - SidebarStatus
 
 /// Shared sidebar groups, in their display priority.
@@ -55,7 +53,6 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
         blocked: Bool = false,
         reviewThreadsKnown: Bool = false,
         hasUnpushedCommits: Bool = false,
-        pendingPushAt: Date? = nil,
     ) -> Self {
         if isHostDirectory {
             return .hostDirectory
@@ -67,12 +64,12 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
             return .blocked
         }
         let next: Self =
-            if let session, session.precedes(pullRequest, pendingPushAt: pendingPushAt) {
+            if let session, session.precedes(pullRequest) {
                 agentStatus(session, inactiveStatus: inactiveStatus)
             } else if let pullRequest {
                 pullRequestStatus(pullRequest, reviewThreadsKnown: reviewThreadsKnown)
             } else {
-                pendingPushAt == nil ? inactiveStatus : .waitingForCI
+                inactiveStatus
             }
         return hasUnpushedCommits && next != .working && next != .needsInput ? .needsPush : next
     }
@@ -111,7 +108,7 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
         default:
             break
         }
-        if pullRequest.pendingPushAt != nil {
+        if pullRequest.pendingPushAt != nil, pullRequest.checks == "PENDING" {
             return .waitingForCI
         }
         if pullRequest.isQueued {

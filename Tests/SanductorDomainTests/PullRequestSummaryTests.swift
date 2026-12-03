@@ -4,6 +4,22 @@ import Testing
 /// What a pull request's summary says about itself.
 struct PullRequestSummaryTests {
     @Test
+    func `a push to a pull request without checks keeps its review status`() {
+        let pushed = PullRequestSummary(
+            number: 7,
+            title: "Work",
+            url: "",
+            headBranch: "feature",
+            mergeable: "",
+            reviewDecision: "REVIEW_REQUIRED",
+            checks: "",
+        ).awaitingChecks()
+        #expect(pushed.checks.isEmpty)
+        #expect(pushed.pendingPushAt != nil)
+        #expect(SidebarStatus.status(session: nil, pullRequest: pushed) == .waitingForReview)
+    }
+
+    @Test
     func `a push leaves the checks pending and nothing failing to go to`() {
         let failing = PullRequestSummary(
             number: 7,

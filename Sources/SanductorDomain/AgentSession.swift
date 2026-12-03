@@ -126,12 +126,12 @@ public struct AgentSession: Identifiable, Hashable, Sendable {
 
     /// Event recency decides the shared slot; priority breaks ties
     /// and readings whose clocks are unavailable.
-    public func precedes(_ pullRequest: PullRequestSummary?, pendingPushAt: Date? = nil) -> Bool {
-        guard pullRequest != nil || pendingPushAt != nil else {
+    public func precedes(_ pullRequest: PullRequestSummary?) -> Bool {
+        guard let pullRequest else {
             return true
         }
 
-        let changedAt = pullRequest?.lastEventAt ?? pendingPushAt
+        let changedAt = pullRequest.lastEventAt
         if sidebarActivity == .done, lastActivityAt == nil, changedAt != nil {
             return false
         }

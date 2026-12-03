@@ -101,7 +101,6 @@ extension DashboardModel {
                 )] != nil
             } ?? false,
             hasUnpushedCommits: needsPush,
-            pendingPushAt: push,
         )
         let date = max(
             Date(timeIntervalSince1970: TimeInterval(item.lastActivityAt)),
