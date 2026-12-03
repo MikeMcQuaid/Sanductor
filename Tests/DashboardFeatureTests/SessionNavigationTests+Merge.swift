@@ -5,39 +5,67 @@ import SanductorDomain
 import Testing
 
 extension SessionNavigationTests {
+    @Test(arguments: [false, true])
+    func `a merge fetches origin and keeps the worktree and its session`(selected: Bool) async throws {
+        let fixture = Fixture(runner: FoundationProcessRunner())
+        defer { fixture.close() }
+        let path = fixture.repository.path
+        let topic = path + "-topic"
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        _ = try await git(["init", "-b", "main"], in: path)
+        _ = try await git(["commit", "--allow-empty", "-m", "Base"], in: path)
+        _ = try await git(["commit", "--allow-empty", "-m", "Merged"], in: path)
+        _ = try await git(["clone", "--bare", path, path + "-origin"], in: path)
+        _ = try await git(["remote", "add", "origin", path + "-origin"], in: path)
+        _ = try await git(["update-ref", "refs/remotes/origin/main", "HEAD^"], in: path)
+        _ = try await git(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], in: path)
+        _ = try await git(["worktree", "add", "-b", "lower", topic, "HEAD"], in: path)
+        let item = WorktreeItem(
+            worktree: Worktree(repositoryName: "repo", repositoryPath: path, branch: "lower", path: topic),
+            session: AgentSession(name: "fixture-agent", agent: .codexCLI, status: .running, activity: .working),
+            isDirty: false,
+            aheadOfUpstream: nil,
+        )
+        let model = fixture.model
+        model.groups = [RepositoryGroup(repository: fixture.repository, items: [item], defaultBranch: "main")]
+        model.selection = selected ? item : nil
+        model.pullRequests.rememberBranchSummary(lowerPullRequest("OPEN"), repositoryPath: path, branch: "lower")
+        model.pullRequests.rememberListing(
+            repositoryPath: path, scope: .branch("lower"), summaries: [lowerPullRequest("MERGED")],
+        )
+        model.store.update { metadata in
+            metadata.fetchedAt["queue#" + path] = .now
+            metadata.gitFetchedAt[path] = .now
+        }
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(try await git(["rev-parse", "origin/HEAD"], in: path) == git(["rev-parse", "lower"], in: path))
+        #expect(FileManager.default.fileExists(atPath: topic + "/.git"))
+        #expect(model.groups.first?.items.first?.session == item.session)
+    }
+
     @Test(arguments: ["clean", "dirty", "moved", "held", "busy", "unpushed"])
     func `an observed merge advances a clean checkout in stack order`(scenario: String) async throws {
         let fixture = Fixture(runner: FoundationProcessRunner())
         defer { fixture.close() }
         let path = fixture.repository.path
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        func git(_ arguments: [String]) async throws -> String {
-            let result = try await FoundationProcessRunner().run(
-                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
-                    + arguments,
-                workingDirectory: path,
-                environment: [:],
-            )
-            try #require(result.succeeded, "Git failed: \(result.standardError)")
-            return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
         let branches = ["lower", "z-middle", "a-top"]
-        _ = try await git(["init", "-b", "lower"])
-        _ = try await git(["commit", "--allow-empty", "-m", "Merged"])
-        _ = try await git(["update-ref", "refs/remotes/origin/main", "HEAD"])
-        _ = try await git(["switch", "-c", "z-middle"])
-        _ = try await git(["commit", "--allow-empty", "-m", "Next"])
-        _ = try await git(["branch", "a-top"])
-        _ = try await git(["switch", "lower"])
+        _ = try await git(["init", "-b", "lower"], in: path)
+        _ = try await git(["commit", "--allow-empty", "-m", "Merged"], in: path)
+        _ = try await git(["update-ref", "refs/remotes/origin/main", "HEAD"], in: path)
+        _ = try await git(["switch", "-c", "z-middle"], in: path)
+        _ = try await git(["commit", "--allow-empty", "-m", "Next"], in: path)
+        _ = try await git(["branch", "a-top"], in: path)
+        _ = try await git(["switch", "lower"], in: path)
         if scenario == "dirty" {
             try "edit".write(toFile: path + "/untracked", atomically: true, encoding: .utf8)
         } else if scenario == "moved" {
-            _ = try await git(["switch", "a-top"])
+            _ = try await git(["switch", "a-top"], in: path)
         } else if scenario == "held" {
-            _ = try await git(["worktree", "add", path + "-sibling", "z-middle"])
+            _ = try await git(["worktree", "add", path + "-sibling", "z-middle"], in: path)
         }
         if scenario == "unpushed" {
-            _ = try await git(["commit", "--allow-empty", "-m", "Local work"])
+            _ = try await git(["commit", "--allow-empty", "-m", "Local work"], in: path)
         }
         let model = fixture.model
         let busy = AgentSession(name: "test", agent: .codexCLI, status: .running, activity: .working)
@@ -54,7 +82,7 @@ extension SessionNavigationTests {
         model.store.update { $0.fetchedAt["queue#" + path] = Date() }
         await model.refreshStalePullRequests(forcing: [])
         let expected = scenario == "clean" ? "z-middle" : (scenario == "moved" ? "a-top" : "lower")
-        #expect(try await git(["branch", "--show-current"]) == expected)
+        #expect(try await git(["branch", "--show-current"], in: path) == expected)
         #expect(model.selection?.worktree.path == path)
     }
 
@@ -98,6 +126,17 @@ extension SessionNavigationTests {
         let faster = state == "requested" || state == "queued"
         #expect((model.store.load().fetchedAt[listing] != before) == faster)
         #expect((model.store.load().fetchedAt[queue] != before) == faster)
+    }
+
+    private func git(_ arguments: [String], in path: String) async throws -> String {
+        let result = try await FoundationProcessRunner().run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+                + arguments,
+            workingDirectory: path,
+            environment: [:],
+        )
+        try #require(result.succeeded, "Git failed: \(result.standardError)")
+        return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func lowerPullRequest(_ state: String) -> PullRequestSummary {

@@ -1,4 +1,5 @@
 #if os(iOS)
+    import SanductorCloud
     import SanductorDomain
     import SanductorInterface
     import SanductorRemote
@@ -48,6 +49,13 @@
                 }
             }
             .interfaceFont(.body)
+            .task {
+                await RefreshCadence.maintainDaily {
+                    async let alerts: Void = PhoneNotifications.removeExpired()
+                    await OwnerAvatar.cleanCache()
+                    await alerts
+                }
+            }
             .onAppear {
                 if model.configuration.isValid == false {
                     showsSettings = true
@@ -181,8 +189,8 @@
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if let pullRequest = model.sidebarEntry(for: currentSession)?.pullRequest {
-                        MobilePullRequestLink(pullRequest: pullRequest)
+                    if let entry = model.sidebarEntry(for: currentSession) {
+                        MobileBranchBadges(entry: entry)
                     }
                 }
             }

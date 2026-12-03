@@ -5,9 +5,9 @@ import Testing
 // MARK: - AutofixDeliveryTests
 
 struct AutofixDeliveryTests {
-    @Test(arguments: [false, true])
+    @Test(arguments: ["fix", "commit", "rebase"])
     func `autofix submits its task to the existing visible pane without launching an agent`(
-        committing: Bool,
+        task: String,
     ) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
@@ -17,7 +17,7 @@ struct AutofixDeliveryTests {
         )
         var attempt = AutofixAttempt(
             id: "attempt",
-            sources: [.checks],
+            sources: task == "rebase" ? [.conflicts] : [.checks],
             head: "head",
             remoteHead: "head",
             localThreadIDs: [],
@@ -27,14 +27,22 @@ struct AutofixDeliveryTests {
             paneID: "pane",
             threads: [:],
         )
+        if task == "rebase" {
+            attempt.rebase = AutofixRebase(baseBranch: "main", baseHead: "base")
+        }
         try await service.deliverAutofix(attempt, text: "Required CI: test failed\nFailure details")
-        if committing {
+        if task == "commit" {
             attempt.commitRequestedHead = "head"
             try await service.deliverAutofix(attempt, text: "")
         }
         let commands = await runner.commands
         let sent = try #require(commands.last { $0.contains("prompt") })
         #expect(sent.prefix(4) == ["herdr", "agent", "prompt", "pane"])
+        let delivered = try #require(sent.last)
+        #expect(delivered.contains("Follow the existing commit practice in this session."))
+        #expect(delivered.contains("ask for guidance"))
+        #expect(delivered.contains("Do not amend") == false)
+        #expect(delivered.contains("Only the requested rebase may rewrite commits") == false)
         #expect(commands.allSatisfy { arguments in
             arguments.contains("snapshot") || arguments.contains("process-info")
                 || arguments.contains("prompt")
@@ -44,12 +52,11 @@ struct AutofixDeliveryTests {
         #expect(prompt.contains("Required CI: test failed\nFailure details"))
         #expect(prompt.contains("Preserve unrelated uncommitted work"))
         #expect(prompt.contains("start another session or push"))
-        if committing {
-            let followUp = try #require(sent.last)
-            #expect(followUp.contains("commit only the fixes you made"))
-            #expect(followUp.contains("already supplied in this conversation"))
-            #expect(followUp.contains("start another session or push"))
-            #expect(followUp.contains("Sanductor will verify your committed result and keep watching"))
+        if task == "commit" {
+            #expect(delivered.contains("commit only the fixes you made"))
+            #expect(delivered.contains("already supplied in this conversation"))
+            #expect(delivered.contains("start another session or push"))
+            #expect(delivered.contains("Sanductor will verify your committed result and keep watching"))
         }
     }
 

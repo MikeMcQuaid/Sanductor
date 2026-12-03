@@ -181,7 +181,7 @@ struct RootView: View {
             await dependencies.dashboard.poll()
         }
         .task { await watchNetwork() }
-        .task { await dependencies.service.maintainConversations() }
+        .task { await dependencies.dashboard.maintainCaches() }
         // A shell command waiting on an editor is stopped until this
         // window shows it the file, so it is watched for separately
         // from the dashboard's own slower poll.
@@ -232,11 +232,10 @@ struct RootView: View {
         .onChange(of: pullRequestCacheRequest) {
             dependencies.dashboard.pullRequestCacheGeneration += 1
         }
-        // A destroyed worktree takes its shell and browser page with
-        // it; a worktree the sidebar merely stopped listing keeps its
-        // row, so nothing else closes a pane behind the user's back.
+        // Rows survive incomplete listings, so a removed path can release its panes.
         .onChange(of: dependencies.dashboard.worktreePaths) { _, paths in
             shells.keep(worktreePaths: paths)
+            tabMemory = tabMemory.filter { paths.contains($0.key) }
             visitedBrowsers.formIntersection(paths)
             centreEditorPaths.formIntersection(paths)
         }

@@ -84,6 +84,22 @@ actor RepositoryFacts {
         pushStatus[path] = (revision, published)
     }
 
+    /// Drop derived answers for paths or branches that have left the sidebar.
+    func retain(sidebar: [CachedRepository]) {
+        let paths = Set(sidebar.map(\.path) + sidebar.flatMap(\.worktrees).map(\.path))
+        let branches = sidebar.flatMap { repository in
+            (repository.localBranches ?? []).map { repository.path + "#" + $0 }
+                + repository.worktrees.flatMap { worktree in
+                    ([worktree.branch] + worktree.stackBranches).map { worktree.path + "#" + $0 }
+                }
+        }
+        let keys = Set(branches)
+        names = names.filter { paths.contains($0.key) }
+        baseRefs = baseRefs.filter { paths.contains($0.key) }
+        headOwners = headOwners.filter { keys.contains($0.key) }
+        pushStatus = pushStatus.filter { paths.contains($0.key) }
+    }
+
     // MARK: Private
 
     /// An answer and the moment the file it was read from carried.

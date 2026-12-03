@@ -1,6 +1,6 @@
 import AppKit
 @testable import DashboardFeature
-import SanductorData
+@testable import SanductorData
 import SanductorDomain
 import SwiftUI
 import Synchronization
@@ -33,7 +33,7 @@ struct SessionNavigationTests {
                 }
             }
             let github = GitHubClient(runner: runner) { true }
-            let service = SessionService(
+            var service = SessionService(
                 paths: paths,
                 git: GitClient(runner: runner) { true },
                 herdr: HerdrClient(
@@ -49,6 +49,7 @@ struct SessionNavigationTests {
                 runners: agents,
                 processes: runner,
             )
+            service.readRepositoryToken = { _ in nil }
             model = DashboardModel(service: service, store: store, github: github)
             repository = Repository(name: "repo", path: paths.repositoriesDirectory + "/repo")
             let item = WorktreeItem(
@@ -106,7 +107,7 @@ struct SessionNavigationTests {
             try submit(in: host, windowNumber: windowNumber)
         }
 
-        func submit(in host: NSView, windowNumber: Int) throws {
+        func submit(in host: NSView, windowNumber: Int, expectHandled: Bool = true) throws {
             let key = try #require(NSEvent.keyEvent(
                 with: .keyDown,
                 location: .zero,
@@ -119,7 +120,10 @@ struct SessionNavigationTests {
                 isARepeat: false,
                 keyCode: 36,
             ))
-            #expect(host.performKeyEquivalent(with: key))
+            let handled = host.performKeyEquivalent(with: key)
+            if expectHandled {
+                #expect(handled)
+            }
         }
 
         func close() {

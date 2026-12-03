@@ -279,11 +279,10 @@ Hard-won on macOS 27 beta; check before assuming they expired.
   keep one consumer alive across the race.
 - `@State` objects outlive view re-initialisation: rebuild models
   when their identity input changes (see `ReviewView`). That
-  identity is the worktree's path, never its branch: git detaches
-  HEAD for the whole of a rebase and a detached worktree reports its
-  directory's name as its branch, so a branch-keyed pane rebuilt its
-  model twice per rebase and painted an empty list in place of what
-  it was showing. A branch that really changes is a reload.
+  identity is the worktree's path. During a rebase Git detaches HEAD
+  and records the original branch in the worktree's rebase state.
+  A branch-keyed pane used to rebuild twice per rebase and paint an
+  empty list. A branch that really changes is a reload.
 - `Text("\(someInt)")` applies digit grouping; use `String(_:)`.
 - Trailing closures after multiline calls fight SwiftFormat; keep
   them single-line or make the closure a non-final argument.
@@ -518,9 +517,9 @@ Hard-won on macOS 27 beta; check before assuming they expired.
    before writing code whose behaviour they describe.
 2. Never widen the sandvault sudoers rules or otherwise weaken the
    sandbox; treat all agent output as untrusted input.
-3. Never run `gh` or any host-credentialled command inside the
-   sandbox. The host fetches GitHub data and passes it into prompts;
-   sandboxed pushes use per-repository deploy keys only.
+3. Keep host-credentialled commands on the host. An opted-in agent
+   can run `gh` with its saved repository PAT. Sandboxed pushes
+   use per-repository deploy keys only.
 4. Derive state from herdr, git and `gh` on demand rather than caching
    it. Sanductor must be killable at any moment losing nothing, and
    every conversation must stay browsable and resumable after its

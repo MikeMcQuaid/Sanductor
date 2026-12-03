@@ -1,10 +1,30 @@
 import Foundation
-import SanductorData
+@testable import SanductorData
 import SanductorDomain
 import Testing
 
 /// Exercises the metadata file round trip.
 struct MetadataStoreTests {
+    @Test
+    func `daily maintenance discards obsolete caches and preserves saved work`() {
+        var metadata = AppMetadata()
+        var repo = CachedRepository()
+        repo.path = "/repo"
+        metadata.cachedSidebar = [repo]
+        metadata.openIssuesCache = ["/repo": [], "/gone": []]
+        metadata.pendingChecks = ["live": "sha", "old": "sha"]
+        metadata.fetchedAt[PullRequestStore.pendingKey("live")] = .now
+        metadata.conversationBackupAt = ["old": .distantPast]
+        metadata.prompts["session"] = "saved work"
+        metadata.resumeIDs["session"] = "resume"
+        metadata.discardUnusedCaches()
+        #expect(metadata.openIssuesCache.keys.sorted() == ["/repo"])
+        #expect(metadata.pendingChecks == ["live": "sha"])
+        #expect(metadata.conversationBackupAt.isEmpty)
+        #expect(metadata.prompts["session"] == "saved work")
+        #expect(metadata.resumeIDs["session"] == "resume")
+    }
+
     @Test(arguments: [#""invalid""#, #"{"repo#7":[4]}"#])
     func `malformed outside diff resolutions preserve other metadata`(_ value: String) throws {
         let source = "{\"prompts\":{\"session\":\"keep me\"},\"resolvedOutsideDiff\":" + value + "}"

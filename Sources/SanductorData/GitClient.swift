@@ -83,14 +83,8 @@ public struct GitClient: Sendable {
             results.append(Worktree(
                 repositoryName: repository.name,
                 repositoryPath: repository.path,
-                // A worktree with no branch line is detached, which
-                // is how git leaves one throughout a rebase. Its
-                // directory is named for its branch, which is what it
-                // was and will be again; requiring the branch line
-                // dropped the worktree from the sidebar mid-rebase,
-                // and taking its row away killed the shell running
-                // in it.
-                branch: branch ?? Worktree.directoryBranch(at: currentPath),
+                branch: branch ?? Self.headFileBranch(worktreePath: currentPath, includingRebase: true)
+                    ?? Worktree.directoryBranch(at: currentPath),
                 path: currentPath,
             ))
         }

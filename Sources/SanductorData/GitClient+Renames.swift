@@ -52,14 +52,16 @@ extension GitClient {
         return nil
     }
 
-    private static func githubRepository(in url: String) -> String? {
-        guard url.range(
-            of: #"^(https://github\.com/|git@github\.com:)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$"#,
-            options: .regularExpression,
-        ) != nil else {
+    static func githubRepository(in url: String) -> String? {
+        let prefixes = ["https://github.com/", "git@github.com:", "ssh://git@github.com/"]
+        guard let prefix = prefixes.first(where: url.hasPrefix),
+              url.dropFirst(prefix.count).wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]+\/?/) != nil,
+              let name = GitHubRemote.fullName(ofURL: url), name.hasSuffix("/.") == false,
+              name.hasSuffix("/..") == false
+        else {
             return nil
         }
 
-        return GitHubRemote.fullName(ofURL: url)
+        return name
     }
 }

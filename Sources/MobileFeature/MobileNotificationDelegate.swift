@@ -26,11 +26,12 @@
         }
 
         public func userNotificationCenter(
-            _: UNUserNotificationCenter,
+            _ center: UNUserNotificationCenter,
             didReceive response: UNNotificationResponse,
             withCompletionHandler completionHandler: () -> Void,
         ) {
             if let recordID = PhoneNotifications.recordID(of: response.notification.request.content.userInfo) {
+                center.removeDeliveredNotifications(withIdentifiers: [response.notification.request.identifier])
                 model.open(alert: recordID)
             }
             completionHandler()

@@ -19,6 +19,7 @@ public extension SessionService {
         baseBranch: String? = nil,
     ) async throws -> String {
         try validate(options, for: agent)
+        let token = try await repositoryToken(for: options, at: repository.path)
         await clearQuarantine(for: agent)
         async let probed = probeVersion(of: agent)
         let advisory = try await github.securityAdvisory(repositoryPath: repository.path, ghsaID: ghsaID)
@@ -30,6 +31,7 @@ public extension SessionService {
             options: options,
             slot: slot,
             probed: probed,
+            repositoryToken: token,
         )
     }
 

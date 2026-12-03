@@ -41,7 +41,9 @@ public struct CopyReviewConversationsButton: View {
         toClipboard: (@escaping @Sendable () -> String) async -> Bool = { await ClipboardCopy().writePrompt($0) },
     ) async {
         let copied = open
-        guard await toClipboard({ [feedbackStackPrefix] in feedbackStackPrefix + ReviewCopy.digest(of: copied) }) else {
+        guard await toClipboard({ [prefix = feedbackStack?.prefix ?? ""] in
+            BuiltInPrompt.copiedFeedback(prefix + ReviewCopy.digest(of: copied))
+        }) else {
             return
         }
 
@@ -52,8 +54,8 @@ public struct CopyReviewConversationsButton: View {
 
     // MARK: Private
 
-    @Environment(\.feedbackStackPrefix)
-    private var feedbackStackPrefix
+    @Environment(\.feedbackStack)
+    private var feedbackStack
 
     private let threads: [ReviewThread]
     private let onResolve: ([ReviewThread]) async -> Void

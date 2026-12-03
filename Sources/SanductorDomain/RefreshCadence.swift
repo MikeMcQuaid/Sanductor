@@ -61,6 +61,19 @@ public enum RefreshCadence {
     /// How much slower every safety interval runs on battery.
     public static let batterySlowdown: TimeInterval = 5
 
+    /// Run at launch and again after each day the app is running.
+    @preconcurrency
+    public static func maintainDaily(_ clean: @Sendable () async -> Void) async {
+        while Task.isCancelled == false {
+            await clean()
+            do {
+                try await Task.sleep(for: .seconds(conversationMaintenanceSeconds))
+            } catch {
+                return
+            }
+        }
+    }
+
     /// The tick while the window shows and the machine is plugged
     /// in, as Settings has it.
     public static func pollSeconds(setting: Int, visible: Bool, onBattery: Bool) -> Int {

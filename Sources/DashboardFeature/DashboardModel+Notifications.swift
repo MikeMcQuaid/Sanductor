@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SanductorCloud
 import SanductorData
 import SanductorDomain
 import TerminalUI
@@ -118,7 +119,7 @@ extension DashboardModel {
         content.title = title
         content.body = body
         let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
+            identifier: PhoneNotifications.recordName(event.phoneKind, path: path),
             content: content,
             trigger: nil,
         )

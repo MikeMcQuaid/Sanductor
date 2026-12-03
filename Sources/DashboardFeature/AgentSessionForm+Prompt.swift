@@ -16,6 +16,8 @@ extension AgentSessionForm {
         var service: SessionService?
         var style: InterfaceStyle = .init()
 
+        var codeStyle: CodeStyle = .init()
+
         func makeNSView(context _: Context) -> NSScrollView {
             let scroll = NSScrollView()
             scroll.hasVerticalScroller = true
@@ -31,13 +33,24 @@ extension AgentSessionForm {
         func updateNSView(_: NSScrollView, context: Context) {
             view.draft = $text
             view.service = service
-            view.font = style.appKitFont(.body)
             view.isEditable = context.environment.isEnabled && view.isStaging == false
             // The draft can arrive older than the typing it mirrors;
             // the editor being typed in owns its text.
             if view.string != text, view.hasMarkedText() == false, unsafe view.window?.firstResponder !== view {
                 view.string = text
             }
+            guard view.hasMarkedText() == false else {
+                return
+            }
+
+            let font = style.appKitFont(.body)
+            view.font = font
+            let content = view.string
+            for range in PromptSecrets.referenceRanges(in: content, names: PromptSecretNames.shared.names) {
+                let token = NSRange(range, in: content)
+                unsafe view.textStorage?.addAttribute(.font, value: codeStyle.appKitFont, range: token)
+            }
+            view.typingAttributes[.font] = font
         }
     }
 

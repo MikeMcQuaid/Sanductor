@@ -8,7 +8,7 @@ import Testing
 /// which is what GitHub's own refusal asks for.
 extension PullRequestsModelTests {
     @Test(arguments: [GitHubClient.MergeResult.pending, .merged, .enqueued])
-    func `requesting a merge leaves cleanup to the poll`(outcome: GitHubClient.MergeResult) async {
+    func `requesting a merge leaves the worktree in place`(outcome: GitHubClient.MergeResult) async {
         let model = makeModel(items: [item(branch: "feature", ahead: 0)])
         model.selected = summary(7, head: "feature", mergeable: "MERGEABLE", checks: "SUCCESS")
         model.hasMergeQueue = true

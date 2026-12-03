@@ -1,6 +1,6 @@
 # Sanductor privacy policy
 
-Last updated: 21 November 2026.
+Last updated: 6 December 2026.
 
 Sanductor is developed by Mike McQuaid. This policy covers the Mac app and its iPhone companion. Sanductor has no developer-operated account service or relay, advertising or tracking analytics. Your repositories and terminal sessions are not automatically sent to the developer.
 
@@ -10,7 +10,7 @@ The Mac app works with repositories, worktrees, prompts, agent conversations, te
 
 The iPhone connects directly to the Mac address you configure using encrypted SSH. It sends your commands and receives repository names, session information, pull request status and terminal output. The Mac and anyone authorised to administer it can access that information. No Sanductor relay receives this traffic.
 
-Connection addresses, ports, username, session choice and display preferences are stored on the phone. Its generated SSH private key and saved host keys are stored in the device's Keychain. The private key does not leave the phone; you share its public key to authorise access on your Mac. GitHub avatars are cached locally on both platforms.
+Connection addresses, ports, username, session choice and display preferences are stored on the phone. Its generated SSH private key and saved host keys are stored in the device's Keychain. The private key does not leave the phone; you share its public key to authorise access on your Mac. Both devices keep a bounded cache of GitHub avatars. With iPhone alerts enabled, your Mac sends alert text, the worktree path and the session name to your private iCloud database. Sanductor removes alerts older than seven days when a device next runs maintenance with access to iCloud. Tapping an alert leaves it available to your other devices during that window.
 
 ## GitHub and coding agents
 
@@ -18,7 +18,7 @@ Both apps request public repository-owner avatars from GitHub. These requests di
 
 The Mac uses your configured GitHub tools and account to fetch project information and carry out actions such as publishing changes or requesting a review. The iPhone receives status from the Mac; Sanductor does not copy the Mac's GitHub credentials to the phone.
 
-Settings → Secrets stores named values in your Mac login Keychain. Using `$NAME` or `${NAME}` in a Sanductor prompt sends that value to the agent running as the sandbox user and to its provider. Session prompt files, transcripts and their backups can contain the value. Sanductor stores saved prompts, custom review briefs and Work settings in a separate private file on your Mac. Prompt text is saved verbatim, including any literal credentials you enter. When iCloud is available, Sanductor automatically backs up these settings to your private iCloud database and restores them on your other Macs. Saved references contain only the name.
+Settings → Secrets stores named values in your Mac login Keychain. Using `$NAME` or `${NAME}` in a Sanductor prompt sends that value to the agent running as the sandbox user and to its provider. Session prompt files, transcripts and their backups can contain the value. Sanductor stores saved prompts, custom review briefs and Work hours settings in a separate private file on your Mac. Prompt text is saved verbatim, including any literal credentials you enter. When iCloud is available, Sanductor automatically backs up these settings to your private iCloud database and restores them on your other Macs. Saved references contain only the name.
 
 Coding agents and review services you use can send prompts, source code, terminal output and other accessible project information to their providers. Sanductor can also request account usage information from the configured agent providers. These services run under your chosen accounts and terms. A sandbox limits access to local files; it does not prevent an agent from uploading files it can read.
 

@@ -34,7 +34,7 @@ struct AutofixCandidate: Equatable {
         }
 
         let required = summary.autofixChecks?.required ?? []
-        func candidate(_ jobs: [AutofixCheck], title: String) -> Self? {
+        func candidate(_ jobs: [AutofixCheck], prompt: BuiltInPrompt, commit: String = "") -> Self? {
             let failures = jobs.filter { check in
                 check.runID.isEmpty == false && state.handledEvents.contains(check.runID) == false
                     && (includeOptional || required.isEmpty || required.contains(check.name))
@@ -47,12 +47,15 @@ struct AutofixCandidate: Equatable {
                 counts: [.checks: failures.count],
                 sources: [.checks],
                 events: Set(failures.map(\.runID)),
-                text: title + ":\n" + failures.lazy.map { $0.name + ": " + $0.conclusion }.joined(separator: "\n\n"),
+                text: prompt.render([
+                    "commit": commit,
+                    "jobs": failures.lazy.map { $0.name + ": " + $0.conclusion }.joined(separator: "\n\n"),
+                ]),
                 failedChecks: failures,
                 threads: [:],
             )
         }
-        let head = candidate(summary.autofixChecks?.failures ?? [], title: "Fix these failed CI jobs on this head")
+        let head = candidate(summary.autofixChecks?.failures ?? [], prompt: .failedCI)
         guard summary.isQueued == false, let queue = summary.history?.queueRemoval?.failedChecks,
               queue.head == summary.headCommit
         else {
@@ -61,7 +64,8 @@ struct AutofixCandidate: Equatable {
 
         let group = candidate(
             queue.jobs.filter(\.isFailure),
-            title: "The merge queue removed this PR after CI failed on merge-group commit " + queue.commit,
+            prompt: .queueCI,
+            commit: queue.commit,
         )
         return combine([head, group].compactMap(\.self))
     }
@@ -69,7 +73,7 @@ struct AutofixCandidate: Equatable {
     static func localReview(_ review: LocalReview, head: String, state: PullRequestAutomation) -> Self? {
         let event = "local:" + (review.runID ?? review.revision + ":" + review.snapshot)
         guard state.autofixLocalReviews, state.handledEvents.contains(event) == false,
-              let prompt = review.prompt()
+              let prompt = review.prompt(includesGuidance: false)
         else {
             return nil
         }
@@ -78,12 +82,14 @@ struct AutofixCandidate: Equatable {
             counts: [.localReview: review.remaining],
             sources: [.localReview],
             events: [event],
-            text: prompt + "\n\nFinding identifiers:\n"
-                + review.threads
-                .filter { $0.isResolved == false }
-                .lazy
-                .map { $0.id + ": " + $0.asText }
-                .joined(separator: "\n\n"),
+            text: BuiltInPrompt.findingIDs.render([
+                "feedback": prompt,
+                "identifiers": review.threads
+                    .filter { $0.isResolved == false }
+                    .lazy
+                    .map { $0.id + ": " + $0.asText }
+                    .joined(separator: "\n\n"),
+            ]),
             localThreadIDs: Set(review.threads.filter { $0.isResolved == false }.map(\.id)),
             threads: Dictionary(uniqueKeysWithValues: review.threads.filter { $0.isResolved == false }.map { thread in
                 (thread.id, PendingThreadResolution(head: head, commentID: review.runID ?? review.revision))

@@ -5,15 +5,19 @@ public extension SessionService {
     /// Maintenance stays off the launch and sidebar refresh paths.
     @concurrent
     func maintainConversations() async {
-        repeat {
-            await expireConversations()
-            await compressConversationBackups()
-            do {
-                try await Task.sleep(for: .seconds(RefreshCadence.conversationMaintenanceSeconds))
-            } catch {
-                return
-            }
-        } while Task.isCancelled == false
+        store.update { $0.discardUnusedCaches() }
+        let sidebar = store.load().cachedSidebar
+        let worktrees = Set(sidebar.flatMap(\.worktrees).map(\.path))
+        await StackCache.shared.retain(worktrees: worktrees)
+        await RepositoryFacts.shared.retain(sidebar: sidebar)
+        ExternalEditSpool(directory: paths.editsDirectory).removeAbandonedReplies()
+        do {
+            try removeExpiredRepositoryTokens(nil, .now)
+        } catch {
+            PerformanceLog.recordMessage("Expiring repository tokens: " + error.localizedDescription, isError: true)
+        }
+        await expireConversations()
+        await compressConversationBackups()
     }
 }
 
@@ -26,8 +30,12 @@ extension SessionService {
             return
         }
 
+        let protected = state.openFiles.union(state.livePaths)
+        let events = state.panes.filter { $0.isFinished == false }.map { pane in
+            paths.eventsDirectory + "/" + pane.sessionName + ".jsonl"
+        }
         PromptPayload.cleanTemporaryFiles(
-            paths: paths, store: store, protectedPaths: state.openFiles.union(state.livePaths), now: now,
+            paths: paths, store: store, protectedPaths: protected.union(events), now: now,
         )
         var files = await backupRetentionFiles(now: now)
         for runner in runners {
@@ -38,6 +46,9 @@ extension SessionService {
         await removeExpiredFiles(files.filter { file in
             file.expired(now: now, livePaths: state.livePaths, openFiles: state.openFiles)
         })
+        ConversationBackup(paths: paths).removeEmptyFolders(
+            before: now.addingTimeInterval(-ConversationRetention.lifetime), protected: protected,
+        )
     }
 
     @concurrent

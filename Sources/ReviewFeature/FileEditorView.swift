@@ -34,6 +34,9 @@ struct FileEditorView: View {
             ? URL(fileURLWithPath: relativePath).standardizedFileURL.path
             : URL(fileURLWithPath: worktreePath + "/" + relativePath).standardizedFileURL.path
         let safe = relativePath.hasPrefix("/") || target == base || target.hasPrefix(base + "/") ? target : nil
+        workspaceFile = relativePath.hasPrefix("/") ? nil : safe.flatMap { file in
+            service.workspaceEditorFile(at: file, in: worktreePath)
+        }
         path = safe
         title = relativePath
         language = SyntaxLanguage.language(forPath: relativePath)
@@ -60,6 +63,7 @@ struct FileEditorView: View {
     /// directory. Finishing releases the command, and cancelling
     /// fails it, which is how a rebase is aborted.
     init(waitingOn edit: ExternalEdit, onFinish: @escaping (Bool) -> Void) {
+        workspaceFile = nil
         path = edit.path
         title = edit.name
         language = SyntaxLanguage.language(forPath: edit.path)
@@ -95,7 +99,14 @@ struct FileEditorView: View {
             header
                 .padding(Self.padding)
             Divider()
-            if rendersMarkdown, isMarkdown {
+            if case let .image(image) = loaded {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if case let .unavailable(readError) = loaded {
+                ContentUnavailableView("Cannot edit file", systemImage: "doc", description: Text(readError))
+            } else if rendersMarkdown, isMarkdown {
                 ScrollView {
                     MarkdownText(content, relativeTo: markdownDirectory)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -141,6 +152,7 @@ struct FileEditorView: View {
     private static let savedStatus = "Saved."
     private static let failedStatus = "Not saved."
 
+    @State private var loaded: EditorFileContents = .text("")
     @State private var content = ""
     @State private var saved = ""
     @State private var markedLines: Set<Int> = []
@@ -159,6 +171,7 @@ struct FileEditorView: View {
     @Environment(\.dismiss)
     private var dismiss
 
+    private let workspaceFile: WorkspaceEditorFile?
     private let title: String
     private let language: SyntaxLanguage?
 
@@ -285,7 +298,12 @@ struct FileEditorView: View {
             return
         }
 
-        content = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        loaded = EditorFileContents(path: path, workspaceFile: workspaceFile)
+        guard case let .text(text) = loaded else {
+            return
+        }
+
+        content = text
         saved = content
         reloadChangedLines()
     }
@@ -303,7 +321,11 @@ struct FileEditorView: View {
 
         do {
             content = Whitespace.cleanedForSaving(content, settings: settings)
-            try content.write(toFile: path, atomically: true, encoding: .utf8)
+            if let workspaceFile {
+                try workspaceFile.save(content)
+            } else {
+                try content.write(toFile: path, atomically: true, encoding: .utf8)
+            }
             saved = content
             status = Self.savedStatus
             reloadChangedLines()

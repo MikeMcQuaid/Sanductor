@@ -1,13 +1,14 @@
 import SanductorData
 import SanductorInterface
 import SwiftUI
+import TerminalUI
 
 /// Named Keychain values the user can reference in prompts.
 public struct SecretsSettingsPane: View {
     // MARK: Lifecycle
 
-    public init() {
-        // The pane reads names when opened.
+    public init(service: SessionService) {
+        self.service = service
     }
 
     // MARK: Public
@@ -26,6 +27,8 @@ public struct SecretsSettingsPane: View {
                     editing = true
                 }
                 .buttonStyle(.glass)
+            } header: {
+                Text("Prompt secrets")
             } footer: {
                 Text("Use $NAME in a prompt. The agent receives the value and its transcript may keep it.")
             }
@@ -33,11 +36,12 @@ public struct SecretsSettingsPane: View {
                 Text(error).foregroundStyle(.red)
                 BusyButton("Retry", busy: "Reading") { await reload() }
             }
+            RepositoryTokensSection(service: service)
         }
         .formStyle(.grouped)
         .disabled(removing)
         .task { await reload() }
-        .sheet(isPresented: $editing, onDismiss: refresh) { SecretEditorSheet(existing: existing) }
+        .sheet(isPresented: $editing, onDismiss: refresh) { SecretEditorSheet(item: .prompt(existing)) }
         .confirmationDialog(
             "Delete " + (existing ?? "") + "?", isPresented: $confirming, presenting: existing,
         ) { name in
@@ -66,6 +70,8 @@ public struct SecretsSettingsPane: View {
     @State private var confirming = false
     @State private var removing = false
 
+    private let service: SessionService
+
     private func secretRow(_ name: String) -> some View {
         HStack {
             Text(PromptSecrets.reference(name)).textSelection(.enabled)
@@ -93,7 +99,7 @@ public struct SecretsSettingsPane: View {
 
     private func reload() async {
         do {
-            names = try await PromptSecrets.names()
+            names = try await PromptSecretNames.shared.reload()
             error = nil
         } catch {
             self.error = error.localizedDescription

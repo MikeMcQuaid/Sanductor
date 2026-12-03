@@ -77,7 +77,7 @@ struct LocalReviewModelTests {
     @Test(arguments: [nil, "R1"] as [String?])
     func `make fix prepares an editable prompt without a prior decision`(threadID: String?) async {
         let model = model(revision: "original")
-        #expect(model.reviewInstructions == LocalReviewInput.instructions)
+        #expect(model.reviewInstructions == BuiltInPrompt.localReview.defaultText)
         #expect(await model.prepare(threadID: threadID) { [] })
         #expect(model.prompt.contains("Verify these findings"))
         model.prompt += "\nMy additional instruction."

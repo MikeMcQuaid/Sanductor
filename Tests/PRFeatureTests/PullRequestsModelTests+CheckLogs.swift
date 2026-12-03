@@ -117,7 +117,7 @@ extension PullRequestsModelTests {
             return CheckLogDocument("required failure")
         }
         #expect(await model.copyFailingLogs(summary, to: ClipboardCopy(to: pasteboard, clearing: true)))
-        #expect(pasteboard.string(forType: .string) == "## build\nrequired failure")
+        #expect(pasteboard.string(forType: .string) == "## build\nrequired failure\n\n" + BuiltInPrompt.guidance.text())
     }
 
     @Test
@@ -134,6 +134,8 @@ extension PullRequestsModelTests {
 
         ## Run 13
         required failure
+
+        \(BuiltInPrompt.guidance.text())
         """)
     }
 

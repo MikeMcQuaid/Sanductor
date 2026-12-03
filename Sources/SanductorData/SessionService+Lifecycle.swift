@@ -20,9 +20,6 @@ public extension SessionService {
     /// survives, which is how the conversation stays attributed to
     /// the repository.
     func deleteWorktree(item: WorktreeItem) async throws {
-        // The conversation is being thrown away deliberately, so its
-        // copy goes too rather than lingering in the host’s app directory.
-        ConversationBackup(paths: paths).forget(worktree: item.worktree)
         let worktree = item.worktree
         guard worktree.path != worktree.repositoryPath else {
             throw CommandError(
@@ -56,6 +53,7 @@ public extension SessionService {
             try await removeAsSandboxUser(path: worktree.path)
             try await git.forgetWorktree(repository: repository, branch: worktree.branch)
         }
+        forgetRemovedWorktree(worktree)
         try await git.removeUnusedForkRemotes(repositoryPath: repository.path)
     }
 
@@ -208,9 +206,6 @@ public extension SessionService {
         knownBranches: [String] = [],
         reportFailure: @Sendable (String) async -> Void = { PerformanceLog.recordMessage($0, isError: true) },
     ) async throws -> CleanupRefusal? {
-        // A merged worktree is about to go; its conversation copy is
-        // dropped only once the removal itself succeeds, below.
-        let backup = ConversationBackup(paths: paths)
         let worktree = item.worktree
         func checkMerge() async throws -> CleanupRefusal? {
             try await mergeCleanupRefusal(for: worktree, baseRef: baseRef, knownBranches: knownBranches)
@@ -236,7 +231,7 @@ public extension SessionService {
         try await git.removeMergedWorktree(
             repository: repository, worktreePath: worktree.path, removeAsSandboxUser: removeAsSandboxUser(path:),
         )
-        backup.forget(worktree: worktree)
+        forgetRemovedWorktree(worktree)
         do {
             let cleanup = try await git.deleteMergedBranches(worktreePath: repository.path, into: baseRef)
             for failure in cleanup.failures {
@@ -251,6 +246,11 @@ public extension SessionService {
             await reportFailure("Removing unused fork remotes failed: " + error.localizedDescription)
         }
         return nil
+    }
+
+    private func forgetRemovedWorktree(_ worktree: Worktree) {
+        ConversationBackup(paths: paths).forget(worktree: worktree)
+        StackSelection.remember(nil, for: worktree.path)
     }
 
     /// Deletes a path as the sandbox user through the launcher, for

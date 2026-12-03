@@ -153,7 +153,8 @@ public extension SessionService {
             return Worktree(
                 repositoryName: repository.name,
                 repositoryPath: owner,
-                branch: GitClient.headFileBranch(worktreePath: path) ?? Worktree.directoryBranch(at: path),
+                branch: GitClient.headFileBranch(worktreePath: path, includingRebase: true)
+                    ?? Worktree.directoryBranch(at: path),
                 path: path,
             )
         }
@@ -179,7 +180,7 @@ public extension SessionService {
             repositoryName: repository.name,
             repositoryPath: repository.path,
             branch: git.currentBranch(worktreePath: repository.path)
-                ?? GitClient.headFileBranch(worktreePath: repository.path)
+                ?? GitClient.headFileBranch(worktreePath: repository.path, includingRebase: true)
                 ?? baseRef.map(Self.branchName(fromBaseRef:)) ?? "main",
             path: repository.path,
         )

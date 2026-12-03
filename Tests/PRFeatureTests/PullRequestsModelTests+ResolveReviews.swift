@@ -129,13 +129,14 @@ extension PullRequestsModelTests {
         )
         #expect(model.reviewCount(for: selected) == 1)
         await model.copyUnresolvedComments(selected, pasteboard: pasteboard, resolve: resolve)
-        #expect(pasteboard.string(forType: .string) == ReviewCopy.digest(of: [open]))
+        #expect(pasteboard.string(forType: .string)
+            == ReviewCopy.digest(of: [open]) + "\n\n" + BuiltInPrompt.guidance.text())
         #expect(model.reviewCount(for: selected) == (resolve ? 0 : 1))
         try await model.pullRequests.toggleResolveOnPush(repositoryPath: "/repo", summary: selected, thread: pending)
         #expect(model.reviewCount(for: selected) == (resolve ? 1 : 2))
         await model.copyUnresolvedComments(selected, pasteboard: pasteboard)
         #expect(pasteboard.string(forType: .string)
-            == ReviewCopy.digest(of: resolve ? [pending] : [pending, open]))
+            == ReviewCopy.digest(of: resolve ? [pending] : [pending, open]) + "\n\n" + BuiltInPrompt.guidance.text())
     }
 
     @Test(arguments: ["/repo", "/another-checkout"])

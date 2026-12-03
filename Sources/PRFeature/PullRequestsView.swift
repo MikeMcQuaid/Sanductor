@@ -30,12 +30,7 @@ public struct PullRequestsView: View {
         self.items = items
         self.isMainCheckout = isMainCheckout
         branchName = branch
-        // The worktree, never the branch it is on: git detaches HEAD
-        // for the whole of a rebase, and a detached worktree reports
-        // its directory's name as its branch. Keying on the branch
-        // rebuilt the model twice per rebase, and a rebuilt model
-        // has no listing for the name it was handed, so the creation
-        // form vanished into an empty list and came back.
+        // Keep the listing and creation form when this worktree changes branches.
         identity = repository.id + "#" + (worktreePath ?? branch ?? "")
         makeModel = {
             PullRequestsModel(
@@ -252,7 +247,7 @@ public struct PullRequestsView: View {
             labels: model.selectedLabels,
             availableLabels: model.availableLabels,
         )
-        .environment(\.feedbackStackPrefix, model.feedbackPrefix(for: summary))
+        .environment(\.feedbackStack, model.feedbackStack(for: summary))
         .task(id: summary.url) { await model.restoreLocalReview(for: summary) }
     }
 }

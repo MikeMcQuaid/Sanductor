@@ -1,7 +1,6 @@
 import Foundation
 
-/// Reads the hook event spool the sandbox-side hook script appends
-/// to, one JSONL file per session.
+/// Reads the latest hook event timestamp for each sandbox session.
 public struct EventSpool: Sendable {
     // MARK: Lifecycle
 

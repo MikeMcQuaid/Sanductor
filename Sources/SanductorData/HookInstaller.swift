@@ -66,10 +66,13 @@ struct HookInstaller {
           printf 'Warning: AGENTIDE_SESSION is deprecated; use SANDUCTOR_SESSION instead.\n' >&2
         fi
         session="${SANDUCTOR_SESSION-${AGENTIDE_SESSION-${SV_SESSION_ID:-}}}"
-        [ -n "$session" ] || exit 0
+        case "$session" in '' | */*) exit 0 ;; esac
         directory="${SHARED_WORKSPACE:-\(paths.sharedWorkspace)}/sanductor/events"
-        mkdir -p "$directory"
-        printf '{"event":"%s","date":"%s"}\\n' "$1" "$(date -u +%FT%TZ)" >> "$directory/$session.jsonl"
+        mkdir -p "$directory" || exit 1
+        file=$(mktemp "$directory/.event-XXXXXXXX") || exit 1
+        trap 'rm -f "$file"' EXIT
+        printf '{"event":"%s","date":"%s"}\\n' "$1" "$(date -u +%FT%TZ)" > "$file" || exit 1
+        mv -f "$file" "$directory/$session.jsonl"
         """
     }
 

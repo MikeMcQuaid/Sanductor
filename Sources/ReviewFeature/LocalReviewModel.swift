@@ -18,7 +18,7 @@ final class LocalReviewModel {
         self.review = review
         error = review?.failure
         self.reviewer = reviewer
-        reviewInstructions = review?.instructions ?? FeedbackPrompt.localReview.text()
+        reviewInstructions = review?.instructions ?? BuiltInPrompt.localReview.text()
         self.run = run
         self.revision = revision
         self.save = save

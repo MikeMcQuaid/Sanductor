@@ -1,7 +1,9 @@
 import AppKit
 @testable import ReviewFeature
 import SanductorData
+import SanductorDomain
 import SwiftUI
+import Synchronization
 import TerminalUI
 import Testing
 
@@ -25,6 +27,50 @@ struct EditorPaneStateTests {
         defaults.set("", forKey: role.key("editorFilePath", worktreePath: "/first"))
         #expect(role.file(in: "/first", defaults: defaults)?.isEmpty == true)
         #expect(role.file(in: "/second", defaults: defaults) == "other.swift")
+    }
+
+    @Test
+    func `a mounted finder rescans after a commit and a completed agent turn`() async throws {
+        let fixture = try Fixture(role: .utility)
+        defer { fixture.close() }
+        fixture.defaults.set(".txt", forKey: fixture.role.key("finderQuery"))
+        let file = URL(filePath: fixture.root + "/first/file.txt")
+        fixture.show("first")
+        try await fixture.waitForListing(["file.txt"])
+        try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: "renamed.txt"))
+        fixture.show("first", revision: "new commit")
+        try await fixture.waitForListing(["renamed.txt"])
+        try Data().write(to: file)
+        fixture.show("first", revision: "new commit", session: AgentSession(
+            name: "agent", agent: .codexCLI, status: .running, activity: .done,
+        ))
+        try await fixture.waitForListing(["file.txt", "renamed.txt"])
+        try FileManager.default.removeItem(at: file)
+        fixture.show("first", revision: "new commit", session: AgentSession(
+            name: "agent", agent: .codexCLI, status: .finished,
+        ))
+        try await fixture.waitForListing(["renamed.txt"])
+        #expect(fixture.defaults.string(forKey: fixture.role.key("finderQuery")) == ".txt")
+    }
+
+    @Test
+    func `binary files in the editor display an image or a read-only message`() throws {
+        let fixture = try Fixture(role: .utility)
+        defer { fixture.close() }
+        let worktree = fixture.root + "/first"
+        let file = URL(filePath: worktree + "/image")
+        let shared = try #require(fixture.service.workspaceEditorFile(at: file.path, in: worktree))
+        try #require(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")).write(to: file)
+        guard case .image = EditorFileContents(path: file.path, workspaceFile: shared) else {
+            Issue.record("The linked image should display in the editor")
+            return
+        }
+
+        try Data([0, 1, 2]).write(to: file)
+        guard case .unavailable = EditorFileContents(path: file.path, workspaceFile: shared) else {
+            Issue.record("Binary data should not open as an editable text buffer")
+            return
+        }
     }
 
     @Test(arguments: EditorPane.Role.allCases)
@@ -115,7 +161,6 @@ struct EditorPaneStateTests {
                 sandboxHome: root + "/home",
                 metadataFile: root + "/state.json",
             )
-            let runner = EmptyRunner()
             service = SessionService(
                 paths: paths,
                 git: GitClient(runner: runner),
@@ -136,6 +181,7 @@ struct EditorPaneStateTests {
         // MARK: Internal
 
         let suite = "EditorPaneStateTests-" + UUID().uuidString
+        let runner: ListingRunner = .init()
         let root: String
         let defaults: UserDefaults
         let role: EditorPane.Role
@@ -158,8 +204,16 @@ struct EditorPaneStateTests {
             show(name)
         }
 
-        func show(_ name: String) {
-            host.rootView = AnyView(EditorPane(worktreePath: root + "/" + name, service: service, role: role)
+        func waitForListing(_ expected: [String]) async throws {
+            for _ in 0 ..< 100 where runner.files.withLock({ $0 }) != expected {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(runner.files.withLock { $0 } == expected)
+        }
+
+        func show(_ name: String, revision: String? = nil, session: AgentSession? = nil) {
+            let listing = FileListingRequest(worktreePath: root + "/" + name, revision: revision, session: session)
+            host.rootView = AnyView(EditorPane(listing: listing, service: service, role: role)
                 // Matches the identity applied by RootView.editorPane.
                 .id(root + "/" + name)
                 .defaultAppStorage(defaults))
@@ -193,11 +247,27 @@ struct EditorPaneStateTests {
         }
     }
 
-    private struct EmptyRunner: ProcessRunner {
+    private final class ListingRunner: ProcessRunner {
+        // MARK: Lifecycle
+
+        deinit {
+            // No process is spawned.
+        }
+
+        // MARK: Internal
+
+        let files: Mutex<[String]> = .init([])
+
         func run(
-            _: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
-        ) -> ProcessResult {
-            ProcessResult(status: 0, standardOutput: "", standardError: "")
+            _ arguments: [String], workingDirectory: String?, environment _: [String: String], outputLimit _: Int?,
+        ) throws -> ProcessResult {
+            guard arguments.starts(with: ["rg", "--files"]), let workingDirectory else {
+                return ProcessResult(status: 0, standardOutput: "", standardError: "")
+            }
+
+            let paths = try FileManager.default.contentsOfDirectory(atPath: workingDirectory).sorted()
+            files.withLock { $0 = paths }
+            return ProcessResult(status: 0, standardOutput: paths.joined(separator: "\n"), standardError: "")
         }
     }
 }

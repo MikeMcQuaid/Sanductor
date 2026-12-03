@@ -33,6 +33,7 @@ struct FeedbackClipboardTests {
         #expect(try await service.availableFeedback(state).itemCount == 1)
         let prompt = try await service.copyFeedback(state)
         #expect(prompt.contains("Fix finding"))
+        #expect(prompt.components(separatedBy: "ask for guidance").count == 2)
         #expect(prompt.contains("run relevant local checks"))
         #expect(prompt.contains("GitHub") == false)
         let saved = service.currentFeedback(state)

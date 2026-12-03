@@ -136,14 +136,7 @@ extension AutofixCoordinator {
             counts: [.existingWork: 1],
             sources: [.existingWork],
             events: ["existing-work:" + revision],
-            text: """
-            Finish the existing work on this branch before starting fresh reviews.
-            Inspect uncommitted changes and local commits, run relevant checks and commit the completed branch work.
-            Preserve unrelated edits. If they prevent completion, explain what needs attention; do not discard them.
-            Current local head: \(head).
-            If the existing commits need no further changes, report the current local head as your completed result.
-            Do not push or request reviews. Sanductor will continue the selected stages.
-            """,
+            text: BuiltInPrompt.existingWork.render(["head": head]),
             threads: [:],
         )
     }

@@ -34,7 +34,7 @@ final class PullRequestsModel {
         self.items = items
         self.github = github
         self.store = store
-        preparePrompt = { try service.promptForPasting($0) }
+        preparePrompt = { try service.promptForPasting(BuiltInPrompt.copiedFeedback($0)) }
         let gate = PullRequestStore(github: github, store: store)
         pullRequests = gate
         fetchList = { scope, limit in

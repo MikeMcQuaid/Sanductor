@@ -67,6 +67,7 @@ private struct PaneProcesses: Decodable {
 // MARK: - ForegroundProcess
 
 private struct ForegroundProcess: Decodable {
+    let pid: Int32?
     let name: String
 }
 
@@ -165,7 +166,13 @@ public extension HerdrClient {
     /// rather than per server, so it applies to a server already
     /// running. The first call also births the server inside the
     /// sandbox.
-    func newSession(name: String, directory: String, command: String, setup: String? = nil) async throws {
+    func newSession(
+        name: String,
+        directory: String,
+        command: String,
+        setup: String? = nil,
+        onRun: (@Sendable (String) async throws -> Void)? = nil,
+    ) async throws {
         try await ensureServer()
         await progress("Creating the workspace `" + name + "`")
         let created = try await herdr([
@@ -187,7 +194,15 @@ public extension HerdrClient {
         await progress("Workspace created; its pane is `" + paneID + "`")
         await progress("Running `" + command.prefix(StartWait.commandPreview) + "`")
         let launch = setup.map { "(" + $0 + "; " + command + ")" } ?? command
-        try await herdr(["pane", "run", paneID, "export TMPDIR=\"$(mktemp -d)\"; " + launch])
+        do {
+            try await herdr(["pane", "run", paneID, "export TMPDIR=\"$(mktemp -d)\"; " + launch])
+            try await onRun?(paneID)
+        } catch {
+            if onRun != nil {
+                _ = try? await herdr(["pane", "close", paneID])
+            }
+            throw error
+        }
         await progress("Waiting for the shell to hand over to the agent")
         // The command is typed into the pane's just-started shell,
         // which reads it once its own startup finishes; waiting for
@@ -258,11 +273,7 @@ public extension HerdrClient {
     /// The pane's shell process id, the root of everything the
     /// session runs, for resource usage.
     func shellPID(paneID: String) async -> Int? {
-        let info = try? await herdr(["pane", "process-info", "--pane", paneID], allowFailure: true)
-        return decode(ProcessInfoEnvelope.self, from: info?.standardOutput ?? "")?
-            .result?
-            .processInfo?
-            .shellPID
+        try? await processes(in: paneID)?.shellPID
     }
 
     // MARK: Private
@@ -302,10 +313,7 @@ public extension HerdrClient {
     /// still running something, so a hiccup can never kill a live
     /// session.
     internal func foreground(paneID: String) async -> Foreground {
-        let info = try? await herdr(["pane", "process-info", "--pane", paneID], allowFailure: true)
-        guard let processes = decode(ProcessInfoEnvelope.self, from: info?.standardOutput ?? "")?
-            .result?
-            .processInfo
+        guard let processes = try? await processes(in: paneID)
         else {
             return Foreground(isShell: false, command: nil)
         }
@@ -314,5 +322,14 @@ public extension HerdrClient {
         }
 
         return Foreground(isShell: group == processes.shellPID, command: processes.foregroundProcesses?.first?.name)
+    }
+
+    internal func pane(_ paneID: String, containsProcess pid: Int32) async throws -> Bool {
+        try await processes(in: paneID)?.foregroundProcesses?.contains { $0.pid == pid } == true
+    }
+
+    private func processes(in paneID: String) async throws -> PaneProcesses? {
+        let info = try await herdr(["pane", "process-info", "--pane", paneID], allowFailure: true)
+        return decode(ProcessInfoEnvelope.self, from: info.standardOutput)?.result?.processInfo
     }
 }

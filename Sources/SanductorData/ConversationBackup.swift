@@ -64,6 +64,27 @@ struct ConversationBackup {
         try? manager.removeItem(atPath: folder)
     }
 
+    /// A removed or interrupted backup can leave an empty folder behind.
+    func removeEmptyFolders(before cutoff: Date, protected: Set<String>) {
+        let folder = unsafe open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard folder >= 0 else {
+            return
+        }
+
+        defer { close(folder) }
+        let reader = LocalTemporaryFileReader()
+        for name in (try? reader.names(in: folder)) ?? [] {
+            guard let info = try? reader.attributes(name, relativeTo: folder), info.st_mode & S_IFMT == S_IFDIR,
+                  Double(info.st_mtimespec.tv_sec) < cutoff.timeIntervalSince1970,
+                  PromptPayload.isProtected(directory + "/" + name, by: protected) == false
+            else {
+                continue
+            }
+
+            _ = unsafe unlinkat(folder, name, AT_REMOVEDIR)
+        }
+    }
+
     // MARK: Private
 
     /// What the copy is called, whatever the agent named it.

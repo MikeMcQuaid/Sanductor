@@ -41,6 +41,8 @@ struct HookInstallerTests {
         let installer = HookInstaller(paths: paths)
         try installer.ensureInstalled()
         let session = "agentide--repo--branch--claude"
+        let previous = paths.eventsDirectory + "/" + session + ".jsonl"
+        try "previous event\n".write(toFile: previous, atomically: true, encoding: .utf8)
         let result = try await FoundationProcessRunner().run(
             [
                 "/usr/bin/env", "-u", "SANDUCTOR_SESSION", "AGENTIDE_SESSION=" + session,
@@ -55,6 +57,7 @@ struct HookInstallerTests {
         #expect(result.standardError.contains("AGENTIDE_SESSION is deprecated"))
         let events = try String(contentsOfFile: paths.eventsDirectory + "/" + session + ".jsonl", encoding: .utf8)
         #expect(events.contains("\"event\":\"Stop\""))
+        #expect(events.split(separator: "\n").count == 1)
     }
 
     @Test
