@@ -6,6 +6,7 @@ struct AutofixCandidate: Equatable {
     let events: Set<String>
     let text: String
     var localThreadIDs: Set<String> = []
+    var failedChecks: [AutofixCheck] = []
     let threads: [String: PendingThreadResolution]
     var rebase: AutofixRebase?
 
@@ -20,6 +21,7 @@ struct AutofixCandidate: Equatable {
             events: Set(candidates.flatMap(\.events)),
             text: candidates.map(\.text).joined(separator: "\n\n"),
             localThreadIDs: Set(candidates.flatMap(\.localThreadIDs)),
+            failedChecks: candidates.flatMap(\.failedChecks),
             threads: candidates.reduce(into: [:]) { $0.merge($1.threads) { first, _ in first } },
         )
     }
@@ -31,23 +33,37 @@ struct AutofixCandidate: Equatable {
             return nil
         }
 
-        let failures = (summary.autofixChecks?.failures ?? []).filter { check in
-            check.runID.isEmpty == false && state.handledEvents.contains(check.runID) == false
-                && (includeOptional || summary.autofixChecks?.required.isEmpty != false
-                    || summary.autofixChecks?.required.contains(check.name) == true)
+        let required = summary.autofixChecks?.required ?? []
+        func candidate(_ jobs: [AutofixCheck], title: String) -> Self? {
+            let failures = jobs.filter { check in
+                check.runID.isEmpty == false && state.handledEvents.contains(check.runID) == false
+                    && (includeOptional || required.isEmpty || required.contains(check.name))
+            }
+            guard failures.isEmpty == false else {
+                return nil
+            }
+
+            return Self(
+                counts: [.checks: failures.count],
+                sources: [.checks],
+                events: Set(failures.map(\.runID)),
+                text: title + ":\n" + failures.lazy.map { $0.name + ": " + $0.conclusion }.joined(separator: "\n\n"),
+                failedChecks: failures,
+                threads: [:],
+            )
         }
-        guard failures.isEmpty == false else {
-            return nil
+        let head = candidate(summary.autofixChecks?.failures ?? [], title: "Fix these failed CI jobs on this head")
+        guard summary.isQueued == false, let queue = summary.history?.queueRemoval?.failedChecks,
+              queue.head == summary.headCommit
+        else {
+            return head
         }
 
-        return Self(
-            counts: [.checks: failures.count],
-            sources: [.checks],
-            events: Set(failures.map(\.runID)),
-            text: "Fix these failed CI jobs on this head:\n"
-                + failures.lazy.map { $0.name + ": " + $0.conclusion }.joined(separator: "\n\n"),
-            threads: [:],
+        let group = candidate(
+            queue.jobs.filter(\.isFailure),
+            title: "The merge queue removed this PR after CI failed on merge-group commit " + queue.commit,
         )
+        return combine([head, group].compactMap(\.self))
     }
 
     static func localReview(_ review: LocalReview, head: String, state: PullRequestAutomation) -> Self? {

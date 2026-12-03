@@ -4,8 +4,9 @@ import Testing
 
 struct SidebarStatusTests {
     @Test
-    func `idle agents and open pull requests precede their respective waits and queues`() {
+    func `sidebar groups put queue removals and other actions above waits`() {
         let priorities: [SidebarStatus] = [
+            .needsPush, .removedFromMergeQueue, .ciFailing,
             .working, .idleAgent, .done, .waitingForCI, .waitingForReview, .open, .queued,
         ]
         #expect(SidebarStatus.allCases.filter(priorities.contains) == priorities)
@@ -94,18 +95,21 @@ struct SidebarStatusTests {
         ) == .exited)
     }
 
-    @Test
-    func `unpushed work survives transport without sending an unknown status to an older phone`() throws {
+    @Test(arguments: [(SidebarStatus.needsPush, "Done"), (.removedFromMergeQueue, "Open")])
+    func `workflow statuses survive transport without sending an unknown status to an older phone`(
+        status: SidebarStatus, fallback: String,
+    ) throws {
         let entry = SidebarEntry(
             target: SidebarTarget(repository: "r", repositoryPath: "/r", branch: "work", path: "/w"),
-            status: .needsPush,
+            status: status,
             activity: .done,
             block: nil,
         )
         let data = try JSONEncoder().encode(entry)
+        #expect(entry.status == status)
         #expect(try JSONDecoder().decode(SidebarEntry.self, from: data) == entry)
         let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(object["status"] as? String == "Done")
+        #expect(object["status"] as? String == fallback)
     }
 
     @Test

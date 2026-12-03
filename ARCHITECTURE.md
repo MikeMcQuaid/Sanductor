@@ -1282,8 +1282,8 @@ escapes once; names read from Git and filesystem paths stay literal.
 Each status header has a disclosure caret and keeps its count visible
 when collapsed; each device remembers collapsed groups independently.
 Both platforms use Domain's status classification and priority:
-launch failures and agent questions come first, followed by local
-actions (including unpushed commits, failing CI and reviews to address),
+launch failures and agent questions come first, followed by work
+needing attention (unpushed commits, queue removals, CI and reviews),
 working turns, idle agents, completed turns, CI and review waits, open
 and queued pull requests, draft and closed work, Worktree, Branch and
 exited sessions. Idle agents contain a running recognised
@@ -1293,6 +1293,10 @@ branch for the main checkout on its recorded default. On your Mac,
 Blocked and Default branch are the final groups in that order. The
 existing latest-event rule still decides whether an agent or its pull
 request speaks for an entry.
+An open PR groups under Removed from merge queue, between Needs push
+and CI failing, when its latest event is a queue removal for any reason
+other than a successful merge. A refresh preserves the group until a
+newer event takes precedence. Earlier removals stay in Conversations.
 Open pull requests distinguish failing required CI, requested changes,
 unaddressed comments, ready to merge, running CI and waiting for review,
 alongside queued, draft and ordinary open states. Ready to merge needs
@@ -2373,6 +2377,16 @@ steps.
   worktree in place. Enabling and cancelling automerge use
   `gh pr merge`; leaving a queue uses `dequeuePullRequest`, since
   disabling automerge and removing a queued entry are separate actions.
+  Conversations omits successful merges and lists all other queue
+  removals below the PR description and above the reviews, newest first.
+  Each entry credits `github-merge-queue` and shows its date, reason
+  and copy button.
+  The conversation reads GitHub's paginated removal history, so pushes,
+  re-queuing and merging preserve earlier attempts. Copy queue feedback
+  reads the check runs and statuses on each event's merge-group commit,
+  even if the app missed the attempt. It copies failure names, links
+  and available failed-step logs through the PR clipboard path. The
+  Checks rollup continues to describe the PR head.
 - **Last mile buttons** say what they copy: Reviews and Checks,
   each carrying the app's copy symbol inline and its count in the run
   the sidebar's arrows use (`Reviews ⎘3` as `Push ↑9`, the symbol the
@@ -3760,10 +3774,10 @@ CodeRabbit and Copilot share their product names and brand marks in
 conversation headers. Other GitHub commenters reuse `OwnerAvatar` and
 its memory and disk cache, with a person placeholder while unavailable;
 local agent findings keep their existing agent marks. The timeline keeps
-the description on top, orders dated entries newest first, or oldest
-first when Settings → Review asks, and shows only the latest from each bot,
-adding "Latest of N comments" beside its name when more than one exists;
-inline findings remain separate. Bot bodies hide command help, the
+the description above the reviews and orders dated entries newest first
+or oldest first according to Settings → Review. It shows the latest
+entry from each bot, adding "Latest of N comments" beside its name when
+more than one exists. Inline findings remain separate. Bot bodies hide command help, the
 change-stack link and the Autofix checkbox. CodeRabbit’s billing notices
 and usage receipts stay inside collapsed disclosures. Skipped and
 rate-limited reviews collapse under their importance and status, keeping
@@ -3880,7 +3894,10 @@ Legacy remote rounds, automatic-push preferences and retries are ignored.
 CI automation handles completed failures while other jobs are pending.
 Autofix labels its sources Required Checks, Optional Checks, Bot Reviews
 and Human Reviews. Optional Checks shares the per-PR preference from
-the Checks pane.
+the Checks pane. When GitHub removes a PR for failed checks, these
+sources also cover its merge-group jobs, even when PR checks passed.
+The removal must still be current and its commit or second parent must
+match the published PR head. Each queue attempt has its own job claims.
 Required jobs are included by default; unreadable or empty branch rules
 include all reported jobs. Every selected failed job can trigger a fix;
 job identifiers distinguish reruns and prevent duplicate delivery.

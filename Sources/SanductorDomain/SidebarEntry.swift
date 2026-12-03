@@ -23,8 +23,18 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         self.paneID = paneID
         self.transcriptPath = transcriptPath
         self.target = target
-        legacyStatus = status == .needsPush ? (activity == .done ? .done : .worktree) : status
-        workflowStatus = status == .needsPush ? status.rawValue : nil
+        legacyStatus =
+            switch status {
+            case .needsPush:
+                activity == .done ? .done : .worktree
+
+            case .removedFromMergeQueue:
+                .open
+
+            default:
+                status
+            }
+        workflowStatus = legacyStatus == status ? nil : status.rawValue
         self.activity = activity
         self.block = block
         self.pullRequest = pullRequest

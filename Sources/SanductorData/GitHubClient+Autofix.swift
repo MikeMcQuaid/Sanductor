@@ -15,8 +15,7 @@ extension GitHubClient {
 
         var sections = [candidate.text]
         let isPublic = await repositoryIsPrivate(repositoryPath: repositoryPath) == false
-        let failures = (summary.autofixChecks?.failures ?? []).filter { candidate.events.contains($0.runID) }
-        for failure in failures {
+        for failure in candidate.failedChecks {
             let check = PullRequestCheck(
                 name: failure.name,
                 status: failure.status,

@@ -47,11 +47,20 @@ extension SessionService {
             return await localAutofixSummary(state)
         }
         if fresh {
-            return try await github.pullRequestSummary(
+            var summary = try await github.pullRequestSummary(
                 repositoryPath: state.repositoryPath,
                 number: state.number,
                 requiredChecks: pullRequests.requiredChecksReader(repositoryPath: state.repositoryPath),
             )
+            let cached = pullRequests.cachedSummary(repositoryPath: state.repositoryPath, number: state.number)
+            if state.autofixCI, summary?.state == "OPEN", let head = summary?.headCommit,
+               store.load().mergeQueueCapability[state.repositoryPath] != false || cached?.history?.queueRemoval != nil
+            {
+                summary?.history = try? await github.stateHistory(
+                    repositoryPath: state.repositoryPath, number: state.number, head: head,
+                )
+            }
+            return summary
         }
         return try await pullRequests.summary(repositoryPath: state.repositoryPath, number: state.number)
     }

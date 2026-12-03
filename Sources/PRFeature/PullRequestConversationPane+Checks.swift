@@ -10,7 +10,6 @@ extension PullRequestConversationPane {
             repositoryPath: repositoryPath,
             number: summary.number,
             seededBody: summary.body,
-            store: store,
             localReview: localReview,
             localWorktreePath: localWorktreePath,
             onToggleLocalResolved: onToggleLocalResolved,

@@ -20,7 +20,6 @@ struct PullRequestConversationPane: View {
     let worktreePath: String?
     let github: GitHubClient
     let repositoryPath: String
-    let store: MetadataStore
     let localReview: LocalReview?
     let localWorktreePath: String?
     let onToggleLocalResolved: (String) -> Void
@@ -125,7 +124,6 @@ struct PullRequestConversationView: View {
     /// any fetch answers.
     let seededBody: String?
 
-    let store: MetadataStore
     let localReview: LocalReview?
     let localWorktreePath: String?
     let onToggleLocalResolved: (String) -> Void
@@ -153,7 +151,9 @@ struct PullRequestConversationView: View {
             ZStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: PullRequestTimeline.spacing) {
-                        if isLoading, events.isEmpty, description.isEmpty, localReview?.threads.isEmpty != false {
+                        if isLoading, events.isEmpty, description.isEmpty, removals.isEmpty,
+                           localReview?.threads.isEmpty != false
+                        {
                             LaunchProgressView(
                                 "Loading the conversation…",
                                 waitingOn: "GitHub for the description, reviews and comments of #" + String(number),
@@ -178,28 +178,20 @@ struct PullRequestConversationView: View {
             \.markdownRepositoryURL, URL(string: summary.url)?.deletingLastPathComponent().deletingLastPathComponent(),
         )
         .onChange(of: summary.url) { showsChecks = false }
-        // The listing's body or the cached conversation paints
-        // instantly (or the state clears, so another pull request's
-        // never lingers) while the fetch refreshes and re-caches. A
-        // seeded body is fresh from the listing, so only the events
-        // need fetching. Failures and cancelled fetches change and
-        // cache nothing, keeping the last good conversation.
-        .task(id: [number, reloadToken, automationGeneration]) {
+        // Paint this PR's cached timeline while GitHub refreshes it.
+        .task(id: [summary.url, String(reloadToken), String(automationGeneration)]) {
             isLoading = true
             defer { isLoading = false }
-            let cached = pullRequests.cachedConversation(
-                repositoryPath: repositoryPath,
-                number: number,
-                seededBody: seededBody,
+            let cached = model.pullRequests.cachedConversation(
+                repositoryPath: repositoryPath, number: number, seededBody: seededBody,
             )
-            description = cached.body
-            events = cached.events
+            conversation = cached
             threads = cached.reviewThreads
             await refresh()
         }
         .onChange(of: events) { onReviewEventsChanged() }
         .onChange(of: resolutionGeneration) {
-            threads = pullRequests.applyingOutsideDiffResolutions(
+            threads = model.pullRequests.applyingOutsideDiffResolutions(
                 to: threads, repositoryPath: repositoryPath, number: number,
             )
         }
@@ -219,24 +211,32 @@ struct PullRequestConversationView: View {
     @AppStorage(UtilityTabTarget.resolutionMarksKey)
     private var resolutionGeneration = 0
 
-    @State private var description = ""
-    @State private var events: [ReviewComment] = []
+    @State private var conversation: PullRequestConversation?
     @State private var threads: [ReviewThread] = []
     @State private var isLoading = true
     @State private var showsChecks = false
     @State private var checkFilter: PullRequestCheckFilter = .init()
 
-    /// Every question about this pull request goes through the
-    /// shared store, which answers from what it already knows unless
-    /// a minute has passed since it last asked.
-    private var pullRequests: PullRequestStore {
-        PullRequestStore(github: github, store: store)
-    }
-
     /// What this read is, for holding its failures apart from every
     /// other repository's #n.
     private var readingWhat: String {
         "Conversation of #" + String(number) + " in " + URL(fileURLWithPath: repositoryPath).lastPathComponent
+    }
+
+    private var description: String {
+        conversation?.body ?? seededBody ?? ""
+    }
+
+    private var events: [ReviewComment] {
+        conversation?.events ?? []
+    }
+
+    private var removals: [MergeQueueRemoval] {
+        var history = conversation?.queueRemovals ?? []
+        if let current = summary.history?.queueRemoval {
+            history = MergeQueueRemoval.history([current] + history)
+        }
+        return history.filter { $0.endedInMerge == false }
     }
 
     private var tabs: some View {
@@ -269,9 +269,7 @@ struct PullRequestConversationView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if description.isEmpty == false || events.isEmpty == false {
-            PullRequestTimeline(description: description, events: events)
-        }
+        timeline(description: description, events: events, removals: removals)
         if threads.isEmpty == false || localReview?.threads.isEmpty == false || isLoading {
             Divider()
         }
@@ -309,7 +307,7 @@ struct PullRequestConversationView: View {
                 showsCodeContext: true,
             )
         }
-        if events.isEmpty, description.isEmpty, threads.isEmpty,
+        if removals.isEmpty, events.isEmpty, description.isEmpty, threads.isEmpty,
            localReview?.threads.isEmpty != false, isLoading == false
         {
             Text("No description or feedback yet.")
@@ -321,7 +319,7 @@ struct PullRequestConversationView: View {
     /// Refreshes the conversation and keeps the last good read on failure.
     private func refresh(force: Bool = false) async {
         do {
-            let answer = try await pullRequests.conversation(
+            let answer = try await model.pullRequests.conversation(
                 repositoryPath: repositoryPath,
                 number: number,
                 seededBody: seededBody,
@@ -337,8 +335,7 @@ struct PullRequestConversationView: View {
                     isError: false,
                 )
             }
-            description = answer.body
-            events = answer.events
+            conversation = answer
             threads = answer.reviewThreads
             ServiceStatus.shared.recordSuccess(doing: readingWhat)
         } catch {
@@ -351,12 +348,12 @@ struct PullRequestConversationView: View {
     private func pendingResolution(_ thread: ReviewThread) -> Bool {
         _ = automationGeneration
         _ = resolutionGeneration
-        return pullRequests.pendingResolution(pullRequestURL: summary.url, threadID: thread.resolveID)
+        return model.pullRequests.pendingResolution(pullRequestURL: summary.url, threadID: thread.resolveID)
     }
 
     private func toggleResolveOnPush(_ thread: ReviewThread) async {
         do {
-            try await pullRequests.toggleResolveOnPush(
+            try await model.pullRequests.toggleResolveOnPush(
                 repositoryPath: repositoryPath, summary: summary, thread: thread,
             )
             UtilityTabTarget.resolutionMarksChanged()
@@ -370,10 +367,10 @@ struct PullRequestConversationView: View {
     private func toggleResolved(_ thread: ReviewThread) async {
         do {
             if thread.outsideDiffReviewID != nil {
-                try pullRequests.setOutsideDiffResolved(
+                try model.pullRequests.setOutsideDiffResolved(
                     thread, resolved: thread.isResolved == false, repositoryPath: repositoryPath, number: number,
                 )
-                threads = pullRequests.applyingOutsideDiffResolutions(
+                threads = model.pullRequests.applyingOutsideDiffResolutions(
                     to: threads, repositoryPath: repositoryPath, number: number,
                 )
                 UtilityTabTarget.resolutionMarksChanged()
@@ -384,7 +381,9 @@ struct PullRequestConversationView: View {
                 threadID: thread.resolveID,
                 resolved: thread.isResolved == false,
             )
-            if let failure = pullRequests.didSetThreadResolved(thread, repositoryPath: repositoryPath, number: number) {
+            if let failure = model.pullRequests.didSetThreadResolved(
+                thread, repositoryPath: repositoryPath, number: number,
+            ) {
                 ErrorLog.shared.report(failure)
             }
             UtilityTabTarget.resolutionMarksChanged()

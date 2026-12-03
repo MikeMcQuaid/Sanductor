@@ -3,12 +3,11 @@ import SanductorDomain
 import SwiftUI
 import TerminalUI
 
-/// The description, human comments and latest entry from each review bot.
+/// The human comments and latest entry from each review bot.
 struct PullRequestTimeline: View {
     // MARK: Lifecycle
 
-    init(description: String, events: [ReviewComment]) {
-        self.description = description
+    init(events: [ReviewComment]) {
         var counts = [ReviewBot: Int]()
         self.events = events.sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
             .reversed()
@@ -28,28 +27,27 @@ struct PullRequestTimeline: View {
 
     static let spacing: CGFloat = 10
 
-    let description: String
     let events: [ReviewComment]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
-            if description.isEmpty == false {
-                MarkdownText(description)
-                Divider()
-            }
             ForEach(ordered(newestFirst: newestFirst)) { event in
-                VStack(alignment: .leading, spacing: Self.headerSpacing) {
+                Self.entry {
                     header(for: event)
                     if event.body.isEmpty == false {
                         ReviewCommentText(event.body, author: event.author)
                     }
                 }
-                .padding(.leading, Self.spacing)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(.separator).frame(width: Self.railWidth)
-                }
             }
         }
+    }
+
+    static func entry(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: headerSpacing, content: content)
+            .padding(.leading, spacing)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(.separator).frame(width: railWidth)
+            }
     }
 
     func ordered(newestFirst: Bool) -> [ReviewComment] {

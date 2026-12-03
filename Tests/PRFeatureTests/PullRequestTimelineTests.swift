@@ -17,14 +17,14 @@ struct PullRequestTimelineTests {
             ReviewComment(id: 5, author: "reviewer", body: "Second reply"),
             ReviewComment(id: 6, author: "copilot-pull-request-reviewer[bot]", body: "Current review"),
         ]
-        let timeline = PullRequestTimeline(description: "", events: events)
+        let timeline = PullRequestTimeline(events: events)
         #expect(timeline.events.map(\.id) == [2, 4, 5, 6])
         #expect(timeline.events == events.filter { [2, 4, 5, 6].contains($0.id) })
     }
 
     @Test
     func `newest first reverses the entries the timeline kept`() {
-        let timeline = PullRequestTimeline(description: "Description", events: [
+        let timeline = PullRequestTimeline(events: [
             ReviewComment(id: 1, author: "coderabbitai", body: "Old review", date: Date(timeIntervalSince1970: 1)),
             ReviewComment(id: 2, author: "reviewer", body: "Reply", date: Date(timeIntervalSince1970: 2)),
             ReviewComment(id: 3, author: "coderabbitai[bot]", body: "Review", date: Date(timeIntervalSince1970: 3)),
@@ -36,7 +36,7 @@ struct PullRequestTimelineTests {
 
     @Test
     func `timeline entries keep compact headers above full width comments`() async throws {
-        let host = NSHostingView(rootView: PullRequestTimeline(description: "", events: [
+        let host = NSHostingView(rootView: PullRequestTimeline(events: [
             ReviewComment(id: 1, author: "reviewer", body: "Comment."),
             ReviewComment(id: 2, author: "reviewer", body: "Comment."),
         ]).frame(width: 400))
@@ -60,7 +60,7 @@ struct PullRequestTimelineTests {
         let older = ReviewComment(
             id: 2, author: bot.login + "[bot]", body: "Older overview", date: Date(timeIntervalSince1970: 1),
         )
-        #expect(PullRequestTimeline(description: "", events: [current, older]).events == [current])
+        #expect(PullRequestTimeline(events: [current, older]).events == [current])
     }
 
     @Test(arguments: ReviewBot.allCases)
@@ -68,9 +68,9 @@ struct PullRequestTimelineTests {
         let older = ReviewComment(id: 1, author: bot.login, body: "Older review")
         let latest = ReviewComment(id: 2, author: bot.login + "[bot]", body: "Latest review")
         let human = ReviewComment(id: 3, author: "reviewer", body: "Reply")
-        let timeline = PullRequestTimeline(description: "", events: [older, human, latest])
+        let timeline = PullRequestTimeline(events: [older, human, latest])
         #expect(timeline.headerDetail(for: latest) == "Latest of 2 comments")
         #expect(timeline.headerDetail(for: human).isEmpty)
-        #expect(PullRequestTimeline(description: "", events: [latest]).headerDetail(for: latest).isEmpty)
+        #expect(PullRequestTimeline(events: [latest]).headerDetail(for: latest).isEmpty)
     }
 }

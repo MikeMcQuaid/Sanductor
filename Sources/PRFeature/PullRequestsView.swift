@@ -229,7 +229,6 @@ public struct PullRequestsView: View {
             worktreePath: model.worktreePath,
             github: model.github,
             repositoryPath: model.repository.path,
-            store: model.store,
             localReview: local?.review,
             localWorktreePath: local?.path,
             onToggleLocalResolved: { id in

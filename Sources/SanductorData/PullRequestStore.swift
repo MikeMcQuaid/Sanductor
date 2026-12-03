@@ -133,24 +133,24 @@ public struct PullRequestStore: Sendable {
             guard due(key, interval: interval, floor: Self.inFlightFloor) || cached?.checkDetails == nil else {
                 return cached
             }
-
-            var fetched = try await github.pullRequestSummary(
+            guard let summary = try await github.pullRequestSummary(
                 repositoryPath: repositoryPath,
                 number: number,
                 cachedChecks: cached?.checkDetails ?? [],
                 requiredChecks: requiredChecksReader(repositoryPath: repositoryPath),
-            )
-            guard let summary = fetched else {
+            ) else {
                 let fallback = store.load().enrichedSummaryCache[key]
                 return fallback?.requiresHeadRefresh == true ? nil : fallback?.summary
             }
 
-            fetched = await withStateChange(summary, previous: cached, repositoryPath: repositoryPath)
+            var fetched = await withStateChange(summary, previous: cached, repositoryPath: repositoryPath)
 
             store.update { metadata in
-                fetched = fetched.map { Self.painted($0, repositoryPath: repositoryPath, in: &metadata) }
-                guard let fetched else {
-                    return
+                fetched = Self.painted(fetched, repositoryPath: repositoryPath, in: &metadata)
+                let removals = [fetched.history?.queueRemoval, cached?.history?.queueRemoval].compactMap(\.self)
+                if removals.isEmpty == false {
+                    let timeline = Self.conversationKey(repositoryPath: repositoryPath, number: number)
+                    metadata.conversationCache[timeline, default: .init()].includeQueueRemovals(removals)
                 }
 
                 metadata.enrichedSummaryCache[key] = CachedSummary(summary: fetched)

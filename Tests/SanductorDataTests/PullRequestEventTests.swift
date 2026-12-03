@@ -38,7 +38,8 @@ struct PullRequestEventTests {
         let runner = StateEventRunner()
         await runner.setEvent(nil)
         let client = GitHubClient(runner: runner) { true }
-        #expect(try await client.stateChangedAt(repositoryPath: "/repo", number: 7) == Date(timeIntervalSince1970: 0))
+        let history = try await client.stateHistory(repositoryPath: "/repo", number: 7)
+        #expect(history.changedAt == Date(timeIntervalSince1970: 0))
         let arguments = await runner.arguments
         let query = try #require(arguments.first { $0.hasPrefix("query=") })
         #expect(query.contains("last: 1"))
@@ -46,6 +47,70 @@ struct PullRequestEventTests {
         #expect(query.contains("REMOVED_FROM_MERGE_QUEUE_EVENT"))
         #expect(query.contains("ISSUE_COMMENT") == false)
         #expect(query.contains("PULL_REQUEST_REVIEW") == false)
+    }
+
+    @Test
+    func `a queue attempt between polls is current until the next admission`() async throws {
+        let runner = StateEventRunner()
+        let metadata = try MetadataStore(file: TestSupport.temporaryDirectory("queue-removal") + "/state.json")
+        metadata.update { $0.mergeQueueCapability["/repo"] = true }
+        let store = PullRequestStore(github: GitHubClient(runner: runner) { true }, store: metadata) { false }
+        let summary = Self.summary(updatedAt: 200)
+        let original = await store.withStateChange(summary, previous: nil, repositoryPath: "/repo")
+        await runner.setQueueEvent("""
+        {"createdAt":"1970-01-01T00:01:39Z","id":"removed","reason":"failed status checks"}
+        """)
+        let first = await store.withStateChange(summary, previous: original, repositoryPath: "/repo")
+        let cached = try JSONDecoder().decode(PullRequestSummary.self, from: JSONEncoder().encode(first))
+        #expect(cached.history?.queueRemoval?.reason == "failed status checks")
+        #expect(cached.history?.queueRemoval?.id == "removed")
+        #expect(cached.stateChangedAt == Date(timeIntervalSince1970: 100))
+        await runner.setQueueEvent(#"{"createdAt":"1970-01-01T00:05:00Z"}"#)
+        let requeued = await store.withStateChange(summary, previous: cached, repositoryPath: "/repo")
+        #expect(requeued.history?.queueRemoval == nil)
+        #expect(requeued.stateChangedAt == Date(timeIntervalSince1970: 300))
+    }
+
+    @Test
+    func `a refresh preserves a removal known only to the old summary cache`() async throws {
+        let metadata = try MetadataStore(file: TestSupport.temporaryDirectory("old-queue-history") + "/state.json")
+        let store = PullRequestStore(github: GitHubClient(runner: CountingRunner()) { true }, store: metadata)
+        var previous = Self.summary(updatedAt: 200)
+        let removal = MergeQueueRemoval(id: "removed", createdAt: .now, reason: "failed_checks")
+        previous.history = PullRequestStateHistory(changedAt: removal.createdAt, queueRemoval: removal)
+        store.rememberSummary(repositoryPath: "/repo", summary: previous)
+        let refreshed = try #require(try await store.summary(repositoryPath: "/repo", number: 7))
+        #expect(refreshed.history?.queueRemoval == nil)
+        #expect(store.cachedConversation(repositoryPath: "/repo", number: 7).queueRemovals == [removal])
+    }
+
+    @Test
+    func `the conversation retains every queue removal after a push and an unreadable refresh`() async throws {
+        let directory = try TestSupport.temporaryDirectory("queue-history")
+        let file = directory + "/state.json"
+        let manual = #"{"id":"first","createdAt":"2026-12-03T20:39:23Z","reason":"manual"}"#
+        let failed = #"{"id":"second","createdAt":"2026-12-04T08:07:24Z","reason":"failed_checks"}"#
+        for response in [[manual, failed], [failed], []] {
+            let store = PullRequestStore(
+                github: GitHubClient(runner: RemovalHistoryRunner(rows: response)) { true },
+                store: MetadataStore(file: file),
+            ) { false }
+            let conversation = try await store.conversation(
+                repositoryPath: "/repo", number: 7, seededBody: "Description", force: true,
+            )
+            #expect(conversation.queueRemovals.map(\.id) == ["second", "first"])
+            #expect(conversation.queueRemovals.map(\.reason) == ["failed_checks", "manual"])
+            store.markChecksPending(repositoryPath: "/repo", branches: ["work"])
+            store.invalidate(repositoryPath: "/repo", number: 7)
+        }
+        let relaunched = directory + "/relaunch.json"
+        try FileManager.default.copyItem(atPath: file, toPath: relaunched)
+        let store = PullRequestStore(
+            github: GitHubClient(runner: RecordingRunner()), store: MetadataStore(file: relaunched),
+        )
+        let reopened = store.cachedConversation(repositoryPath: "/repo", number: 7)
+        #expect(reopened.queueRemovals.map(\.id) == ["second", "first"])
+        #expect(store.cachedConversation(repositoryPath: "/repo", number: 8).queueRemovals.isEmpty)
     }
 
     // MARK: Private
@@ -64,6 +129,26 @@ struct PullRequestEventTests {
     }
 }
 
+// MARK: - RemovalHistoryRunner
+
+private struct RemovalHistoryRunner: ProcessRunner {
+    let rows: [String]
+
+    func run(
+        _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
+    ) -> ProcessResult {
+        if let query = arguments.first(where: { $0.contains("REMOVED_FROM_MERGE_QUEUE_EVENT") }) {
+            #expect(arguments.contains("--paginate"))
+            #expect(query.contains("after: $endCursor"))
+            #expect(query.contains("hasNextPage endCursor"))
+            return ProcessResult(
+                status: rows.isEmpty ? 1 : 0, standardOutput: rows.joined(separator: "\n"), standardError: "",
+            )
+        }
+        return ProcessResult(status: 0, standardOutput: "[]", standardError: "")
+    }
+}
+
 // MARK: - StateEventRunner
 
 private actor StateEventRunner: ProcessRunner {
@@ -76,6 +161,10 @@ private actor StateEventRunner: ProcessRunner {
         self.event = event
     }
 
+    func setQueueEvent(_ json: String) {
+        queueEvent = json
+    }
+
     func run(
         _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
     ) -> ProcessResult {
@@ -84,12 +173,14 @@ private actor StateEventRunner: ProcessRunner {
         let nodes = event.map { "{\"createdAt\":\"" + $0 + "\"}" } ?? ""
         return ProcessResult(
             status: 0,
-            standardOutput: "{\"createdAt\":\"1970-01-01T00:00:00Z\",\"timelineItems\":{\"nodes\":[" + nodes + "]}}",
+            standardOutput: "{\"createdAt\":\"1970-01-01T00:00:00Z\",\"timelineItems\":{\"nodes\":[" + nodes
+                + "]},\"queueEvents\":{\"nodes\":[" + queueEvent + "]}}",
             standardError: "",
         )
     }
 
     // MARK: Private
 
+    private var queueEvent = ""
     private var event: String? = "1970-01-01T00:01:40Z"
 }
