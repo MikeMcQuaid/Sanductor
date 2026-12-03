@@ -212,7 +212,20 @@ public extension SessionService {
         // dropped only once the removal itself succeeds, below.
         let backup = ConversationBackup(paths: paths)
         let worktree = item.worktree
-        if let refusal = try await mergeCleanupRefusal(for: worktree, baseRef: baseRef, knownBranches: knownBranches) {
+        func checkMerge() async throws -> CleanupRefusal? {
+            try await mergeCleanupRefusal(for: worktree, baseRef: baseRef, knownBranches: knownBranches)
+        }
+        var refusal = try await checkMerge()
+        if refusal == .unmerged, baseRef.hasPrefix("origin/") {
+            let branch = Self.branchName(fromBaseRef: baseRef)
+            try await git.git(
+                ["fetch", "origin", "+refs/heads/\(branch):refs/remotes/\(baseRef)"],
+                in: worktree.repositoryPath,
+                remote: "origin",
+            )
+            refusal = try await checkMerge()
+        }
+        if let refusal {
             return refusal
         }
         let repository = Repository(name: worktree.repositoryName, path: worktree.repositoryPath)
@@ -220,7 +233,9 @@ public extension SessionService {
             ?? SessionName.make(repository: worktree.repositoryName, branch: worktree.branch, agent: .claudeCode)
         rememberResumeID(sessionName: sessionName, worktreePath: worktree.path)
         await killSession(name: sessionName)
-        try await git.removeMergedWorktree(repository: repository, worktreePath: worktree.path)
+        try await git.removeMergedWorktree(
+            repository: repository, worktreePath: worktree.path, removeAsSandboxUser: removeAsSandboxUser(path:),
+        )
         backup.forget(worktree: worktree)
         do {
             let cleanup = try await git.deleteMergedBranches(worktreePath: repository.path, into: baseRef)
@@ -241,16 +256,24 @@ public extension SessionService {
     /// Deletes a path as the sandbox user through the launcher, for
     /// files the host user does not own.
     private func removeAsSandboxUser(path: String) async throws {
-        let launcher = SandvaultLauncher(hostUser: paths.hostUser)
         let command = launcher.command(
-            payload: "rm -rf " + path.shellQuoted,
+            payload: "/bin/rm -rf -- " + path.shellQuoted,
             initialDirectory: launcher.sharedWorkspace,
             sessionID: UUID().uuidString,
             sessionName: "sanductor-delete",
         )
-        let result = try await processes.run(command, workingDirectory: nil, environment: [:])
-        guard result.succeeded, FileManager.default.fileExists(atPath: path) == false else {
-            throw CommandError(command: "rm -rf " + path, result: result)
+        let failure: String?
+        do {
+            let result = try await processes.run(command, workingDirectory: nil, environment: [:])
+            failure = result.succeeded ? nil : CommandError(command: "rm -rf " + path, result: result).errorDescription
+        } catch {
+            failure = error.localizedDescription
+        }
+        if try LocalTemporaryFileReader().attributes(path, relativeTo: AT_FDCWD) != nil {
+            throw SessionServiceError(
+                "Manual cleanup with sudo is required for " + path + " after both " + paths.hostUser
+                    + " and " + sandboxUser + " tried to delete it." + (failure.map { "\n" + $0 } ?? ""),
+            )
         }
     }
 

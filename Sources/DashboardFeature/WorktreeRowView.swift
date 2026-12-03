@@ -17,6 +17,7 @@ struct WorktreeRowView: View {
     /// and what it is built on.
     let standing: StackStanding
     var unfinishedBranches: [String] = []
+    var isCleaningUp = false
 
     /// What this pane's process tree is costing, when it has cost it
     /// long enough to be worth showing; nil is the quiet case.
@@ -35,13 +36,19 @@ struct WorktreeRowView: View {
                 .padding(.top, Self.iconDrop)
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
-                detailLine
-                if let block {
-                    Text("Blocked: " + block.dependency.label)
+                if isCleaningUp {
+                    Text("Cleaning up…")
                         .interfaceFont(.caption)
-                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .hoverHelp(block.dependency.label)
+                } else {
+                    detailLine
+                    if let block {
+                        Text("Blocked: " + block.dependency.label)
+                            .interfaceFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .hoverHelp(block.dependency.label)
+                    }
                 }
             }
         }

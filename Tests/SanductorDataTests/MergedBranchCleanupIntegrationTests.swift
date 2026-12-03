@@ -4,6 +4,66 @@ import SanductorDomain
 import Testing
 
 struct MergedBranchCleanupIntegrationTests {
+    @Test(arguments: [false, true], [false, true])
+    func `cleanup fetches only when the cached base lacks the worktree commit`(
+        mergedOnOrigin: Bool, alreadyFetched: Bool,
+    ) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let origin = world.root + "/origin.git"
+        try await TestSupport.runGit(["clone", "--bare", path, origin], in: world.root)
+        try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        try await TestSupport.runGit(["fetch", "origin"], in: path)
+        let worktree = Worktree(
+            repositoryName: "repo", repositoryPath: path, branch: "topic", path: world.root + "/topic",
+        )
+        try await TestSupport.runGit(["worktree", "add", "-b", "topic", worktree.path, "main"], in: path)
+        try await TestSupport.runGit(["commit", "--allow-empty", "-m", "Topic"], in: worktree.path)
+        if mergedOnOrigin {
+            try await TestSupport.runGit(["fetch", path, "refs/heads/topic:refs/heads/main"], in: origin)
+        }
+        if alreadyFetched {
+            try await TestSupport.runGit(["fetch", "origin"], in: path)
+        }
+        let runner = FetchCountingRunner()
+        let service = world.service(herdr: world.herdr, git: GitClient(runner: runner))
+        service.rememberFetch(repositoryPath: path)
+        let item = WorktreeItem(worktree: worktree, session: nil, isDirty: false, aheadOfUpstream: 0)
+
+        let refusal = try await service.cleanUpMergedWorktree(item: item, baseRef: "origin/main")
+
+        #expect(runner.fetches.withLock(\.self) == (mergedOnOrigin && alreadyFetched ? 0 : 1))
+        #expect(refusal == (mergedOnOrigin ? nil : .unmerged))
+        #expect(FileManager.default.fileExists(atPath: worktree.path) == !mergedOnOrigin)
+        #expect(await service.git.branchExists(repository: world.repository, branch: "topic") == !mergedOnOrigin)
+    }
+
+    @Test
+    func `cleanup keeps dirty worktrees offline and reports a failed fetch for unmerged commits`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let worktree = Worktree(
+            repositoryName: "repo", repositoryPath: path, branch: "topic", path: world.root + "/topic",
+        )
+        try await TestSupport.runGit(["update-ref", "refs/remotes/origin/main", "main"], in: path)
+        try await TestSupport.runGit(["worktree", "add", "-b", "topic", worktree.path, "main"], in: path)
+        try await TestSupport.runGit(["commit", "--allow-empty", "-m", "Topic"], in: worktree.path)
+        let service = world.service(herdr: world.herdr, git: GitClient(runner: FoundationProcessRunner()) { false })
+        let item = WorktreeItem(worktree: worktree, session: nil, isDirty: false, aheadOfUpstream: 0)
+        let draft = worktree.path + "/draft"
+        try "draft".write(toFile: draft, atomically: true, encoding: .utf8)
+        #expect(try await service.cleanUpMergedWorktree(item: item, baseRef: "origin/main") == .dirty)
+
+        try FileManager.default.removeItem(atPath: draft)
+        await #expect(throws: OfflineError.self) {
+            try await service.cleanUpMergedWorktree(item: item, baseRef: "origin/main")
+        }
+        #expect(FileManager.default.fileExists(atPath: worktree.path))
+        #expect(await service.git.branchExists(repository: world.repository, branch: "topic"))
+    }
+
     @Test(arguments: [false, true])
     func `cleanup keeps the worktree until the last stack branch merges`(published: Bool) async throws {
         let world = try await World.make()

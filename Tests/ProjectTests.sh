@@ -22,10 +22,10 @@ for entry in App:SanductorApp iOSApp:Sanductor-iOS Tests/SanductorIntentTests:Sa
   mkdir -p "${scratch}/${directory}/Nested/Deeper"
   source="${scratch}/${directory}/Nested/Deeper/DiscoveryProbe.swift"
   touch "${source}"
-  phase "${target}" 1 | grep -q DiscoveryProbe.swift
+  phase "${target}" 1 | grep DiscoveryProbe.swift >/dev/null
   for other in SanductorApp Sanductor-iOS SanductorIntentTests; do
     [[ "${other}" != "${target}" ]] || continue
-    if phase "${other}" 1 | grep -q DiscoveryProbe.swift; then
+    if phase "${other}" 1 | grep DiscoveryProbe.swift >/dev/null; then
       echo "Source from ${directory} leaked into ${other}" >&2
       exit 1
     fi
@@ -39,7 +39,7 @@ for entry in App:SanductorApp iOSApp:Sanductor-iOS Tests/SanductorIntentTests:Sa
   grep -q Probe.swift "${scratch}/sources" && exit 1
   if [[ "${target}" != SanductorIntentTests ]]; then
     touch "${scratch}/${directory}/Nested/Discovered.txt"
-    phase "${target}" 2 | grep -q Discovered.txt
+    phase "${target}" 2 | grep Discovered.txt >/dev/null
     touch "${scratch}/${directory}/Info.plist" "${scratch}/${directory}/Signing.entitlements"
     phase "${target}" 2 >"${scratch}/resources"
     grep -Eq 'Info.plist|version.xcconfig|Signing.entitlements' "${scratch}/resources" && exit 1
@@ -55,9 +55,9 @@ for target in SanductorApp Sanductor-iOS; do
   [[ "$(grep -c Assets.xcassets "${scratch}/resources")" == 1 ]]
   grep -q ExcludedProbe "${scratch}/resources" && exit 1
 done
-phase SanductorApp 2 | grep -q Credits.html
-phase SanductorApp 2 | grep -q bin
-phase Sanductor-iOS 2 | grep -q PrivacyInfo.xcprivacy
+phase SanductorApp 2 | grep Credits.html >/dev/null
+phase SanductorApp 2 | grep bin >/dev/null
+phase Sanductor-iOS 2 | grep PrivacyInfo.xcprivacy >/dev/null
 phase Sanductor-iOS 2 >"${scratch}/resources"
 grep -Eq 'Credits.html|bin|entitlements' "${scratch}/resources" && exit 1
 cmp Sanductor.xcodeproj/project.xcproj "${project}/project.xcproj"

@@ -1,5 +1,6 @@
 import AppKit
 @testable import DashboardFeature
+import PDFKit
 import SanductorDomain
 import SwiftUI
 import Testing
@@ -9,6 +10,44 @@ import Testing
 @MainActor
 struct SnapshotTests {
     // MARK: Internal
+
+    @Test(arguments: [false, true])
+    func `only a worktree being removed replaces its error with cleanup progress`(placeholder: Bool) throws {
+        let fixture = SessionNavigationTests.Fixture()
+        defer { fixture.close() }
+        let error = "Git could not read the worktree"
+        let item = WorktreeItem(
+            worktree: Worktree(
+                repositoryName: fixture.repository.name,
+                repositoryPath: fixture.repository.path,
+                branch: "merged",
+                path: fixture.root + (placeholder ? "/.pending/merged" : "/merged"),
+            ),
+            session: nil,
+            isDirty: true,
+            aheadOfUpstream: nil,
+            configurationError: error,
+        )
+        let dashboard = DashboardView(model: fixture.model)
+        func renderedText() throws -> String {
+            let data = NSMutableData()
+            let consumer = try #require(CGDataConsumer(data: data))
+            let context = try #require(unsafe CGContext(consumer: consumer, mediaBox: nil, nil))
+            context.beginPDFPage(nil)
+            ImageRenderer(content: dashboard.rowLabel(for: item)).render { _, draw in draw(context) }
+            context.endPDFPage()
+            context.closePDF()
+            return try #require(PDFDocument(data: data as Data)?.string)
+        }
+
+        #expect(try renderedText().contains(error))
+        fixture.model.deletingPaths.insert(item.id)
+        let busy = try renderedText()
+        #expect(busy.contains("Cleaning up…") == (placeholder == false))
+        #expect(busy.contains(error) == placeholder)
+        fixture.model.deletingPaths.remove(item.id)
+        #expect(try renderedText().contains(error))
+    }
 
     @Test
     func `renders the worktree row to an inspectable image`() throws {

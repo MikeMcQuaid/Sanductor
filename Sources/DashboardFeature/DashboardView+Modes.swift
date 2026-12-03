@@ -54,6 +54,7 @@ extension DashboardView {
             pullRequest: model.pullRequest(for: item),
             standing: model.stackStanding(for: item),
             unfinishedBranches: model.unfinishedMergeBranches(for: item),
+            isCleaningUp: item.isPlaceholder == false && model.deletingPaths.contains(item.id),
             load: model.paneLoads[item.worktree.path],
             feedbackStatus: model.feedbackStatus(for: item),
             failure: model.launchFailure(for: item),

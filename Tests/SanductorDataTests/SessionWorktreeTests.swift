@@ -163,7 +163,7 @@ struct SessionWorktreeTests {
 // MARK: - FetchCountingRunner
 
 /// Runs every command for real, counting the `git fetch`es.
-private final class FetchCountingRunner: ProcessRunner {
+final class FetchCountingRunner: ProcessRunner {
     // MARK: Lifecycle
 
     deinit {

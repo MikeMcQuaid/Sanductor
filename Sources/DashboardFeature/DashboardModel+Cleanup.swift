@@ -31,7 +31,14 @@ public extension DashboardModel {
     /// checks again. The path joins `deletingPaths` so the header
     /// greys out the moment the click lands.
     func deleteRepository(_ repository: Repository) async {
-        deletingPaths.insert(repository.path)
+        guard deletingPaths.insert(repository.path).inserted else {
+            ErrorLog.shared.report(
+                "Cannot delete the repository while cleanup is in progress. Try again when it finishes.",
+                about: repository.name,
+            )
+            return
+        }
+
         defer { deletingPaths.remove(repository.path) }
         if selection?.worktree.repositoryPath == repository.path {
             selection = nil
@@ -73,6 +80,11 @@ public extension DashboardModel {
     /// work, and only the explicit, confirmed Delete worktree discards it.
     @discardableResult
     func cleanUp(item: WorktreeItem) async -> SessionService.CleanupRefusal? {
+        guard deletingPaths.insert(item.id).inserted else {
+            return .unverified
+        }
+
+        defer { deletingPaths.remove(item.id) }
         if item.worktree.path == item.worktree.repositoryPath {
             let report = await service.cleanUpAfterMerge(
                 worktree: item.worktree,
@@ -98,11 +110,7 @@ public extension DashboardModel {
             )
             return .unverified
         }
-        guard deletingPaths.insert(item.worktree.path).inserted else {
-            return .unverified
-        }
 
-        defer { deletingPaths.remove(item.worktree.path) }
         do {
             let refusal = try await service.cleanUpMergedWorktree(
                 item: item, baseRef: baseRef, knownBranches: knownStackBranches(for: item),

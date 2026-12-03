@@ -253,7 +253,7 @@ for configuration in Release Debug; do
   cmp "${scratch}/Package.resolved" "${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
   touch -t 200001010000 "${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
   grep -qx -- -onlyUsePackageVersionsFromResolvedFile "${scratch}/xcode-arguments"
-  grep -A 1 '^-clonedSourcePackagesDirPath$' "${scratch}/xcode-arguments" | grep -qx .build
+  grep -A 1 '^-clonedSourcePackagesDirPath$' "${scratch}/xcode-arguments" | grep -x .build >/dev/null
   for stream in stdout stderr; do
     grep -q "Build diagnostic on ${stream}" "${scratch}/build.log"
   done
@@ -274,7 +274,7 @@ for configuration in Release Debug; do
     "${scratch}/script/build" >"${scratch}/sandbox.log" 2>&1
   [[ ! -e "${scratch}/profiles-read" && ! -e "${scratch}/Signing.xcconfig" ]] || exit 1
   grep -A 1 '^--configuration$' "${scratch}/swift-arguments" |
-    grep -qx "$(tr '[:upper:]' '[:lower:]' <<<"${configuration}")"
+    grep -x "$(tr '[:upper:]' '[:lower:]' <<<"${configuration}")" >/dev/null
   grep -qx -- --force-resolved-versions "${scratch}/swift-arguments"
 done
 
@@ -446,7 +446,7 @@ for sandbox in fixture ''; do
       grep -qx -- --index-store-path "${scratch}/periphery-arguments"
     fi
     awk '/^--index-exclude$/ { exclude = 1; next } /^--/ { exclude = 0 } exclude' \
-      "${scratch}/periphery-arguments" | grep -Fxq '**/BuildToolPluginIntermediates/**'
+      "${scratch}/periphery-arguments" | grep -Fx '**/BuildToolPluginIntermediates/**' >/dev/null
     if [[ -z "${sandbox}" ]]; then
       grep -q -- '-configuration Debug' "${scratch}/xcode-invocations"
       grep -q -- '-scheme SanductorApp' "${scratch}/xcode-invocations"
@@ -629,8 +629,8 @@ for sanitizer in address thread; do
       &>"${scratch}/test.log" || result=$?
     [[ "${result}" == "${status}" ]] || exit 1
     grep -qx -- --force-resolved-versions "${scratch}/swift-arguments"
-    grep -A 1 '^--sanitize$' "${scratch}/swift-arguments" | grep -qx "${sanitizer}"
-    grep -A 1 '^--scratch-path$' "${scratch}/swift-arguments" | grep -qx ".build/${sanitizer}-sanitizer"
+    grep -A 1 '^--sanitize$' "${scratch}/swift-arguments" | grep -x "${sanitizer}" >/dev/null
+    grep -A 1 '^--scratch-path$' "${scratch}/swift-arguments" | grep -x ".build/${sanitizer}-sanitizer" >/dev/null
     if [[ "${sanitizer}" == thread ]]; then
       grep -qx 'halt_on_error=1:strip_env=0' "${scratch}/thread-sanitizer-options"
     else

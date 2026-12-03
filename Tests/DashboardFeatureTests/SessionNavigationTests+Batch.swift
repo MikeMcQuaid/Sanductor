@@ -2,6 +2,7 @@
 import Foundation
 import SanductorData
 import SanductorDomain
+import TerminalUI
 import Testing
 
 extension SessionNavigationTests {
@@ -33,9 +34,9 @@ extension SessionNavigationTests {
         ]
         await fixture.model.performBatch(.cleanUp, items: [dirty, unmerged])
         let commands = await runner.commands
-        #expect(commands.count == 4)
-        #expect(commands.filter { $0.arguments.contains("status") }.map(\.path) == [dirty.id, unmerged.id])
-        #expect(commands.last?.arguments.contains("merge-base") == true)
+        #expect(commands.filter { $0.arguments.contains("status") }.map(\.path) == [dirty.id, unmerged.id, unmerged.id])
+        #expect(commands.filter { $0.arguments.contains("fetch") }.map(\.path) == [fixture.repository.path])
+        #expect(commands.filter { $0.arguments.contains("merge-base") }.map(\.path) == [unmerged.id, unmerged.id])
         #expect(commands.contains { $0.arguments.contains("remove") || $0.arguments.contains("--force") } == false)
         #expect(fixture.model.groups[0].items == [dirty, unmerged])
         #expect(fixture.model.batchAction == nil)
@@ -89,16 +90,27 @@ extension SessionNavigationTests {
         #expect(commands.filter { $0.contains("-D") }.compactMap(\.last) == ["first", "second"])
     }
 
-    @Test
-    func `a held path is left to the deletion or cleanup holding it`() async {
+    @Test(arguments: [false, true])
+    func `a held path is left to the deletion or cleanup holding it`(mainCheckout: Bool) async throws {
         let runner = BatchRunner()
         let fixture = Fixture(runner: runner)
         defer { fixture.close() }
-        let held = Fixture.item("held", repository: fixture.repository)
+        let held = try mainCheckout
+            ? #require(fixture.model.groups.first?.items.first)
+            : Fixture.item("held", repository: fixture.repository)
         fixture.model.groups = [RepositoryGroup(repository: fixture.repository, items: [held], defaultBranch: "main")]
         fixture.model.deletingPaths.insert(held.id)
         #expect(await fixture.model.cleanUp(item: held) == .unverified)
-        await fixture.model.delete(item: held)
+        if mainCheckout {
+            let lastID = ErrorLog.shared.entries.last?.id ?? 0
+            await fixture.model.deleteRepository(fixture.repository)
+            #expect(ErrorLog.shared.entries.contains { entry in
+                entry.id > lastID && entry.isError && entry.repository == fixture.repository.name
+                    && entry.message.contains("cleanup is in progress")
+            })
+        } else {
+            await fixture.model.delete(item: held)
+        }
         #expect(fixture.model.deletingPaths == [held.id])
         #expect(await runner.commands.isEmpty)
     }
@@ -201,7 +213,7 @@ private actor BatchRunner: ProcessRunner {
             }
             return Self.success()
         }
-        if arguments.contains("prune") {
+        if arguments.contains("prune") || arguments.contains("fetch") {
             return Self.success()
         }
         if arguments.contains("--porcelain"), arguments.contains("list"), let repository = workingDirectory {
