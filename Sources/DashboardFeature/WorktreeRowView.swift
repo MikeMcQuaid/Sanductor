@@ -215,8 +215,6 @@ struct WorktreeRowView: View {
                 .hoverHelp("Partially merged stack. Remaining branches: " + unfinishedBranches.joined(separator: ", "))
         } else if status == .needsPush {
             Octicon("arrow.up.circle", colour: .orange).hoverHelp("Unpushed commits")
-        } else if status == .waitingForCI, pullRequest == nil {
-            Octicon("clock", colour: .secondary).hoverHelp("Waiting for CI after push")
         } else if let session = item.session, session.precedes(pullRequest) {
             SessionStatusIcon(status: session.status, activity: session.sidebarActivity)
                 .font(nameStyle.small)

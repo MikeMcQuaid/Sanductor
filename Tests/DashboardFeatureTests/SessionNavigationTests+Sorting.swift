@@ -27,6 +27,8 @@ extension SessionNavigationTests {
         #expect(fixture.model.sidebarStatus(for: checkout).rawValue == "Default branch")
         #expect(fixture.model.sidebarStatus(for: worktree).rawValue == "Worktree")
         #expect(fixture.model.statusGroups.map(\.status.rawValue) == ["Worktree", "Blocked", "Default branch"])
+        fixture.model.pullRequests.markChecksPending(repositoryPath: fixture.repository.path, branches: [defaultBranch])
+        #expect(fixture.model.sidebarStatus(for: checkout) == .defaultBranch)
         fixture.model.groups[0].items[0] = checkout.renamed(branch: "feature")
         #expect(fixture.model.statusGroups.map(\.status.rawValue) == ["Worktree", "Branch", "Blocked"])
         fixture.model.groups = [RepositoryGroup(repository: fixture.repository, items: [checkout])]
@@ -52,7 +54,7 @@ extension SessionNavigationTests {
     }
 
     @Test
-    func `a push moves a finished branch to the top of the CI group before PR discovery`() {
+    func `a push sorts a finished branch by recency before PR discovery`() {
         let fixture = Fixture()
         defer { fixture.close() }
         let items = ["first", "second"].map { branch in
@@ -70,7 +72,7 @@ extension SessionNavigationTests {
                 repositoryPath: fixture.repository.path, branches: [item.worktree.branch],
             )
         }
-        #expect(fixture.model.statusGroups.first?.status == .waitingForCI)
+        #expect(fixture.model.statusGroups.first?.status == .done)
         #expect(fixture.model.statusGroups.first?.items.map(\.id) == items.reversed().map(\.id))
     }
 

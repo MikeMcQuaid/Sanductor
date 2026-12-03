@@ -330,10 +330,8 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
         return edited
     }
 
-    /// The summary as a push leaves it: its checks pending, since the
-    /// run the push starts has not reported yet, and no failing check
-    /// to go to, since the one that failed ran on commits that are
-    /// gone. Everything else stands until GitHub answers.
+    /// A push clears the previous head's results and marks known checks
+    /// pending until GitHub reports the new head.
     public func awaitingChecks(at push: Date = Date()) -> Self {
         var pending = Self(
             number: number,
@@ -342,7 +340,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
             headBranch: headBranch,
             mergeable: mergeable,
             reviewDecision: reviewDecision,
-            checks: "PENDING",
+            checks: checks.isEmpty ? "" : "PENDING",
             failingCheckLinks: [],
             baseBranch: baseBranch,
             state: state,
