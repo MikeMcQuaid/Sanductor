@@ -4,8 +4,29 @@ import SanductorDomain
 /// Merge-safe branch deletion shared by worktree removal and repository sweeps.
 public extension GitClient {
     /// Removes a clean worktree; the merged-branch sweep deletes its branch.
-    func removeMergedWorktree(repository: Repository, worktreePath: String) async throws {
-        try await git(["worktree", "remove", worktreePath], in: repository.path)
+    func removeMergedWorktree(
+        repository: Repository,
+        worktreePath: String,
+        removeAsSandboxUser: (@Sendable (String) async throws -> Void)? = nil,
+    ) async throws {
+        do {
+            try await git(["worktree", "remove", worktreePath], in: repository.path, environment: ["LC_ALL": "C"])
+        } catch let removal as CommandError {
+            // Git unregisters a clean worktree even if it cannot unlink sandbox-owned files.
+            guard let removeAsSandboxUser,
+                  removal.result.standardError.hasPrefix("error: failed to delete '" + worktreePath + "': "),
+                  try await worktrees(of: repository).contains(where: { $0.path == worktreePath }) == false
+            else {
+                throw removal
+            }
+
+            PerformanceLog.recordMessage(removal.localizedDescription + "\nRetrying in the sandbox.", isError: false)
+            do {
+                try await removeAsSandboxUser(worktreePath)
+            } catch {
+                throw SessionServiceError(error.localizedDescription + "\n" + removal.localizedDescription)
+            }
+        }
         try await git(["worktree", "prune"], in: repository.path)
     }
 

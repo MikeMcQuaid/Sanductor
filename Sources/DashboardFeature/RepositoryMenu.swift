@@ -1,7 +1,7 @@
 import AppKit
 import SanductorDomain
+import SanductorInterface
 import SwiftUI
-import TerminalUI
 
 // MARK: - RepositoryMenu
 
@@ -35,7 +35,7 @@ struct RepositoryMenu: ViewModifier {
                     )
                 Divider()
                 Button("Delete repository", role: .destructive) { isConfirming = true }
-                    .disabled(group.deletionBlocker != nil)
+                    .disabled(group.deletionBlocker != nil || model.deletingPaths.contains(group.repository.path))
                     .hoverHelp(
                         group.deletionBlocker.map { "Cannot delete: " + $0 }
                             ?? "Delete the checkout from disk; conversations stay readable",

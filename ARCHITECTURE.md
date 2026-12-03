@@ -1344,6 +1344,8 @@ deletion was confirmed, as a single deletion does. A fading row offers
 no actions, and a path in `deletingPaths` is released only by the
 deletion or cleanup that claimed it. Counts name the affected items,
 and the other batch actions lock the selection until they finish.
+A worktree row shows “Cleaning up…” in its detail line throughout
+cleanup or deletion.
 
 Status mode enriches open PRs through the shared pull request store,
 reusing the summary and conversation caches across panes in one
@@ -2437,7 +2439,10 @@ steps.
 - **Cleanup after merge** runs from the context menu and the poll
   (only on an observed open-to-merged transition, never a
   missing pull request) through one path: dirty worktrees and branches
-  with commits absent from the base are refused. When a PR merges
+  with commits absent from the base are refused. Before reporting
+  unmerged commits in a linked worktree, cleanup fetches the remote
+  default branch once and repeats its checks. A failed fetch leaves
+  the worktree in place. When a PR merges
   before the rest of its stack, an orange stack icon marks the sidebar
   row. Its tooltip names the unfinished branches. Cleanup keeps the
   worktree and its session while another layer has outstanding commits
@@ -2460,6 +2465,11 @@ steps.
   queue with fork adoption and worktree creation. Changed tips and held
   branches are skipped silently; ref and config write failures are
   reported. External Git commands can still race the final checks.
+  Host Git can unregister a clean worktree before it finishes deleting
+  the files. The sandbox user then removes what it can. If the path
+  survives both users' attempts, cleanup names it and reports that
+  sudo is required. A refusal for a dirty or locked worktree leaves it
+  in place.
   Optional branch and remote cleanup failures are reported separately
   and do not undo a successful worktree removal or its sidebar refresh.
   Delete worktree also deletes its branch, including unmerged work,
@@ -2473,8 +2483,10 @@ steps.
   `RepositoryGroup.deletionBlocker` names nothing: no extra worktrees,
   running agent, uncommitted files or commits absent from origin's
   default branch. Being behind origin is safe. The service checks the
-  rule again before removing the checkout from disk. `RepositoryMenu`
-  also copies `Repository.path` to the clipboard through Copy path.
+  rule again before removing the checkout from disk. If cleanup holds
+  the main checkout when deletion is confirmed, Messages asks the user
+  to retry after cleanup finishes. `RepositoryMenu` also copies
+  `Repository.path` to the clipboard through Copy path.
 
 ### Sessions over time
 
