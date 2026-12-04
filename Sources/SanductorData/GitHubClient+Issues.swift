@@ -103,8 +103,15 @@ public extension GitHubClient {
 
     /// A pull request's body and full feedback timeline, for the
     /// conversation view; throws like ``reviewComments`` does.
-    func conversation(repositoryPath: String, number: Int) async throws -> (body: String, events: [ReviewComment]) {
-        let body = try await pullRequestDetail(repositoryPath: repositoryPath, number: number).body
+    func conversation(
+        repositoryPath: String, number: Int, seededBody: String? = nil,
+    ) async throws -> (body: String, events: [ReviewComment]) {
+        let body =
+            if let seededBody {
+                seededBody
+            } else {
+                try await pullRequestDetail(repositoryPath: repositoryPath, number: number).body
+            }
         return try await (body, reviewComments(repositoryPath: repositoryPath, number: number))
     }
 

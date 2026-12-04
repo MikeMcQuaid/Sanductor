@@ -3,6 +3,54 @@ import SanductorDomain
 import Testing
 
 struct SidebarEventTests {
+    @Test(arguments: ["failed_checks", "manual", nil])
+    func `a queue removal groups the worktree until a newer event arrives`(reason: String?) throws {
+        let removedAt = Date()
+        let later = removedAt.addingTimeInterval(10)
+        var pull = PullRequestSummary(
+            number: 1,
+            title: "Work",
+            url: "",
+            headBranch: "work",
+            mergeable: "MERGEABLE",
+            reviewDecision: "APPROVED",
+            checks: "SUCCESS",
+            updatedAt: removedAt.addingTimeInterval(-10),
+        )
+        let removal = MergeQueueRemoval(id: "attempt", createdAt: removedAt, reason: reason)
+        pull.history = .init(changedAt: removedAt, queueRemoval: removal)
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull, reviewThreadsKnown: true)
+            == .removedFromMergeQueue)
+        let refreshed = try JSONDecoder().decode(PullRequestSummary.self, from: JSONEncoder().encode(pull))
+        #expect(SidebarStatus.status(session: nil, pullRequest: refreshed) == .removedFromMergeQueue)
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull, hasUnpushedCommits: true) == .needsPush)
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull.awaitingChecks(at: later)) == .waitingForCI)
+        let agent = AgentSession(
+            name: "agent", agent: .codexCLI, status: .running, activity: .working, lastActivityAt: later,
+        )
+        #expect(SidebarStatus.status(session: agent, pullRequest: pull) == .working)
+        pull.isQueued = true
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull) == .queued)
+        pull.isQueued = false
+        pull.checkDetails = [
+            .init(name: "CI", status: "COMPLETED", conclusion: "SUCCESS", requirement: .required, completedAt: later),
+        ]
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull, reviewThreadsKnown: true) == .readyToMerge)
+        pull.checkDetails = nil
+        pull.history = .init(changedAt: later, queueRemoval: removal)
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull, reviewThreadsKnown: true) == .readyToMerge)
+    }
+
+    @Test
+    func `a successful merge never counts as a queue setback`() {
+        let now = Date()
+        var pull = PullRequestSummary(
+            number: 1, title: "Work", url: "", headBranch: "work", mergeable: "", reviewDecision: "", checks: "",
+        )
+        pull.history = .init(changedAt: now, queueRemoval: .init(id: "merged", createdAt: now, reason: "merged"))
+        #expect(SidebarStatus.status(session: nil, pullRequest: pull) == .open)
+    }
+
     @Test(arguments: ["OPEN", "MERGED", "CLOSED"], [AgentActivity.blocked, .working, .done, .idle])
     func `the newer event wins regardless of state priority`(state: String, activity: AgentActivity) {
         let now = Date()

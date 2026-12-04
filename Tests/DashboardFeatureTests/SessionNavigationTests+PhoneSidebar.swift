@@ -4,14 +4,14 @@ import SanductorDomain
 import Testing
 
 extension SessionNavigationTests {
-    @Test
-    func `phone PR projection updates from the authenticated host cache without fetching`() throws {
+    @Test(arguments: [SidebarStatus.ciFailing, .removedFromMergeQueue])
+    func `phone PR projection uses the cached host sidebar status without fetching`(status: SidebarStatus) throws {
         let fixture = Fixture()
         defer { fixture.close() }
         fixture.model.groups[0].items[0] = fixture.model.groups[0].items[0].with(session: AgentSession(
             name: "session", agent: .codexCLI, status: .running, paneID: "pane",
         ))
-        let summary = PullRequestSummary(
+        var summary = PullRequestSummary(
             number: 42,
             title: "Private title",
             url: "https://github.com/owner/repo/pull/42",
@@ -24,6 +24,12 @@ extension SessionNavigationTests {
         fixture.model.pullRequests.rememberBranchSummary(
             summary, repositoryPath: fixture.repository.path, branch: "main",
         )
+        if status == .removedFromMergeQueue {
+            let removal = MergeQueueRemoval(id: "attempt", createdAt: Date(), reason: "failed_checks")
+            summary.history = .init(changedAt: removal.createdAt, queueRemoval: removal)
+            fixture.model.pullRequests.rememberSummary(repositoryPath: fixture.repository.path, summary: summary)
+        }
+        #expect(fixture.model.statusGroups.first?.status == status)
         fixture.model.cacheSidebar(fixture.model.groups)
         let file = URL(filePath: fixture.root + "/shared/sanductor/sidebar-sanductor-dev.json")
         let data = try Data(contentsOf: file)
@@ -31,7 +37,7 @@ extension SessionNavigationTests {
         #expect(sidebar.first?.entries.first?.pullRequest == SidebarPullRequest(summary))
         #expect(String(data: data, encoding: .utf8)?.contains("Private") == false)
         #expect(sidebar.first?.entries.first?.pullRequest?.details != nil)
-        #expect(sidebar.first?.entries.first?.status == .ciFailing)
+        #expect(sidebar.first?.entries.first?.status == status)
 
         fixture.model.pullRequests.rememberBranchSummary(nil, repositoryPath: fixture.repository.path, branch: "main")
         fixture.model.cacheSidebar(fixture.model.groups)

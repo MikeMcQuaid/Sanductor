@@ -21,7 +21,7 @@ public struct AutofixCheck: Codable, Hashable, Sendable {
     public let link: String
 
     public var isFailure: Bool {
-        ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE"].contains(conclusion)
+        status == "COMPLETED" && ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE"].contains(conclusion)
     }
 }
 
@@ -47,6 +47,6 @@ public struct AutofixChecks: Codable, Hashable, Sendable {
     }
 
     public var failures: [AutofixCheck] {
-        results.filter { $0.status == "COMPLETED" && $0.isFailure }
+        results.filter(\.isFailure)
     }
 }

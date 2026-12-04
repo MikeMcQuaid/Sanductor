@@ -24,6 +24,7 @@ actor AutofixFixture {
         var freshHead = "head"
         var cachedPRState = "OPEN"
         var freshSummaryAvailable = true
+        var history: PullRequestStateHistory?
         var mergeable = ""
         var baseBranch = "main"
         var conflictBase: String? = "base"
@@ -150,7 +151,7 @@ actor AutofixFixture {
             return nil
         }
 
-        return PullRequestSummary(
+        var summary = PullRequestSummary(
             number: 1,
             title: "Change",
             url: Self.key,
@@ -187,6 +188,8 @@ actor AutofixFixture {
             ]),
             headRepository: "owner/repo",
         )
+        summary.history = state.history
+        return summary
     }
 
     private func threads(fresh: Bool) -> [ReviewThread] {

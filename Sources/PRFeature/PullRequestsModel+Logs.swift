@@ -68,10 +68,7 @@ extension PullRequestsModel {
     ) -> [PullRequestCheck] {
         let required = Set(summary.failingCheckLinks)
         return (summary.checkDetails ?? []).filter { check in
-            (includeOptional
-                ? ["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "CANCELLED"]
-                .contains(check.conclusion)
-                : required.contains(check.link)) && check.canReadLog
+            (includeOptional ? check.hasUnsuccessfulConclusion : required.contains(check.link)) && check.canReadLog
         }
     }
 
@@ -124,7 +121,7 @@ extension PullRequestsModel {
 
     /// Limit simultaneous downloads while keeping paste order independent of completion order.
     @concurrent
-    private static func readLogs<Item: Sendable>(
+    static func readLogs<Item: Sendable>(
         _ items: [Item],
         progress: LogProgress?,
         read: @escaping @Sendable (Item) async throws -> String?,

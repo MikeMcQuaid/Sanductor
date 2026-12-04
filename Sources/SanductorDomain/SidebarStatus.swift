@@ -5,6 +5,7 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
     case launchFailed = "Launch failed"
     case needsInput = "Needs input"
     case needsPush = "Needs push"
+    case removedFromMergeQueue = "Removed from merge queue"
     case ciFailing = "CI failing"
     case changesRequested = "Changes requested"
     case unaddressedComments = "Unaddressed comments"
@@ -107,6 +108,11 @@ public enum SidebarStatus: String, CaseIterable, Codable, Sendable {
 
         default:
             break
+        }
+        if pullRequest.isQueued == false, pullRequest.isDraft == false, let removal = pullRequest.history?.queueRemoval,
+           removal.endedInMerge == false, removal.createdAt == pullRequest.lastEventAt
+        {
+            return .removedFromMergeQueue
         }
         if pullRequest.pendingPushAt != nil, pullRequest.checks == "PENDING" {
             return .waitingForCI

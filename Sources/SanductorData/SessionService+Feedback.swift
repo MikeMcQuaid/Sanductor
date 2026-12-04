@@ -94,6 +94,11 @@ public extension SessionService {
             let previous = current
             change(&current)
             value.pullRequestAutomation[key] = current
+            if current.autofixCI, previous.autofixCI == false, current.number > 0 {
+                value.fetchedAt.removeValue(forKey: PullRequestStore.summaryKey(
+                    repositoryPath: current.repositoryPath, number: current.number,
+                ))
+            }
             if current.reviewer != previous.reviewer || current.reviewBot != previous.reviewBot {
                 value.repositoryFeedbackDefaults[current.repositoryPath] = RepositoryFeedbackDefaults(
                     reviewer: current.reviewer, reviewBot: current.reviewBot,

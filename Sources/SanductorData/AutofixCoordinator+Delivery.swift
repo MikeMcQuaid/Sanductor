@@ -31,7 +31,8 @@ extension AutofixCoordinator {
               ),
               checked == candidate,
               let final = try await driver.summary(state, true), state.matches(final), final.state == "OPEN",
-              final.headCommit == fresh.headCommit, final.headBranch == fresh.headBranch
+              final.headCommit == fresh.headCommit, final.headBranch == fresh.headBranch,
+              final.history?.queueRemoval == fresh.history?.queueRemoval
         else {
             context.store.update { value in
                 value.pullRequestAutomation[context.key]?.pending = "Waiting: captured feedback changed"

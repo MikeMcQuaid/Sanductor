@@ -14,6 +14,8 @@ public struct PullRequestConversation: Sendable {
     /// The reviews and comments, in the order they arrived.
     public let events: [ReviewComment]
 
+    public let queueRemovals: [MergeQueueRemoval]
+
     /// The review threads, from GraphQL when it answered.
     public let threads: [ReviewThread]
 
@@ -46,42 +48,12 @@ public extension PullRequestStore {
         force: Bool = false,
     ) async throws -> PullRequestConversation {
         let key = Self.conversationKey(repositoryPath: repositoryPath, number: number)
-        let threadsKey = AppMetadata.threadsKey(repositoryPath: repositoryPath, number: number)
-        let previousThreads = store.load().threadsCache[threadsKey]
         return try await Self.conversationReads.run(key: [store.file, key, force ? "refresh" : "read"]) {
             guard force || due(key, interval: interval) else {
                 return cachedConversation(repositoryPath: repositoryPath, number: number, seededBody: seededBody)
             }
 
-            async let reviewThreads = github.conversationThreads(repositoryPath: repositoryPath, number: number)
-            let (body, events) =
-                if let seededBody {
-                    try await (seededBody, github.reviewComments(repositoryPath: repositoryPath, number: number))
-                } else {
-                    try await github.conversation(repositoryPath: repositoryPath, number: number)
-                }
-            let answer = await reviewThreads
-            var threads = answer.threads
-            store.update { metadata in
-                metadata.conversationCache[key] = CachedConversation(body: body, events: events)
-                threads = metadata.threadsCache[threadsKey]?.applyingResolutions(since: previousThreads, to: threads)
-                    ?? threads
-                // A REST fallback never overwrites cached GraphQL threads:
-                // that would strip the resolve buttons from a reopen.
-                if answer.graphQLFailure == nil {
-                    metadata.threadsCache[threadsKey] = CachedThreads(threads: threads)
-                }
-                metadata.fetchedAt[key] = Date()
-            }
-            return PullRequestConversation(
-                body: body,
-                events: events,
-                threads: threads,
-                graphQLFailure: answer.graphQLFailure,
-                outsideDiffThreads: applyingOutsideDiffResolutions(
-                    to: CodeRabbitOutsideDiff.threads(in: events), repositoryPath: repositoryPath, number: number,
-                ),
-            )
+            return try await fetchConversation(repositoryPath: repositoryPath, number: number, seededBody: seededBody)
         }
     }
 
@@ -105,6 +77,7 @@ public extension PullRequestStore {
         return PullRequestConversation(
             body: seededBody ?? cached?.body ?? "",
             events: cached?.events ?? [],
+            queueRemovals: cached?.queueRemovals ?? [],
             threads: metadata.threadsCache[AppMetadata.threadsKey(repositoryPath: repositoryPath, number: number)]?
                 .threads ?? [],
             graphQLFailure: nil,
@@ -112,6 +85,44 @@ public extension PullRequestStore {
                 to: CodeRabbitOutsideDiff.threads(in: cached?.events ?? []),
                 repositoryPath: repositoryPath,
                 number: number,
+            ),
+        )
+    }
+
+    private func fetchConversation(
+        repositoryPath: String, number: Int, seededBody: String?,
+    ) async throws -> PullRequestConversation {
+        let key = Self.conversationKey(repositoryPath: repositoryPath, number: number)
+        let threadsKey = AppMetadata.threadsKey(repositoryPath: repositoryPath, number: number)
+        let previousThreads = store.load().threadsCache[threadsKey]
+        async let reviewThreads = github.conversationThreads(repositoryPath: repositoryPath, number: number)
+        async let removals = try? github.mergeQueueRemovals(repositoryPath: repositoryPath, number: number)
+        let (body, events) = try await github.conversation(
+            repositoryPath: repositoryPath, number: number, seededBody: seededBody,
+        )
+        let answer = await reviewThreads
+        var timeline = await CachedConversation(body: body, events: events, queueRemovals: removals ?? [])
+        var threads = answer.threads
+        store.update { metadata in
+            timeline.includeQueueRemovals(metadata.conversationCache[key]?.queueRemovals ?? [])
+            metadata.conversationCache[key] = timeline
+            threads = metadata.threadsCache[threadsKey]?.applyingResolutions(since: previousThreads, to: threads)
+                ?? threads
+            // A REST fallback never overwrites cached GraphQL threads:
+            // that would strip the resolve buttons from a reopen.
+            if answer.graphQLFailure == nil {
+                metadata.threadsCache[threadsKey] = CachedThreads(threads: threads)
+            }
+            metadata.fetchedAt[key] = Date()
+        }
+        return PullRequestConversation(
+            body: body,
+            events: events,
+            queueRemovals: timeline.queueRemovals,
+            threads: threads,
+            graphQLFailure: answer.graphQLFailure,
+            outsideDiffThreads: applyingOutsideDiffResolutions(
+                to: CodeRabbitOutsideDiff.threads(in: events), repositoryPath: repositoryPath, number: number,
             ),
         )
     }

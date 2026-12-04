@@ -96,6 +96,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
         closedAt = try container.decodeIfPresent(Date.self, forKey: .closedAt)
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
         stateChangedAt = try container.decodeIfPresent(Date.self, forKey: .stateChangedAt) ?? closedAt
+        history = try container.decodeIfPresent(PullRequestStateHistory.self, forKey: .history)
         pendingPushAt = try container.decodeIfPresent(Date.self, forKey: .pendingPushAt)
         headCommit = try container.decodeIfPresent(String.self, forKey: .headCommit)
         awaitsCopilotReview = try container.decodeIfPresent(Bool.self, forKey: .awaitsCopilotReview) ?? false
@@ -157,12 +158,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
     /// shows the conversation immediately; optional like the author.
     public let body: String?
 
-    /// Whether it is in a merge queue right now. A repository
-    /// having a queue, or a pull request being set to merge
-    /// automatically, is not the same thing: only this says the
-    /// queue is what happens next. Settable, with the conversation
-    /// count, because both are stamped onto a fetched summary from
-    /// what the app already knows.
+    /// Current queue membership, stamped from the shared queue listing.
     public var isQueued: Bool
 
     /// When it was merged or closed, nil while open. Branch names
@@ -176,6 +172,8 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
 
     /// The latest known lifecycle event, submitted review or local push.
     public var stateChangedAt: Date?
+
+    public var history: PullRequestStateHistory?
 
     /// The time of a confirmed push whose new head GitHub has yet to report.
     public private(set) var pendingPushAt: Date?
@@ -233,7 +231,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
             .filter { required == false || $0.requirement == .required }
             .compactMap { $0.completedAt ?? $0.startedAt }
             .max()
-        return [updatedAt, stateChangedAt, pendingPushAt, latestCheck].compactMap(\.self).max()
+        return [updatedAt, stateChangedAt, history?.changedAt, pendingPushAt, latestCheck].compactMap(\.self).max()
     }
 
     /// Whether the checks rollup is red: a check the branch requires
@@ -326,6 +324,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
             stackStanding: stackStanding,
             checkDetails: checkDetails,
         )
+        edited.history = history
         edited.pendingPushAt = pendingPushAt
         return edited
     }
@@ -362,6 +361,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
             headRepository: headRepository,
             stackStanding: stackStanding,
         )
+        pending.history = history
         pending.pendingPushAt = state == "OPEN" ? push : nil
         return pending
     }

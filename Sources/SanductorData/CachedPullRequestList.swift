@@ -8,9 +8,15 @@ public struct CachedConversation: Codable, Equatable, Sendable {
     // MARK: Lifecycle
 
     /// Creates a cached conversation stamped now by default.
-    public init(body: String = "", events: [ReviewComment] = [], savedAt: Date = Date()) {
+    public init(
+        body: String = "",
+        events: [ReviewComment] = [],
+        queueRemovals: [MergeQueueRemoval] = [],
+        savedAt: Date = Date(),
+    ) {
         self.body = body
         self.events = events
+        self.queueRemovals = queueRemovals
         self.savedAt = savedAt
     }
 
@@ -20,6 +26,7 @@ public struct CachedConversation: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         body = try container.decodeIfPresent(String.self, forKey: .body) ?? ""
         events = try container.decodeIfPresent([ReviewComment].self, forKey: .events) ?? []
+        queueRemovals = try container.decodeIfPresent([MergeQueueRemoval].self, forKey: .queueRemovals) ?? []
         savedAt = try container.decodeIfPresent(Date.self, forKey: .savedAt) ?? .distantPast
     }
 
@@ -31,8 +38,16 @@ public struct CachedConversation: Codable, Equatable, Sendable {
     /// The reviews and comments, in fetched order.
     public var events: [ReviewComment]
 
+    public private(set) var queueRemovals: [MergeQueueRemoval]
+
     /// When the conversation was cached, for eviction.
     public var savedAt: Date
+
+    // MARK: Internal
+
+    mutating func includeQueueRemovals(_ removals: [MergeQueueRemoval]) {
+        queueRemovals = MergeQueueRemoval.history(queueRemovals + removals)
+    }
 }
 
 // MARK: - CachedSummary

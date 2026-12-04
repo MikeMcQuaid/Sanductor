@@ -85,6 +85,7 @@ extension FeedbackView {
                     status: remoteStatus(.checks, selected: state.autofixCI, available: available),
                     unavailable: state.number <= 0,
                 )
+                .hoverHelp("Include failed PR checks and checks that caused removal from the merge queue")
                 Toggle("Optional Checks", isOn: Binding(
                     get: { service.includesOptionalChecks(state) },
                     set: { include in setIncludesOptionalChecks(include) },
