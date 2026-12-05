@@ -1,5 +1,6 @@
 import PRFeature
 import ReviewFeature
+import SanductorData
 import SanductorDomain
 import SwiftUI
 import TerminalUI
@@ -78,7 +79,7 @@ extension RootView {
         let prefersCentre = centreShowsEditor(for: item)
         let canMove = role == .centre || centreCanShowEditor(for: item)
         return EditorPane(
-            worktreePath: path,
+            listing: FileListingRequest(worktreePath: path, revision: item.revision, session: item.session),
             service: dependencies.service,
             role: role,
             onMoveFile: canMove

@@ -181,8 +181,8 @@
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if let pullRequest = model.sidebarEntry(for: currentSession)?.pullRequest {
-                        MobilePullRequestLink(pullRequest: pullRequest)
+                    if let entry = model.sidebarEntry(for: currentSession) {
+                        MobileBranchBadges(entry: entry)
                     }
                 }
             }

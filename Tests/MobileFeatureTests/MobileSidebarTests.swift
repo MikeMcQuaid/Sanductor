@@ -23,6 +23,7 @@ struct MobileSidebarTests {
                     activity: .idle,
                     block: nil,
                     pullRequest: pullRequest,
+                    stackStanding: StackStanding(position: 2, height: 3),
                     isAutofixRunning: true,
                 ),
             ]),
@@ -37,6 +38,8 @@ struct MobileSidebarTests {
             directory: "/tree",
         )
         #expect(session.sidebarEntry(in: sidebar)?.pullRequest == (branch == "work" ? pullRequest : nil))
+        #expect(session.sidebarEntry(in: sidebar)?.stackStanding == (branch == "work"
+                ? StackStanding(position: 2, height: 3) : nil))
         #expect((session.sidebarEntry(in: sidebar)?.isAutofixRunning == true) == (branch == "work"))
         #expect(session.sidebarEntry(in: [])?.pullRequest == nil)
     }

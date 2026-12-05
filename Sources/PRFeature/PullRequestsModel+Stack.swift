@@ -28,24 +28,25 @@ extension PullRequestsModel {
     }
 
     func feedbackPrefix(for summary: PullRequestSummary) -> String {
+        feedbackStack(for: summary)?.prefix ?? ""
+    }
+
+    func feedbackStack(for summary: PullRequestSummary) -> FeedbackStack? {
         let branch = summary.headBranch
         let listed = pullRequests.cachedListing(repositoryPath: repository.path, scope: .branch(branch))?
             .first { $0.number == summary.number }
         let standing = summary.stackStanding ?? listed?.stackStanding
         let name = standing?.number.map { "stack #" + String($0) } ?? "stack"
-        if summary.state == "OPEN", listed != nil || (scope == .worktree && listedBranch == branch) {
-            let prefix = stack.feedbackPrefix(for: branch, stackName: name)
-            if prefix.isEmpty == false {
-                return prefix
-            }
+        if summary.state == "OPEN", listed != nil || (scope == .worktree && listedBranch == branch),
+           let local = stack.feedbackStack(for: branch, stackName: name)
+        {
+            return local
         }
         guard let standing, standing.isStacked else {
-            return listedStack(containing: summary, among: summaries).feedbackPrefix(for: branch)
+            return listedStack(containing: summary, among: summaries).feedbackStack(for: branch)
         }
 
-        let base = standing.base ?? summary.baseBranch
-        return "Feedback for " + branch + " (" + name + ", layer " + String(standing.position) + " of "
-            + String(standing.height) + (base.isEmpty ? "" : ", base: " + base) + ")\n\n"
+        return .remote(branch: branch, name: name, standing: standing, base: standing.base ?? summary.baseBranch)
     }
 
     /// Follow a newly merged conversation to the next unfinished local layer.

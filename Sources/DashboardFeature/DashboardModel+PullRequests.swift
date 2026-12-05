@@ -112,7 +112,7 @@ extension DashboardModel {
                         scope: .branch(item.worktree.branch),
                         interval: interval(for: item, collapsed: collapsed),
                     ) else {
-                        await handleCachedMerge(for: item, previous: previous)
+                        try await handleCachedMerge(for: item, previous: previous)
                         continue
                     }
 
@@ -130,8 +130,8 @@ extension DashboardModel {
                         summary = enriched ?? summary
                         summary?.stackStanding = open.stackStanding
                     }
+                    try await fetchIfMerged(item, previous: previous, fresh: summaries)
                     persist(summary, previous: previous, worktree: item.worktree)
-                    await cleanUpIfMerged(item, previous: previous, fresh: summaries)
                     ServiceStatus.shared.recordSuccess(doing: "Pull requests for " + group.repository.name)
                 } catch {
                     ServiceStatus.shared.record(
@@ -254,7 +254,7 @@ extension DashboardModel {
     /// for a branch of the same name: thirty days.
     private static let collisionAge: TimeInterval = 2_592_000
 
-    private func handleCachedMerge(for item: WorktreeItem, previous: PullRequestSummary?) async {
+    private func handleCachedMerge(for item: WorktreeItem, previous: PullRequestSummary?) async throws {
         let worktree = item.worktree
         guard previous?.state == "OPEN",
               let cached = pullRequests.cachedListing(
@@ -265,51 +265,27 @@ extension DashboardModel {
             return
         }
 
+        try await fetchIfMerged(item, previous: previous, fresh: cached)
         persist(Self.displayed(cached), previous: previous, worktree: worktree)
-        await cleanUpIfMerged(item, previous: previous, fresh: cached)
     }
 
-    /// Only an observed open-to-merged transition can advance or clean up a worktree.
-    private func cleanUpIfMerged(
+    /// Fetch the new remote tip even when a pre-merge fetch is still fresh.
+    private func fetchIfMerged(
         _ item: WorktreeItem,
         previous: PullRequestSummary?,
         fresh: [PullRequestSummary],
-    ) async {
+    ) async throws {
         guard Self.observedMerge(previous: previous, fresh: fresh),
               deletingPaths.contains(item.worktree.path) == false,
-              let merged = fresh.first(where: { $0.number == previous?.number }),
-              await advanceMergedStack(item, merged: merged) == false,
-              // Never pull the ground from under the worktree being
-              // looked at: it would vanish mid-action and read as a
-              // crash. Its context menu still offers the cleanup.
-              selection?.worktree.path != item.worktree.path
+              let merged = fresh.first(where: { $0.number == previous?.number })
         else {
             return
         }
 
-        // The poll never prompts and never forces: a worktree the
-        // merge-safe path refuses stays, with a note saying why, for
-        // the user to clean up or delete by hand.
-        switch await cleanUp(item: item) {
-        case .dirty:
-            ErrorLog.shared.note(
-                "merged but has uncommitted changes; left in place for you to review",
-                about: item.worktree.repositoryName,
-                branch: item.worktree.branch,
-            )
-
-        case .unmerged:
-            ErrorLog.shared.note(
-                "merged but has commits not on the base branch; left in place",
-                about: item.worktree.repositoryName,
-                branch: item.worktree.branch,
-            )
-
-        case nil,
-             .unfinishedStack,
-             .unverified:
-            break
-        }
+        try await service.fetchIfStale(repositoryPath: item.worktree.repositoryPath, maxAge: 0)
+        pendingImmediateGitRead = true
+        followUpDue = true
+        await advanceMergedStack(item, merged: merged)
     }
 
     /// What a branch shows: its open pull request, or failing that

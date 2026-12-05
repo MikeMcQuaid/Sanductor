@@ -44,7 +44,7 @@ public enum ClaudeModelNames {
     /// identifiers end with is not part of the version.
     private static func parse(_ identifier: String) -> (family: String, version: [Int])? {
         let bare = identifier.prefix { $0 != "[" }
-        let parts = bare.split(separator: "-").map(String.init)
+        let parts = bare.split { $0 == "-" || $0 == "." }.map(String.init)
         guard parts.first == "claude", parts.count >= shortestIdentifier else {
             return nil
         }

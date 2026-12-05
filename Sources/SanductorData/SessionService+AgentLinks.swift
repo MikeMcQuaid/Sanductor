@@ -15,6 +15,14 @@ private struct MatchingLinks: MarkupWalker {
     }
 }
 
+// MARK: - AgentFileDestination
+
+/// A file clicked in agent output, relative to its worktree or copied for Quick Look.
+public enum AgentFileDestination: Equatable, Sendable {
+    case editor(file: String, line: Int?)
+    case preview(URL)
+}
+
 public extension SessionService {
     /// Codex can draw a local link as underlined text without an OSC 8 target.
     @concurrent
@@ -46,34 +54,62 @@ public extension SessionService {
         return URL(string: destination)
     }
 
-    /// Quick Look receives a private snapshot of a regular workspace file.
+    /// Resolves an untrusted local link before routing it to the editor or Quick Look.
     @concurrent
-    func previewFile(_ link: URL, in worktreePath: String) async throws -> URL {
+    func agentFileDestination(
+        _ link: URL, in worktreePath: String, relativeTo directory: String? = nil,
+    ) async throws -> AgentFileDestination {
         guard link.scheme == nil || link.isFileURL, (link.host ?? "").isEmpty || link.host == "localhost",
               link.query == nil, link.path.isEmpty == false, link.path.utf8.contains(0) == false
         else {
             throw SessionServiceError("This link does not name a local file.")
         }
 
-        let base = URL(filePath: worktreePath, directoryHint: .isDirectory)
-        let file = try Self.canonicalFile(at: URL(filePath: link.path, relativeTo: base).path)
-        guard try file.path.hasPrefix(Self.canonicalFile(at: paths.sharedWorkspace).path + "/") else {
+        let base = URL(filePath: directory ?? worktreePath, directoryHint: .isDirectory)
+        let path = URL(filePath: link.path, relativeTo: base).path
+        let file: URL
+        var line = link.fragment?.wholeMatch(of: /L([0-9]+)(?:-L[0-9]+)?/).flatMap { Int($0.1) }
+        do {
+            file = try SandboxFile.canonicalURL(at: path)
+        } catch {
+            guard let location = path.wholeMatch(of: /(.+?):([0-9]+)(?::[0-9]+)?/) else {
+                throw error
+            }
+
+            file = try SandboxFile.canonicalURL(at: String(location.1))
+            line = line ?? Int(location.2)
+        }
+        guard try file.path.hasPrefix(SandboxFile.canonicalURL(at: paths.sharedWorkspace).path + "/") else {
             throw SessionServiceError("The linked file is outside the shared workspace.")
         }
 
-        let parent = unsafe open(file.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY)
-        guard parent >= 0 else {
-            throw SessionServiceError("Cannot read the linked file’s directory.")
-        }
+        let root = try SandboxFile.canonicalURL(at: worktreePath).path + "/"
+        return try SandboxFile.inParent(of: file) { parent in
+            if file.path.hasPrefix(root) {
+                guard try SandboxFile.withRegularFile(
+                    file.lastPathComponent,
+                    byteLimit: WorkspaceEditorFile.byteLimit,
+                    relativeTo: parent,
+                    perform: { _ in true },
+                ) == true else {
+                    throw SessionServiceError("The linked file is missing: " + file.path)
+                }
 
-        defer { close(parent) }
-        guard let data = try SandboxFile.read(
-            file.lastPathComponent, byteLimit: Self.previewByteLimit, relativeTo: parent,
-        )
-        else {
-            throw SessionServiceError("The linked file is missing: " + file.path)
-        }
+                return .editor(file: String(file.path.dropFirst(root.count)), line: line)
+            }
+            guard let data = try SandboxFile.read(
+                file.lastPathComponent, byteLimit: WorkspaceEditorFile.byteLimit, relativeTo: parent,
+            ) else {
+                throw SessionServiceError("The linked file is missing: " + file.path)
+            }
 
+            return try .preview(Self.previewCopy(of: file, data: data))
+        }
+    }
+
+    private static let linkMatchByteLimit = 8_388_608
+
+    private static func previewCopy(of file: URL, data: Data) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700],
@@ -86,18 +122,5 @@ public extension SessionService {
             try? FileManager.default.removeItem(at: directory)
             throw error
         }
-    }
-
-    private static let linkMatchByteLimit = 8_388_608
-    private static let previewByteLimit = 67_108_864
-
-    /// Foundation can shorten a resolved /private/var path back to the /var symlink.
-    private static func canonicalFile(at path: String) throws -> URL {
-        guard let resolved = unsafe realpath(path, nil) else {
-            throw SessionServiceError("Cannot find the linked file: " + path)
-        }
-
-        defer { unsafe free(resolved) }
-        return unsafe URL(filePath: String(cString: resolved))
     }
 }

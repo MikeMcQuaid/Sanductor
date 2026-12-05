@@ -252,7 +252,7 @@ public struct PullRequestsView: View {
             labels: model.selectedLabels,
             availableLabels: model.availableLabels,
         )
-        .environment(\.feedbackStackPrefix, model.feedbackPrefix(for: summary))
+        .environment(\.feedbackStack, model.feedbackStack(for: summary))
         .task(id: summary.url) { await model.restoreLocalReview(for: summary) }
     }
 }

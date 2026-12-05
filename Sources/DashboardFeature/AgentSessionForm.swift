@@ -44,6 +44,7 @@ struct AgentSessionForm: View {
                 form.disabled(promptEditor.isStaging)
             }
         }
+        .loadPromptSecretNames(when: prompt.contains("$"))
         .task(id: repository?.id ?? "") { await reloadSources() }
         .onChange(of: source) { onSourceChange?(source) }
         // A worktree's form is already on screen when its retry asks.
@@ -51,6 +52,8 @@ struct AgentSessionForm: View {
     }
 
     // MARK: Private
+
+    @State private var tokenRequest: RepositoryTokenRequest = .init()
 
     @State private var source: PromptSource = .prompt
     /// The last agent, model and effort come back next time: the
@@ -150,6 +153,10 @@ struct AgentSessionForm: View {
         }
     }
 
+    private var tokenPath: String? {
+        worktreePath ?? repository?.path
+    }
+
     private var form: some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
             Picker("Source", selection: $source) {
@@ -169,6 +176,8 @@ struct AgentSessionForm: View {
                 effort: $agentEffort,
             ) { model.launchChoices(for: $0) }
             sourceFields
+            RepositoryTokenCheck(service: model.service, path: tokenPath, request: $tokenRequest)
+                .id(tokenPath)
             HStack {
                 SavedPromptMenu(model: model, repositoryPath: repository?.path) { saved in
                     guard let text = promptEditor.prepend(saved) else {
@@ -190,7 +199,7 @@ struct AgentSessionForm: View {
         Button(isStarting ? "Starting…" : startTitle) { submit() }
             .buttonStyle(.glassProminent)
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(submitDisabled || isStarting)
+            .disabled(submitDisabled || isStarting || tokenRequest.blocksLaunch(at: tokenPath))
             .hoverHelp(submitHelp)
     }
 
@@ -280,6 +289,7 @@ struct AgentSessionForm: View {
         discussionURL = retry.draft.discussionURL
         promptEditor.replace(with: retry.draft.text)
         prompt = retry.draft.text
+        tokenRequest.isRequested = retry.draft.options.repositoryTokenID != nil
         agentKindName = retry.draft.agent.rawValue
         let choices = model.launchChoices(for: retry.draft.agent)
         agentModel = retry.draft.options.model ?? choices.defaultModel
@@ -287,7 +297,9 @@ struct AgentSessionForm: View {
     }
 
     private func submit() {
-        guard let repository, isStarting == false, promptEditor.isStaging == false else {
+        guard let repository, isStarting == false, promptEditor.isStaging == false,
+              tokenRequest.blocksLaunch(at: tokenPath) == false
+        else {
             return
         }
         guard let text = promptEditor.capture() else {
@@ -307,6 +319,7 @@ struct AgentSessionForm: View {
             options: AgentLaunchOptions(
                 model: agentModel.isEmpty ? nil : agentModel,
                 effort: agentEffort.isEmpty ? nil : agentEffort,
+                repositoryTokenID: tokenRequest.isRequested ? tokenRequest.approved?.id : nil,
             ),
             discussionURL: discussionURL,
         )

@@ -10,6 +10,7 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         activity: AgentActivity?,
         block: WorkBlock?,
         pullRequest: SidebarPullRequest? = nil,
+        stackStanding: StackStanding? = nil,
         lastEventAt: Date? = nil,
         // swiftlint:disable:next discouraged_optional_boolean - Older projections lack this Git reading.
         hasUnpushedCommits: Bool? = nil,
@@ -38,6 +39,9 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         self.activity = activity
         self.block = block
         self.pullRequest = pullRequest
+        self.stackStanding = stackStanding.flatMap { standing in
+            standing.isStacked ? StackStanding(position: standing.position, height: standing.height) : nil
+        }
     }
 
     // MARK: Public
@@ -53,6 +57,8 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
     public let activity: AgentActivity?
     public let block: WorkBlock?
     public let pullRequest: SidebarPullRequest?
+    /// Only position and height are published. Older snapshots omit them.
+    public let stackStanding: StackStanding?
 
     public var status: SidebarStatus {
         workflowStatus.flatMap(SidebarStatus.init(rawValue:)) ?? legacyStatus
@@ -72,6 +78,7 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         case activity
         case block
         case pullRequest
+        case stackStanding
         case workflowStatus
         case legacyStatus = "status"
     }

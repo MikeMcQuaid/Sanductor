@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+  echo "Usage: script/github-token-url OWNER/REPO" >&2
+  exit 64
+fi
+form=$(sv-gh-token --days 30 url "$1")
+{
+  cat "$(dirname "$0")/../Sources/SanductorData/RepositoryTokenForm.swift"
+  cat <<'SWIFT'
+guard let url = RepositoryTokenForm.url(from: CommandLine.arguments[2], for: CommandLine.arguments[1]) else {
+    FileHandle.standardError.write(Data("Unexpected GitHub token form from sv-gh-token.\n".utf8))
+    exit(1)
+}
+print(url.absoluteString)
+SWIFT
+} | swift - "$1" "${form}"

@@ -11,7 +11,20 @@ enum SandboxFile {
     /// The file's bytes, nil when there is none; anything but a bounded
     /// regular file with a single name throws.
     static func read(_ path: String, byteLimit: Int, relativeTo directory: Int32 = AT_FDCWD) throws -> Data? {
-        let descriptor = unsafe openat(directory, path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        try withRegularFile(path, byteLimit: byteLimit, relativeTo: directory) { handle in
+            let data = try handle.read(upToCount: byteLimit + 1) ?? Data()
+            guard data.count <= byteLimit else {
+                throw SessionServiceError(path + " is not a bounded regular file")
+            }
+
+            return data
+        }
+    }
+
+    static func withRegularFile<T>(
+        _ path: String, byteLimit: Int, relativeTo directory: Int32, perform: (FileHandle) throws -> T,
+    ) throws -> T? {
+        let descriptor = unsafe openat(directory, path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             if errno == ENOENT {
                 return nil
@@ -28,12 +41,7 @@ enum SandboxFile {
             throw SessionServiceError(path + " is not a bounded regular file")
         }
 
-        let data = try handle.read(upToCount: byteLimit + 1) ?? Data()
-        guard data.count <= byteLimit else {
-            throw SessionServiceError(path + " is not a bounded regular file")
-        }
-
-        return data
+        return try perform(handle)
     }
 
     /// Rewrites one file in a directory the sandbox can write, unless
@@ -59,7 +67,9 @@ enum SandboxFile {
         try? replace(name, in: folder, with: Data(replacement.utf8), mode: 0o644)
     }
 
-    static func replace(_ name: String, in folder: Int32, with data: Data, mode: mode_t) throws {
+    static func replace(
+        _ name: String, in folder: Int32, with data: Data, mode: mode_t, metadataFrom source: Int32? = nil,
+    ) throws {
         let temporary = "." + name + "." + UUID().uuidString
         let descriptor = unsafe openat(folder, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
         guard descriptor >= 0 else {
@@ -68,6 +78,15 @@ enum SandboxFile {
 
         defer { _ = unsafe unlinkat(folder, temporary, 0) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        if let source {
+            var attributes = stat()
+            guard unsafe fstat(source, &attributes) == 0,
+                  fcopyfile(source, descriptor, nil, copyfile_flags_t(COPYFILE_XATTR | COPYFILE_ACL)) == 0,
+                  fchmod(descriptor, attributes.st_mode & 0o777) == 0
+            else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
         try handle.write(contentsOf: data)
         try handle.close()
         guard unsafe renameat(folder, temporary, folder, name) == 0 else {

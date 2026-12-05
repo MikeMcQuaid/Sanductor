@@ -1,6 +1,7 @@
 import AppKit
 @testable import PRFeature
 import SanductorData
+import SanductorDomain
 import TerminalUI
 import Testing
 
@@ -28,7 +29,8 @@ extension PullRequestsModelTests {
         #expect(pasteboard.string(forType: .string) != first)
         #expect(store.load().temporaryPromptFiles.count == 2)
         for file in store.load().temporaryPromptFiles.keys {
-            #expect(try String(contentsOfFile: file, encoding: .utf8) == "## Run 1\n" + log)
+            #expect(try String(contentsOfFile: file, encoding: .utf8)
+                == "## Run 1\n" + log + "\n\n" + BuiltInPrompt.guidance.text())
         }
     }
 }

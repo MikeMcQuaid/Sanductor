@@ -348,9 +348,7 @@ private struct PullRequestBadge: View {
                 .hoverHelp("\(pullRequest.unresolvedComments) unresolved review conversations")
         }
         if standing.isStacked {
-            Octicon("octicon-stack", colour: .secondary)
-                .hoverHelp(stackHelp)
-            Text(String(standing.position) + "/" + String(standing.height))
+            StackPositionLabel(standing)
                 .hoverHelp(stackHelp)
         }
     }

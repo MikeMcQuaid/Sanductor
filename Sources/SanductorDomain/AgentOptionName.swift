@@ -14,14 +14,18 @@ public enum AgentOptionName {
         if name == "xhigh" {
             return "Extra High"
         }
-        if let reported = named[name] {
+        let fallback = name.hasPrefix("gpt-") ? "GPT " + words(name.dropFirst("gpt-".count))
+            : name.allSatisfy(\.isLowercase) ? name.capitalized : name
+        if let reported = named[name], reported != name, reported != fallback {
             return reported
         }
-        if name.hasPrefix("gpt-") {
-            return "GPT " + words(name.dropFirst("gpt-".count))
+        if let match = name.wholeMatch(of: /gpt-([0-9]+(?:\.[0-9]+)*)-([a-z]+)/) {
+            return match.2.capitalized + " " + match.1
         }
-
-        return name.allSatisfy(\.isLowercase) ? name.capitalized : name
+        if name.hasPrefix("claude-"), let versioned = ClaudeModelNames.names(fromIdentifiers: [name]).values.first {
+            return versioned
+        }
+        return fallback
     }
 
     // MARK: Private

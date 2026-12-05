@@ -17,7 +17,7 @@ public extension GitHubClient {
             case .codeRabbit:
                 [
                     "api", "--method", "POST", "repos/{owner}/{repo}/issues/" + String(number) + "/comments",
-                    "-f", "body=@coderabbitai review",
+                    "-f", "body=" + BuiltInPrompt.codeRabbit.text(),
                 ]
             }
         try await gh(arguments, in: repositoryPath)

@@ -119,40 +119,12 @@ public extension GitHubClient {
 
     /// The prompt for working on an issue.
     static func issuePrompt(number: Int, title: String, body: String, context: String) -> String {
-        prompt(
-            heading: "Work on issue #\(number): \(title)",
-            body: body,
-            context: context,
-            // The reference belongs in the commit, not only the pull
-            // request: a commit that closes an issue says so wherever
-            // it is read, and the pull request inherits it anyway.
-            closing: "Commit your work, with \"Fixes #\(number)\" in the commit message."
-                + " Do not push.",
-        )
+        BuiltInPrompt.issue.render(["number": String(number), "title": title, "body": body, "context": context])
     }
 
     /// The prompt for working on a pull request already checked out.
     static func pullRequestPrompt(number: Int, title: String, body: String, context: String) -> String {
-        prompt(
-            heading: "Continue pull request #\(number): \(title)",
-            body: body,
-            context: context,
-            closing: "The branch is checked out here. Commit your work. Do not push.",
-        )
-    }
-
-    /// The prompt every GitHub source composes: what to work on, its
-    /// body, the user's context and how to finish.
-    internal static func prompt(heading: String, body: String, context: String, closing: String) -> String {
-        var parts = [heading]
-        if body.isEmpty == false {
-            parts.append(body)
-        }
-        if context.isEmpty == false {
-            parts.append("Additional context from the user:\n" + context)
-        }
-        parts.append(closing)
-        return parts.joined(separator: "\n\n")
+        BuiltInPrompt.pullRequest.render(["number": String(number), "title": title, "body": body, "context": context])
     }
 }
 

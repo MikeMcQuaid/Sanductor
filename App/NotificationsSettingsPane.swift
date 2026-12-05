@@ -1,6 +1,5 @@
 import AppKit
 import DashboardFeature
-import SanductorData
 import SanductorInterface
 import SwiftUI
 import TerminalUI
@@ -219,33 +218,4 @@ private struct SoundPicker: View {
 
         previewingSelection.wrappedValue = url.path
     }
-}
-
-// MARK: - EditorSettingsPane
-
-/// The command used to open files in an external editor.
-struct EditorSettingsPane: View {
-    // MARK: Internal
-
-    var body: some View {
-        Form {
-            Section("External editor") {
-                TextField("Command", text: $externalEditor, prompt: Text("e.g. zed --wait"))
-                Text("Runs on Cmd-clicking a file in a diff, finder result or conversation, "
-                    + "with the worktree's root and then the file path appended, so an editor "
-                    + "that takes a folder opens the file in that worktree's window, and on "
-                    + "Open in external editor, with the worktree's root; arguments split on "
-                    + "spaces. Empty hands Cmd-clicked files to the system's default app. A "
-                    + "plain click always opens the built-in editor.")
-                    .interfaceFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    // MARK: Private
-
-    @AppStorage(AppSettings.externalEditorKey)
-    private var externalEditor = ""
 }

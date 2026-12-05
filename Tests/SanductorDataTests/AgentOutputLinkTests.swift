@@ -29,8 +29,28 @@ struct AgentOutputLinkTests {
         #expect(await world.service.linkDestination(label: "here", transcript: transcript)?.host == "x.test")
     }
 
+    @Test
+    func `the editor saves the original file and refuses a path redirected after the click`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path + "/script"
+        let outside = world.root + "/outside"
+        try "original".write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        let file = try #require(world.service.workspaceEditorFile(at: path, in: world.repository.path))
+        #expect(try file.read() == Data("original".utf8))
+        try file.save("edited")
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "edited")
+        #expect(FileManager.default.isExecutableFile(atPath: path))
+        try FileManager.default.moveItem(atPath: path, toPath: outside)
+        try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: outside)
+        #expect(throws: (any Error).self) { try file.read() }
+        #expect(throws: (any Error).self) { try file.save("redirected") }
+        #expect(try String(contentsOfFile: outside, encoding: .utf8) == "edited")
+    }
+
     @Test(arguments: AgentKind.allCases)
-    func `a labelled image in an agent reply resolves to a private preview copy`(agent: AgentKind) async throws {
+    func `a labelled worktree file opens in the editor`(agent: AgentKind) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
         let image = URL(filePath: world.repository.path).appending(path: "four poses.jpg")
@@ -49,14 +69,41 @@ struct AgentOutputLinkTests {
         let transcript = URL(filePath: world.root).appending(path: "test.jsonl")
         try (record + "\n").write(to: transcript, atomically: true, encoding: .utf8)
         let destination = try #require(await world.service.linkDestination(label: label, transcript: transcript))
-        let preview = try await world.service.previewFile(destination, in: world.repository.path)
+        #expect(try await world.service.agentFileDestination(destination, in: world.repository.path)
+            == .editor(file: image.lastPathComponent, line: nil))
+        let line = try #require(URL(string: "four%20poses.jpg#L12"))
+        #expect(try await world.service.agentFileDestination(line, in: world.repository.path)
+            == .editor(file: image.lastPathComponent, line: 12))
+        let numbered = URL(filePath: image.path + ":9:3")
+        #expect(try await world.service.agentFileDestination(numbered, in: world.repository.path)
+            == .editor(file: image.lastPathComponent, line: 9))
+        try (record + "\n" + record.replacing("four%20poses.jpg", with: "other.jpg"))
+            .write(to: transcript, atomically: true, encoding: .utf8)
+        #expect(await world.service.linkDestination(label: label, transcript: transcript) == nil)
+    }
+
+    @Test
+    func `neighbouring files preview privately and links outside the workspace are refused`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let image = URL(filePath: world.repository.path).appending(path: "four poses.jpg")
+        let neighbour = URL(filePath: world.repository.path + "-other")
+        try FileManager.default.createDirectory(at: neighbour, withIntermediateDirectories: true)
+        let otherFile = neighbour.appending(path: image.lastPathComponent)
+        try Data("fixture".utf8).write(to: otherFile)
+        let aliasToNeighbour = image.deletingLastPathComponent().appending(path: "elsewhere")
+        try FileManager.default.createSymbolicLink(at: aliasToNeighbour, withDestinationURL: otherFile)
+        guard case let .preview(preview) = try await world.service.agentFileDestination(
+            aliasToNeighbour, in: world.repository.path,
+        ) else {
+            Issue.record("Files in a neighbouring checkout should open a private preview")
+            return
+        }
+
         defer { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
         #expect(preview.lastPathComponent == image.lastPathComponent)
         #expect(preview != image)
         #expect(try Data(contentsOf: preview) == Data("fixture".utf8))
-        try (record + "\n" + record.replacing("four%20poses.jpg", with: "other.jpg"))
-            .write(to: transcript, atomically: true, encoding: .utf8)
-        #expect(await world.service.linkDestination(label: label, transcript: transcript) == nil)
         let outside = URL(filePath: world.root).appending(path: "outside")
         try Data().write(to: outside)
         let alias = URL(filePath: world.repository.path).appending(path: "outside.jpg")
@@ -64,7 +111,7 @@ struct AgentOutputLinkTests {
         let remote = try #require(URL(string: "file://other/file"))
         for rejected in [outside, alias, URL(filePath: world.repository.path), remote] {
             await #expect(throws: (any Error).self) {
-                _ = try await world.service.previewFile(rejected, in: world.repository.path)
+                _ = try await world.service.agentFileDestination(rejected, in: world.repository.path)
             }
         }
     }

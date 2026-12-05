@@ -104,10 +104,10 @@ extension DashboardModel {
         return .unfinishedStack(branches)
     }
 
-    func advanceMergedStack(_ item: WorktreeItem, merged: PullRequestSummary) async -> Bool {
+    func advanceMergedStack(_ item: WorktreeItem, merged: PullRequestSummary) async {
         let worktree = item.worktree
         guard let base = baseRef(for: item), item.session?.isBusy != true, item.isDirty == false else {
-            return false
+            return
         }
 
         var branches = knownStackBranches(for: item)
@@ -120,7 +120,7 @@ extension DashboardModel {
               ),
               let next = branches.dropFirst(index + 1).first(where: remaining.contains)
         else {
-            return false
+            return
         }
 
         let switched = try? await service.switchAfterMerge(worktree, to: next, tip: merged.headCommit, base: base) {
@@ -132,7 +132,7 @@ extension DashboardModel {
                 && self.deletingPaths.contains(item.id) == false
         }
         guard switched == true else {
-            return false
+            return
         }
 
         let remembered = StackSelection.branch(for: worktree.path)
@@ -146,7 +146,6 @@ extension DashboardModel {
         nextStackDerivation[worktree.path] = nil
         pendingImmediateGitRead = true
         followUpDue = true
-        return true
     }
 
     func knownStackBranches(for item: WorktreeItem) -> [String] {

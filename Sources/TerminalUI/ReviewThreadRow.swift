@@ -97,8 +97,8 @@ public struct ReviewThreadRow: View {
     /// otherwise start minimised.
     @State private var expandOverrides: [Bool] = []
 
-    @Environment(\.feedbackStackPrefix)
-    private var feedbackStackPrefix
+    @Environment(\.feedbackStack)
+    private var feedbackStack
 
     private let thread: ReviewThread
     private let onEdit: (@MainActor () -> Void)?
@@ -215,8 +215,8 @@ public struct ReviewThreadRow: View {
 
     private var copyButton: some View {
         BusyButton("", busy: "", systemImage: "doc.on.doc", accessibilityLabel: "Copy conversation") {
-            await ClipboardCopy().writePrompt { [feedbackStackPrefix, thread] in
-                feedbackStackPrefix + ReviewCopy.text(thread)
+            await ClipboardCopy().writePrompt { [prefix = feedbackStack?.prefix ?? "", thread] in
+                BuiltInPrompt.copiedFeedback(prefix + ReviewCopy.text(thread))
             }
         }
         .controlSize(.small)

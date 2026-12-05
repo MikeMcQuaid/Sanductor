@@ -148,6 +148,7 @@ struct GitHubClientTests {
         let pullRequest = GitHubClient.pullRequestPrompt(number: 4, title: "Fix", body: "", context: "")
         #expect(pullRequest.contains("pull request #4: Fix"))
         #expect(pullRequest.contains("checked out here"))
+        #expect(pullRequest.contains("same branch"))
     }
 
     @Test

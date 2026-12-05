@@ -3,8 +3,7 @@ import SanductorDomain
 import TerminalUI
 
 /// Cleanup after a merge, split from the model body for length: the
-/// one merge-safe path behind the context menu and the poll's own
-/// merge detection.
+/// merge-safe path behind the single and batch cleanup actions.
 public extension DashboardModel {
     /// Cleans unused merged branches and refreshes the sidebar.
     func cleanUpBranches(repository: Repository) async {
@@ -75,9 +74,7 @@ public extension DashboardModel {
     /// is fully on the base branch, otherwise the refusal comes back
     /// for the caller to show; the main checkout is
     /// returned to the default branch with the merged branch safely
-    /// deleted. The one path behind the context menu and the poll's
-    /// own merge detection: nothing here can lose
-    /// work, and only the explicit, confirmed Delete worktree discards it.
+    /// deleted. The explicit, confirmed Delete worktree action can discard work.
     @discardableResult
     func cleanUp(item: WorktreeItem) async -> SessionService.CleanupRefusal? {
         guard deletingPaths.insert(item.id).inserted else {

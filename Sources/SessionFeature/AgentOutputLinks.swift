@@ -4,14 +4,26 @@ import SanductorDomain
 import SwiftUI
 import TerminalUI
 
-/// The live terminal and its Reader share one file preview.
-struct AgentOutputLinks: ViewModifier {
+public extension View {
+    /// Routes files in agent output to the editor or to a private preview.
+    func agentOutputLinks(
+        service: SessionService, path: String, agent: AgentKind? = nil, active: Bool = true, relativeTo: String? = nil,
+    ) -> some View {
+        modifier(AgentOutputLinks(service: service, agent: agent, path: path, active: active, relativeTo: relativeTo))
+    }
+}
+
+// MARK: - AgentOutputLinks
+
+/// The live terminal and its Reader share file link routing.
+private struct AgentOutputLinks: ViewModifier {
     // MARK: Internal
 
     let service: SessionService
     let agent: AgentKind?
     let path: String
     let active: Bool
+    let relativeTo: String?
 
     func body(content: Content) -> some View {
         content
@@ -90,16 +102,28 @@ struct AgentOutputLinks: ViewModifier {
             url = destination
         }
         do {
-            let copy = try await service.previewFile(url, in: path)
-            if isCurrent {
-                preview = copy
-            } else {
-                try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
-            }
+            let destination = try await service.agentFileDestination(url, in: path, relativeTo: relativeTo)
+            show(destination, isCurrent: isCurrent)
         } catch {
             if isCurrent {
                 ErrorLog.shared.report(error.localizedDescription)
             }
+        }
+    }
+
+    private func show(_ destination: AgentFileDestination, isCurrent: Bool) {
+        switch destination {
+        case let .editor(file, line) where isCurrent:
+            FileOpener.open(relativePath: file, line: line, worktreePath: path, inExternalEditor: false)
+
+        case let .preview(copy) where isCurrent:
+            preview = copy
+
+        case let .preview(stale):
+            try? FileManager.default.removeItem(at: stale.deletingLastPathComponent())
+
+        case .editor:
+            break
         }
     }
 }

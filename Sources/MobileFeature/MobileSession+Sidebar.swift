@@ -49,6 +49,7 @@ extension MobileSession {
             activity: activity,
             block: block,
             pullRequest: entry.target.branch == branch ? entry.pullRequest : nil,
+            stackStanding: entry.target.branch == branch ? entry.stackStanding : nil,
             lastEventAt: matches ? entry.lastEventAt : nil,
             isAutofixRunning: entry.target.branch == branch && entry.isAutofixRunning == true,
             paneID: id,

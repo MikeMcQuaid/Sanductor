@@ -88,6 +88,7 @@ public extension SessionService {
         command: String,
         probed version: String? = nil,
         attributionArguments: String? = nil,
+        repositoryToken: RepositoryTokenDelivery? = nil,
     ) async throws {
         let agent = agentKind(of: sessionName)
         await progress("Closing any previous session")
@@ -115,8 +116,17 @@ public extension SessionService {
         let arguments = attributionArguments ?? store.load().arguments[sessionName] ?? ""
         let attribution = (agent?.rawValue ?? "") + " " + arguments
         let environment = (paths.sanductorDirectory + "/agent-environment.sh").shellQuoted
-        let setup = "export SANDUCTOR_WORKTREE_AGENT=" + attribution.shellQuoted + "; . " + environment
-        try await herdr.newSession(name: sessionName, directory: directory, command: command, setup: setup)
+        let setup = "unset GH_TOKEN GITHUB_TOKEN; export SANDUCTOR_WORKTREE_AGENT="
+            + attribution.shellQuoted + "; . " + environment
+        if let repositoryToken {
+            try await repositoryToken.withEnvironment(in: paths.sharedWorkspace, for: herdr) { env, send in
+                try await herdr.newSession(
+                    name: sessionName, directory: directory, command: command, setup: setup + "; " + env, onRun: send,
+                )
+            }
+        } else {
+            try await herdr.newSession(name: sessionName, directory: directory, command: command, setup: setup)
+        }
     }
 
     /// Asks the agent's CLI what version it is and remembers it
