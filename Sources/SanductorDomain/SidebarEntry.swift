@@ -15,12 +15,14 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
         // swiftlint:disable:next discouraged_optional_boolean - Older projections lack this Git reading.
         hasUnpushedCommits: Bool? = nil,
         isAutofixRunning: Bool = false,
+        feedbackPhase: FeedbackLoopPhase? = nil,
         paneID: String? = nil,
         transcriptPath: String? = nil,
     ) {
         self.lastEventAt = lastEventAt
         self.hasUnpushedCommits = hasUnpushedCommits
-        self.isAutofixRunning = isAutofixRunning ? true : nil
+        self.isAutofixRunning = (feedbackPhase.map { $0 != .off } ?? isAutofixRunning) ? true : nil
+        publishedPhase = feedbackPhase?.rawValue
         self.paneID = paneID
         self.transcriptPath = transcriptPath
         self.target = target
@@ -60,6 +62,11 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
     /// Only position and height are published. Older snapshots omit them.
     public let stackStanding: StackStanding?
 
+    /// Old hosts publish only the running flag. A newer phase can fall back to it too.
+    public var feedbackPhase: FeedbackLoopPhase? {
+        publishedPhase.flatMap(FeedbackLoopPhase.init(rawValue:)) ?? (isAutofixRunning == true ? .watching : nil)
+    }
+
     public var status: SidebarStatus {
         workflowStatus.flatMap(SidebarStatus.init(rawValue:)) ?? legacyStatus
     }
@@ -70,6 +77,7 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
     // swiftlint:disable explicit_enum_raw_value
     private enum CodingKeys: String, CodingKey {
         case target
+        case publishedPhase = "feedbackPhase"
         case isAutofixRunning
         case paneID
         case transcriptPath
@@ -88,4 +96,5 @@ public struct SidebarEntry: Codable, Equatable, Sendable {
     // Older phones decode every entry as a closed enum and reject an entire sidebar with an unfamiliar case.
     private let legacyStatus: SidebarStatus
     private let workflowStatus: String?
+    private let publishedPhase: String?
 }

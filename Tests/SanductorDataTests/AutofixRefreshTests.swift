@@ -1,10 +1,42 @@
 import Foundation
 @testable import SanductorData
+import Synchronization
 import Testing
 
 // MARK: - AutofixRefreshTests
 
 struct AutofixRefreshTests {
+    @Test
+    func `threads share fix checks only within one refresh`() async throws {
+        let fixture = try AutofixFixture()
+        defer { try? FileManager.default.removeItem(atPath: fixture.directory) }
+        let fixes = ["one": "first", "two": "first", "three": "later", "four": "later"]
+        fixture.store.update { metadata in
+            for (id, fix) in fixes {
+                metadata.pullRequestAutomation[AutofixFixture.key]?.resolutions[id] = .init(
+                    head: "head", commentID: "comment", fixCommit: fix,
+                )
+            }
+        }
+        await fixture.update { state in
+            state.head = "published"
+            state.freshHead = "published"
+            state.comments = fixes.keys.map { AutofixFixture.thread($0) }
+        }
+        let checks = Mutex<[String]>([])
+        var driver = await fixture.driver()
+        driver.containsFix = { _, fix, head in
+            checks.withLock { $0.append(fix + "/" + head) }
+            return fix == "first"
+        }
+        let coordinator = AutofixCoordinator()
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        #expect(checks.withLock { $0.sorted() } == ["first/published", "later/published"])
+        #expect(await fixture.state.resolutions.sorted() == ["one", "two"])
+        await coordinator.refresh(store: fixture.store, driver: driver)
+        #expect(checks.withLock { $0.sorted() } == ["first/published", "later/published", "later/published"])
+    }
+
     @Test
     func `slow automation leaves the shared refresh free and coalesces repeated passes`() async throws {
         let fixture = try AutofixFixture()

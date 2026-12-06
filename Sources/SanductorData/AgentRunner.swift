@@ -16,7 +16,7 @@ public protocol AgentRunner: Sendable {
     func authenticationCommand(paths: WorkspacePaths) -> String?
 
     /// Reads account usage inside the sandbox without exposing credentials.
-    var quotaCommand: String? { get }
+    func quotaCommand(version: String?) -> String?
 
     /// Normalises the provider's usage response into displayable allowances.
     func parseQuota(_ data: Data) throws -> [AgentQuota]

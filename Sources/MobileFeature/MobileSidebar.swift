@@ -173,10 +173,9 @@
                     }
                     Text(session.branch).font(nameStyle.font).lineLimit(1)
                     Spacer(minLength: 0)
-                    if entry?.isAutofixRunning == true {
-                        FeedbackLoopIcon(isRunning: true)
+                    if let phase = entry?.feedbackPhase, phase != .off {
+                        FeedbackLoopIcon(phase: phase)
                             .interfaceFont(.caption)
-                            .accessibilityLabel("Autofix running")
                     }
                 }
                 .foregroundStyle(.primary)

@@ -3,10 +3,15 @@ import SanductorDomain
 
 public extension SessionService {
     /// Coalesces automation beside the dashboard refresh, including herdr state changes.
-    func refreshPullRequestAutomation(groups: [RepositoryGroup]) async -> Bool {
+    func refreshPullRequestAutomation(
+        groups: [RepositoryGroup], changed: (@Sendable () async -> Void)? = nil,
+    ) async -> Bool {
         await feedbackCollector.start("autofix") {
-            await autofixCoordinator.refresh(store: store, driver: automationDriver(groups: groups))
+            var driver = automationDriver(groups: groups)
+            driver.feedbackChanged = changed
+            await autofixCoordinator.refresh(store: store, driver: driver)
         }
+        await refreshPinnedDescriptions()
         await feedbackCollector.start("prompt-cleanup", minimumInterval: RefreshCadence.promptCleanupSeconds) {
             await cleanPromptFiles()
         }

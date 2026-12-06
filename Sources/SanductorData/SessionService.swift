@@ -46,6 +46,7 @@ public struct SessionService: Sendable {
         progress: @escaping LaunchReporter = silentLaunchReporter,
     ) {
         self.paths = paths
+        codexIndex = CodexTranscriptIndex(root: paths.sandboxHome + "/.codex/sessions")
         self.git = git
         self.herdr = herdr
         self.github = github
@@ -108,16 +109,14 @@ public struct SessionService: Sendable {
     ) async throws -> String {
         // The version probe costs a sandbox launch of its own, so it
         // runs beside the naming and the worktree rather than in
-        // front of the agent. Structured, so a worktree that fails
-        // takes the probe with it, and after the quarantine is
-        // cleared, since Gatekeeper kills the probe on an install
-        // Homebrew left quarantined just as it would the agent.
+        // front of the agent. Clear quarantine before probing so
+        // Gatekeeper will allow a newly installed CLI to start.
         let token = try await repositoryToken(for: options, at: repository.path)
         let prepared = try await preparePrompt(prompt, composing: composing)
         try validate(options, for: agent)
         await clearQuarantine(for: agent)
         async let probed = probeVersion(of: agent)
-        await progress("Naming the branch from the prompt, and asking the CLI its version beside it")
+        await progress("Naming the branch from the prompt and checking the installed agent version")
         let name = await branchName(for: prepared.template)
         await progress("Creating the worktree for `" + name + "`")
         let slot = try await createWorktree(repository: repository, named: name, base: baseBranch)
@@ -148,8 +147,11 @@ public struct SessionService: Sendable {
     static let searchFieldSplits = 2
 
     /// Finds Codex conversations by their embedded working
-    /// directory; stateless, so no init parameter is needed.
-    let codexIndex: CodexTranscriptIndex = .init()
+    /// directory, sharing one index across all copies of this service.
+    let codexIndex: CodexTranscriptIndex
+    let refReads: SharedReads<String, Never> = .init()
+    let stackReads: SharedReads<BranchStack, Never> = .init()
+    let stackFactReads: SharedReads<StackFacts, Never> = .init()
 
     /// Names branches from prompts on device.
     let summariser: FoundationModelClient
@@ -162,6 +164,7 @@ public struct SessionService: Sendable {
     let transcripts: TranscriptReader
     let spool: EventSpool
     let store: MetadataStore
+    let agentVersions: AgentVersions = .init()
     let runners: [any AgentRunner]
     let processes: any ProcessRunner
     let launcher: SandvaultLauncher

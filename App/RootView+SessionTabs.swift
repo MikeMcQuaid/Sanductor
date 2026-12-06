@@ -300,9 +300,7 @@ extension RootView {
         }
     }
 
-    /// The activity glyph beside the mark, the sidebar's vocabulary
-    /// at strip size; only working moves, because only working is
-    /// happening right now.
+    /// The sidebar's activity glyph at strip size.
     @ViewBuilder
     private func stateGlyph(for session: AgentSession) -> some View {
         switch (session.status, session.activity) {
@@ -315,7 +313,6 @@ extension RootView {
         case (.running, .working):
             Image(systemName: "play.circle.fill")
                 .foregroundStyle(.green)
-                .symbolEffect(.pulse)
                 .accessibilityLabel("Working")
                 .hoverHelp("The agent is working on its turn")
 

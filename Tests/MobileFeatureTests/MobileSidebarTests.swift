@@ -1,3 +1,4 @@
+import Foundation
 @testable import MobileFeature
 import SanductorDomain
 import SanductorRemote
@@ -40,8 +41,43 @@ struct MobileSidebarTests {
         #expect(session.sidebarEntry(in: sidebar)?.pullRequest == (branch == "work" ? pullRequest : nil))
         #expect(session.sidebarEntry(in: sidebar)?.stackStanding == (branch == "work"
                 ? StackStanding(position: 2, height: 3) : nil))
-        #expect((session.sidebarEntry(in: sidebar)?.isAutofixRunning == true) == (branch == "work"))
+        #expect(session.sidebarEntry(in: sidebar)?.feedbackPhase == (branch == "work" ? .watching : nil))
         #expect(session.sidebarEntry(in: [])?.pullRequest == nil)
+    }
+
+    @Test(arguments: [FeedbackLoopPhase?.none, .watching, .preparing, .fixing, .off])
+    func `phone keeps the host phase and recognises an older running loop`(phase: FeedbackLoopPhase?) {
+        let entry = SidebarEntry(
+            target: SidebarTarget(repository: "repo", repositoryPath: "/repo", branch: "work", path: "/tree"),
+            status: .idleAgent,
+            activity: .working,
+            block: nil,
+            isAutofixRunning: phase == nil,
+            feedbackPhase: phase,
+        )
+        let sidebar = [SidebarRepository(name: "repo", owner: nil, worktrees: ["/tree"], entries: [entry])]
+        let session = MobileSession(
+            id: "pane",
+            name: "agent",
+            repository: "repo",
+            branch: "work",
+            agent: .codexCLI,
+            activity: .working,
+            directory: "/tree",
+        )
+        let projected = session.sidebarEntry(in: sidebar)
+        #expect(projected?.feedbackPhase == (phase ?? .watching))
+        #expect((projected?.isAutofixRunning == true) == (phase != .off))
+    }
+
+    @Test
+    func `a future host phase leaves the session browsable on an older phone`() throws {
+        let wire = """
+        {"target":{"repository":"repo","repositoryPath":"/repo","branch":"work","path":"/tree"},
+         "status":"Working","isAutofixRunning":true,"feedbackPhase":"A future phase"}
+        """
+        let entry = try JSONDecoder().decode(SidebarEntry.self, from: Data(wire.utf8))
+        #expect(entry.feedbackPhase == .watching)
     }
 
     @Test

@@ -224,11 +224,18 @@ public extension DashboardModel {
         if isStatusMode {
             startStatusDetailsRefresh()
         }
-        if await service.refreshPullRequestAutomation(groups: groups) {
-            UtilityTabTarget.pullRequestCacheChanged()
-        }
+        await refreshFeedback()
         cacheSidebar(groups)
         notifyFeedbackChanges()
+    }
+
+    private func refreshFeedback() async {
+        if await service.refreshPullRequestAutomation(groups: groups, changed: { @MainActor [weak self] in
+            self?.pullRequestCacheDidChange()
+            UtilityTabTarget.resolutionMarksChanged()
+        }) {
+            UtilityTabTarget.pullRequestCacheChanged()
+        }
     }
 
     /// Asks about one repository now, however recently the poll last

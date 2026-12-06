@@ -55,7 +55,7 @@ extension SessionService {
                     } else if second.branch == checkedOut {
                         first.forkCommit
                     } else {
-                        await git.mergeBase(first.branch, second.branch, worktreePath: worktreePath)
+                        await git.mergeBase(first.tipCommit, second.tipCommit, worktreePath: worktreePath)
                     }
             }
         }

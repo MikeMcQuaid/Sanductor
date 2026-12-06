@@ -4,6 +4,15 @@ extension AgentRunner {
         nil
     }
 
+    func binaryDirectories(in paths: WorkspacePaths) -> [String] {
+        let installed = [paths.sandboxHome + "/.local/bin"] + Quarantine.homebrewBinaries
+        guard kind == .codexCLI else {
+            return installed
+        }
+
+        return [paths.userTemplateDirectory + "/.local/bin", paths.userTemplateDirectory + "/bin"] + installed
+    }
+
     func authenticationCommand(directories: [String], arguments: [String]) -> String {
         // Braces keep sudo's login shell from expanding these variables before the probe runs.
         "probe_found=false; for binary in "
@@ -21,7 +30,7 @@ extension ClaudeCodeRunner {
     /// Reads only local sign-in state, without invoking sandvault's installing wrapper.
     public func authenticationCommand(paths: WorkspacePaths) -> String? {
         "export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; " + authenticationCommand(
-            directories: [paths.sandboxHome + "/.local/bin"] + Quarantine.homebrewBinaries,
+            directories: binaryDirectories(in: paths),
             arguments: ["auth", "status"],
         )
     }
@@ -35,12 +44,6 @@ extension ClaudeCodeRunner {
 public extension CodexRunner {
     /// Matches sandvault's preference for staged or native binaries over Homebrew.
     func authenticationCommand(paths: WorkspacePaths) -> String? {
-        authenticationCommand(
-            directories: [
-                paths.userTemplateDirectory + "/.local/bin", paths.userTemplateDirectory + "/bin",
-                paths.sandboxHome + "/.local/bin",
-            ] + Quarantine.homebrewBinaries,
-            arguments: ["login", "status"],
-        )
+        authenticationCommand(directories: binaryDirectories(in: paths), arguments: ["login", "status"])
     }
 }

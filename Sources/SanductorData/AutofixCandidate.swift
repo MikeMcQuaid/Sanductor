@@ -10,6 +10,10 @@ struct AutofixCandidate: Equatable {
     let threads: [String: PendingThreadResolution]
     var rebase: AutofixRebase?
 
+    var remoteThreadIDs: Set<String> {
+        Set(threads.keys).subtracting(localThreadIDs)
+    }
+
     static func combine(_ candidates: [Self]) -> Self? {
         guard candidates.isEmpty == false else {
             return nil
@@ -70,28 +74,43 @@ struct AutofixCandidate: Equatable {
         return combine([head, group].compactMap(\.self))
     }
 
-    static func localReview(_ review: LocalReview, head: String, state: PullRequestAutomation) -> Self? {
+    static func localReview(_ original: LocalReview, head: String, state: PullRequestAutomation) -> Self? {
+        var review = original
         let event = "local:" + (review.runID ?? review.revision + ":" + review.snapshot)
-        guard state.autofixLocalReviews, state.handledEvents.contains(event) == false,
-              let prompt = review.prompt(includesGuidance: false)
-        else {
+        guard state.autofixLocalReviews, state.handledEvents.contains(event) == false else {
+            return nil
+        }
+
+        var findings: Set = [event]
+        review.threads = review.threads.filter { thread in
+            guard thread.isResolved == false else {
+                return false
+            }
+
+            let finding = "finding:" + review.revision + ":" + LocalReviewInput.fingerprint(thread.asText)
+            guard state.handledEvents.contains(finding) == false else {
+                return false
+            }
+
+            return findings.insert(finding).inserted
+        }
+        guard let prompt = review.prompt(includesGuidance: false) else {
             return nil
         }
 
         return Self(
-            counts: [.localReview: review.remaining],
+            counts: [.localReview: review.threads.count],
             sources: [.localReview],
-            events: [event],
+            events: findings,
             text: BuiltInPrompt.findingIDs.render([
                 "feedback": prompt,
                 "identifiers": review.threads
-                    .filter { $0.isResolved == false }
                     .lazy
                     .map { $0.id + ": " + $0.asText }
                     .joined(separator: "\n\n"),
             ]),
-            localThreadIDs: Set(review.threads.filter { $0.isResolved == false }.map(\.id)),
-            threads: Dictionary(uniqueKeysWithValues: review.threads.filter { $0.isResolved == false }.map { thread in
+            localThreadIDs: Set(review.threads.map(\.id)),
+            threads: Dictionary(uniqueKeysWithValues: review.threads.map { thread in
                 (thread.id, PendingThreadResolution(head: head, commentID: review.runID ?? review.revision))
             }),
         )
@@ -136,7 +155,7 @@ struct AutofixCandidate: Equatable {
             marks[thread.resolveID] = PendingThreadResolution(head: head, commentID: latest)
             sections.append("Thread " + thread.resolveID + " in " + thread.path
                 + (thread.line.map { ":" + String($0) } ?? "") + "\n"
-                + eligible.lazy.map { ReviewCopy.text($0) }.joined(separator: "\n"))
+                + comments.lazy.map { ReviewCopy.text($0) }.joined(separator: "\n"))
         }
         guard commentEvents.isEmpty == false else {
             return nil

@@ -4,7 +4,7 @@ import Testing
 
 struct AgentQuotaRequestTests {
     @Test(arguments: [
-        ("2.1.325 (Claude Code)", String?.some("claude-cli/2.1.325 (external, cli)")),
+        ("2.1.325", String?.some("claude-cli/2.1.325 (external, cli)")),
         ("", nil),
         ("unexpected", nil),
         ("2.1.325\nheader = \"X-Injected: yes\"", nil),
@@ -12,14 +12,14 @@ struct AgentQuotaRequestTests {
     func `claude quota uses the installed client identity`(version: String, agent: String?) async throws {
         let root = try TestSupport.temporaryDirectory("claude-quota-request")
         defer { try? FileManager.default.removeItem(atPath: root) }
-        let payload = try #require(ClaudeCodeRunner().quotaCommand)
+        let payload = try #require(ClaudeCodeRunner().quotaCommand(version: version))
             .replacing("/usr/bin/security", with: "quota_security")
             .replacing("/usr/bin/plutil", with: "quota_token_fixture")
             .replacing("/usr/bin/curl", with: "quota_curl")
+        #expect(payload.contains("claude --version") == false)
         let result = try await TestSupport.run(TestSupport.sudoLoginArguments([
             "/bin/zsh", "-fc",
-            "claude() { printf '%s' " + version.shellQuoted + "; return " + (version.isEmpty ? "1" : "0") + "; }; "
-                + "quota_security() { return 1; }; "
+            "quota_security() { return 1; }; "
                 + "quota_token_fixture() { printf '%s' 'test-secret'; }; "
                 + "quota_curl() { printf '%s\\n' \"${@}\"; /bin/cat > " + (root + "/stdin").shellQuoted
                 + "; }; " + payload,

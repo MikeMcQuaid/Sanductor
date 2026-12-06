@@ -1,6 +1,7 @@
 import Foundation
 @testable import SanductorData
 import SanductorDomain
+import Synchronization
 import Testing
 
 /// Exercises the Codex session index against fixture rollout files,
@@ -8,6 +9,47 @@ import Testing
 /// though nothing on disk is keyed by working directory.
 struct CodexTranscriptIndexTests {
     // MARK: Internal
+
+    @Test
+    func `worktrees arriving during a slow scan share the completed listing`() async throws {
+        let root = try TestSupport.temporaryDirectory("shared-codex-index")
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for id in ["one", "two"] {
+            try write(to: root + "/" + id + ".jsonl", cwd: "/" + id, id: id, message: id, modifiedAt: 1)
+        }
+        let scans = Mutex(0)
+        let index = CodexTranscriptIndex(root: root) { path in
+            scans.withLock { $0 += 1 }
+            Thread.sleep(forTimeInterval: 1.1)
+            return FileManager.default.enumerator(atPath: path)
+        }
+        async let first = index.sessions(workingDirectory: "/one")
+        async let second = index.sessions(workingDirectory: "/two")
+        #expect(await first.map(\.id) == ["one"])
+        #expect(await second.map(\.id) == ["two"])
+        #expect(scans.withLock { $0 } == 1)
+    }
+
+    @Test
+    func `the next scan includes created edited and removed rollouts`() async throws {
+        let root = try TestSupport.temporaryDirectory("codex-index-refresh")
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let index = CodexTranscriptIndex(root: root)
+        let edited = root + "/edited.jsonl"
+        let removed = root + "/removed.jsonl"
+        try write(to: edited, cwd: "/one", id: "first", message: "before", modifiedAt: 1)
+        try write(to: removed, cwd: "/one", id: "removed", message: "remove", modifiedAt: 2)
+        #expect(await index.sessions(workingDirectory: "/one").count == 2)
+        try FileManager.default.removeItem(atPath: removed)
+        try write(to: edited, cwd: "/two", id: "second", message: "after", modifiedAt: 1)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1.5)], ofItemAtPath: edited,
+        )
+        try write(to: root + "/new.jsonl", cwd: "/one", id: "new", message: "created", modifiedAt: 3)
+        try await Task.sleep(for: .milliseconds(1_100))
+        #expect(await index.sessions(workingDirectory: "/one").map(\.resumeID) == ["new"])
+        #expect(await index.sessions(workingDirectory: "/two").first?.title == "after")
+    }
 
     @Test
     func `head decoding survives a cut inside a multi-byte character`() {
@@ -22,7 +64,7 @@ struct CodexTranscriptIndexTests {
     }
 
     @Test
-    func `indexes sessions by their embedded working directory`() throws {
+    func `indexes sessions by their embedded working directory`() async throws {
         let root = try TestSupport.temporaryDirectory("codex-index")
         defer { try? FileManager.default.removeItem(atPath: root) }
         let day = root + "/2026/08/12"
@@ -57,7 +99,7 @@ struct CodexTranscriptIndexTests {
             #"{"cwd":"/worktrees/one","id":"session-new","thread_source":"subagent"}}"#
         try (subagent + "\n").write(toFile: day + "/rollout-subagent.jsonl", atomically: true, encoding: .utf8)
 
-        let sessions = CodexTranscriptIndex().sessions(inRoot: root, workingDirectory: "/worktrees/one")
+        let sessions = await CodexTranscriptIndex(root: root).sessions(workingDirectory: "/worktrees/one")
         // The file stem is the row identity; the embedded session id
         // is what resume passes to Codex.
         #expect(sessions.map(\.id) == ["rollout-newer", "rollout-older"])
@@ -67,7 +109,7 @@ struct CodexTranscriptIndexTests {
     }
 
     @Test
-    func `titles current-generation rollouts by the typed prompt`() throws {
+    func `titles current-generation rollouts by the typed prompt`() async throws {
         let root = try TestSupport.temporaryDirectory("codex-index-current")
         defer { try? FileManager.default.removeItem(atPath: root) }
         let day = root + "/2026/08/12"
@@ -83,7 +125,7 @@ struct CodexTranscriptIndexTests {
         """
         try (current + "\n").write(toFile: day + "/rollout-current.jsonl", atomically: true, encoding: .utf8)
 
-        let sessions = CodexTranscriptIndex().sessions(inRoot: root, workingDirectory: "/worktrees/three")
+        let sessions = await CodexTranscriptIndex(root: root).sessions(workingDirectory: "/worktrees/three")
         #expect(sessions.map(\.id) == ["rollout-current"])
         #expect(sessions.map(\.resumeID) == ["session-current"])
         #expect(sessions.first?.title == "ship the feature")

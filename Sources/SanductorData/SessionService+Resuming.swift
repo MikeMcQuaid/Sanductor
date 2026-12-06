@@ -52,7 +52,7 @@ extension SessionService {
         )
         let agentRunner = runner(for: past.agent)
         var commands = [agentRunner.resumeCommand(resumeID: past.resumeID, extraArguments: "")]
-        commands += resumeCommands(
+        commands += await resumeCommands(
             sessionName: sessionName,
             agent: past.agent,
             worktreePath: worktree.path,
@@ -158,7 +158,7 @@ extension SessionService {
     /// conversation is about to be relied on or left behind, since
     /// those are the moments it is worth having a copy of.
     func backUpConversation(of worktree: Worktree) async {
-        guard let newest = sessionsInDirectories(of: worktree.path, liveSession: nil).first else {
+        guard let newest = await sessionsInDirectories(of: worktree.path, liveSession: nil).first else {
             return
         }
 
@@ -202,7 +202,7 @@ extension SessionService {
     /// transcripts still name, then a fresh one. Relaunching with
     /// the original prompt is deliberately not among them: it would
     /// re-run the whole task against an already changed worktree.
-    func resumeCommands(sessionName: String, agent: AgentKind, worktreePath: String) -> [String] {
+    func resumeCommands(sessionName: String, agent: AgentKind, worktreePath: String) async -> [String] {
         let metadata = store.load()
         let arguments = metadata.arguments[sessionName] ?? ""
         let agentRunner = runner(for: agent)
@@ -210,8 +210,7 @@ extension SessionService {
         if let resumeID = metadata.resumeIDs[sessionName] {
             commands.append(agentRunner.resumeCommand(resumeID: resumeID, extraArguments: arguments))
         }
-        let past = sessionsInDirectories(of: worktreePath, liveSession: nil)
-            .filter { $0.agent == agent }
+        let past = await sessionsInDirectories(of: worktreePath, liveSession: nil, agent: agent)
             .prefix(Self.transcriptAttempts)
             .map { agentRunner.resumeCommand(resumeID: $0.resumeID, extraArguments: arguments) }
         commands += past.filter { commands.contains($0) == false }

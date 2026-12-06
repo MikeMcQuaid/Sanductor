@@ -13,7 +13,12 @@ struct SessionNavigationTests {
     struct Fixture {
         // MARK: Lifecycle
 
-        init(runner: any ProcessRunner = EmptyRunner(), agents: [any AgentRunner] = []) {
+        init(
+            runner: any ProcessRunner = EmptyRunner(),
+            agents: [any AgentRunner] = [],
+            root: String = FileManager.default.currentDirectoryPath + "/.test-scratch/navigation-" + UUID().uuidString,
+        ) {
+            self.root = root
             let paths = WorkspacePaths(
                 hostUser: "test",
                 sharedWorkspace: root + "/shared",
@@ -52,23 +57,16 @@ struct SessionNavigationTests {
             service.readRepositoryToken = { _ in nil }
             model = DashboardModel(service: service, store: store, github: github)
             repository = Repository(name: "repo", path: paths.repositoriesDirectory + "/repo")
-            let item = WorktreeItem(
-                worktree: Worktree(
-                    repositoryName: repository.name,
-                    repositoryPath: repository.path,
-                    branch: "main",
-                    path: repository.path,
-                ),
-                session: nil,
-                isDirty: false,
-                aheadOfUpstream: nil,
+            let worktree = Worktree(
+                repositoryName: repository.name, repositoryPath: repository.path, branch: "main", path: repository.path,
             )
+            let item = WorktreeItem(worktree: worktree, session: nil, isDirty: false, aheadOfUpstream: nil)
             model.groups = [RepositoryGroup(repository: repository, items: [item])]
         }
 
         // MARK: Internal
 
-        let root = FileManager.default.currentDirectoryPath + "/.test-scratch/navigation-" + UUID().uuidString
+        let root: String
         let model: DashboardModel
         let repository: Repository
 

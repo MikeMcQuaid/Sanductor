@@ -1,9 +1,21 @@
 import Foundation
 @testable import SanductorData
+import SanductorDomain
 import Testing
 
 /// Pins the account responses independently of the changing live services.
 struct AgentQuotaTests {
+    @Test(arguments: AgentKind.allCases)
+    func `cold quota requests go straight to the bounded quota command`(agent: AgentKind) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let runner = RecordingRunner()
+        let service = world.service(herdr: world.herdr, processes: runner)
+        _ = try? await service.quota(for: agent)
+        #expect(runner.commands.count == 1)
+        #expect(runner.commands.first?.last?.contains("alarm") == true)
+    }
+
     @Test
     func `claude's structured limits include total and Fable without double counting legacy fields`() throws {
         let quotas = try ClaudeCodeRunner().parseQuota(Data(#"""

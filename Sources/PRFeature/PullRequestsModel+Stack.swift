@@ -359,20 +359,19 @@ extension PullRequestsModel {
         stack.stackingBlocker == nil && isStackLinked && isStackBelowReady
     }
 
-    /// The listed entry's own commits as a git range, nil for a
-    /// branch on its own, whose range is the default branch's.
     var listedRange: String? {
-        guard let listed = listedBranch else {
-            return nil
-        }
+        listedBranch.map(listedRange(through:))
+    }
 
+    /// The listed entry's own commits up to a branch or a specific published head.
+    func listedRange(through ref: String) -> String {
         // A stack entry's span runs from the branch below it; a
         // branch on its own, the bottom of a stack included, from
         // the default branch. Either way it is the listed branch's
         // span, never the checked-out one's, which is what
         // `origin/HEAD..HEAD` would have described. The symbolic
         // form makes the service resolve the fork point.
-        return (listedParent ?? "origin/HEAD") + ".." + listed
+        (listedParent ?? "origin/HEAD") + ".." + ref
     }
 
     /// Whether the store's cached listing shows an open pull request

@@ -28,21 +28,26 @@ extension DashboardModel {
         )
     }
 
-    func discoverModels(ifFilesChanged: Bool = false) async {
-        let filesStamp = service.modelFilesStamp()
-        if ifFilesChanged, modelFilesStamp == filesStamp {
-            return
-        }
+    func discoverModels(retryingFailures: Bool = true) async {
         guard isDiscoveringModels == false else {
             return
         }
 
-        modelFilesStamp = filesStamp
-        isDiscoveringModels = true
-
         let known = store.load()
+        let changed = AgentKind.allCases
+            .map { (agent: $0, stamp: service.installationStamp(for: $0)) }
+            .filter { agent, stamp in
+                modelInstallations[agent] != stamp || (retryingFailures
+                    && (known.modelCatalogues[agent.rawValue] == nil || reportedModelDiscoveryFailures.contains(agent)))
+            }
+        guard changed.isEmpty == false else {
+            return
+        }
+
+        isDiscoveringModels = true
         await withDiscardingTaskGroup { tasks in
-            for agent in AgentKind.allCases {
+            for (agent, stamp) in changed {
+                modelInstallations[agent] = stamp
                 tasks.addTask {
                     await self.refreshModels(for: agent, known: known)
                 }
@@ -50,13 +55,11 @@ extension DashboardModel {
         }
         isDiscoveringModels = false
         publishSessionChoices()
-        if service.modelFilesStamp() != filesStamp {
-            await discoverModels(ifFilesChanged: true)
-        }
+        // An upgrade can arrive while the previous listing is in flight.
+        await discoverModels(retryingFailures: false)
     }
 
-    /// Asks one CLI its models when its stamp moved. Uninstalled
-    /// agents and failures already reported get one quiet try.
+    /// Refreshes one catalogue. Uninstalled agents and failures already reported get one quiet try.
     private func refreshModels(for agent: AgentKind, known: AppMetadata) async {
         let stamp = await service.modelListingStamp(for: agent)
         // Kept empty: a failed probe leaves the stamp leading with "#".
@@ -209,32 +212,26 @@ extension DashboardModel {
         publishSidebar(real)
     }
 
-    private func publishSidebar(_ real: [RepositoryGroup]) {
-        let sidebar = real.map { group in
+    /// Refreshes the Mac rows and iPhone snapshot from the shared PR and Autofix state.
+    public func pullRequestCacheDidChange() {
+        pullRequestCacheGeneration += 1
+        // The first live listing supplies the pane IDs missing from the launch cache.
+        if publishedSidebar.isEmpty == false {
+            publishSidebar(groups)
+        }
+    }
+
+    private func publishSidebar(_ groups: [RepositoryGroup]) {
+        let sidebar = groups.map { group in
             let hidden = isWorkHidden(group.repository)
             let items = hidden ? [] : group.items.filter { item in
-                item.worktree.isHostDirectory == false && item.session?.paneID != nil
+                item.isPlaceholder == false && item.worktree.isHostDirectory == false && item.session?.paneID != nil
             }
             return SidebarRepository(
                 name: group.repository.name,
                 owner: group.repository.owner,
                 worktrees: items.map(\.worktree.path),
-                entries: items.map { item in
-                    let state = sidebarState(for: item)
-                    return SidebarEntry(
-                        target: SidebarTarget(item.worktree),
-                        status: state.status,
-                        activity: item.session?.activity,
-                        block: block(for: item),
-                        pullRequest: pullRequest(for: item).map(SidebarPullRequest.init),
-                        stackStanding: stackStanding(for: item),
-                        lastEventAt: state.date,
-                        hasUnpushedCommits: state.needsPush,
-                        isAutofixRunning: feedbackStatus(for: item) != nil,
-                        paneID: item.session?.paneID,
-                        transcriptPath: item.session?.transcriptPath,
-                    )
-                },
+                entries: items.map(sidebarEntry),
                 lastActivityAt: SessionService.repositoryActivity(of: group),
                 fullName: group.repository.fullName,
                 defaultBranch: group.defaultBranch,
@@ -244,5 +241,23 @@ extension DashboardModel {
         if sidebar != publishedSidebar, service.publishSidebar(sidebar) {
             publishedSidebar = sidebar
         }
+    }
+
+    private func sidebarEntry(_ item: WorktreeItem) -> SidebarEntry {
+        let feedback = feedbackLoop(for: item)
+        let state = sidebarState(for: item)
+        return SidebarEntry(
+            target: SidebarTarget(item.worktree),
+            status: state.status,
+            activity: item.session?.activity,
+            block: block(for: item),
+            pullRequest: pullRequest(for: item).map(SidebarPullRequest.init),
+            stackStanding: stackStanding(for: item),
+            lastEventAt: state.date,
+            hasUnpushedCommits: state.needsPush,
+            feedbackPhase: feedback?.feedbackPhase,
+            paneID: item.session?.paneID,
+            transcriptPath: item.session?.transcriptPath,
+        )
     }
 }

@@ -1,4 +1,6 @@
+import SanductorData
 import SanductorDomain
+import TerminalUI
 
 /// Editing an open pull request's title and body in the creation
 /// form: the same fields, the same drafting from the commits and the
@@ -33,7 +35,10 @@ extension PullRequestsModel {
             .contains { $0.number == selected.number } == true
     }
 
-    func resetFromSingleCommit(number: Int) async -> Bool {
+    func resetFromSingleCommit(number: Int, togglePin: Bool = false) async -> Bool {
+        if togglePin, let selected, selected.number == number, isResetPinned(selected) {
+            return setDescriptionPin(nil, summary: selected)
+        }
         guard canResetFromSingleCommit, selected?.number == number, let worktree = listedWorktree,
               isEditing == false, isOpening == false, isBranchActionRunning == false
         else {
@@ -43,9 +48,18 @@ extension PullRequestsModel {
         isOpening = true
         defer { isOpening = false }
         let range = listedRange
-        let messages = await fetchCommitMessages(worktree, range)
-        guard await refreshCommitCount() == 1, canResetFromSingleCommit, range == listedRange,
-              let selected, selected.number == number
+        let head = togglePin ? selected?.headCommit : nil
+        if togglePin {
+            guard let head, await fetchTipCommit(worktree) == head else {
+                report("To pin the description, bring the local branch up to date with the published PR head.")
+                return false
+            }
+        }
+        let commitRange = head.map(listedRange(through:)) ?? range
+        let messages = await fetchCommitMessages(worktree, commitRange)
+        let count = head == nil ? await refreshCommitCount() : await fetchCommitCount(worktree, commitRange)
+        guard count == 1, canResetFromSingleCommit, range == listedRange,
+              let selected, selected.number == number, head == nil || selected.headCommit == head
         else {
             return true
         }
@@ -54,16 +68,38 @@ extension PullRequestsModel {
             return false
         }
 
-        let description = Self.description(splitFromMessage: message)
-        let template = Self.splitTemplate(from: selected.body ?? "", template: originalTemplate)?.template
-        guard hasTemplate == false || template != nil else {
-            report("Could not locate the repository template in PR #" + String(number) + ". Review it in Edit PR.")
+        let template = originalTemplate
+        do {
+            let text = try PullRequestFormDraft.resetText(message: message, summary: selected, template: template)
+            guard await saveEdits(to: selected, title: text.title, body: text.body) else {
+                return false
+            }
+
+            if let head {
+                let pin = PinnedDescription(worktreePath: worktree.path, head: head, template: template)
+                return setDescriptionPin(pin, summary: selected)
+            }
+            return true
+        } catch {
+            report(error.localizedDescription)
             return false
         }
+    }
 
-        return await saveEdits(
-            to: selected, title: description.title, body: Self.joined(body: description.body, template: template ?? ""),
-        )
+    func isResetPinned(_ summary: PullRequestSummary) -> Bool {
+        store.load().pullRequestAutomation[PullRequestAutomation.key(for: summary.url)]?.pinnedDescription != nil
+    }
+
+    private func setDescriptionPin(_ pin: PinnedDescription?, summary: PullRequestSummary) -> Bool {
+        do {
+            try pullRequests
+                .updateAutomation(repositoryPath: repository.path, summary: summary) { $0.pinnedDescription = pin }
+            UtilityTabTarget.resolutionMarksChanged()
+            return true
+        } catch {
+            report(error.localizedDescription)
+            return false
+        }
     }
 
     /// Puts the selected pull request's title and body in the form,
@@ -80,7 +116,10 @@ extension PullRequestsModel {
         editingNumber = selected.number
         loadingDraft = true
         prTitle = selected.title
-        let split = hasTemplate ? Self.splitTemplate(from: selected.body ?? "", template: originalTemplate) : nil
+        let split = hasTemplate ? PullRequestFormDraft.splitTemplate(
+            from: selected.body ?? "",
+            template: originalTemplate,
+        ) : nil
         editingSplitsTemplate = split != nil
         prBody = split?.body ?? selected.body ?? ""
         prTemplate = split?.template ?? ""
@@ -96,41 +135,6 @@ extension PullRequestsModel {
         editingSplitsTemplate = false
     }
 
-    /// The body as it was opened, taken apart again: what was
-    /// written, then the template after an empty line. The template
-    /// is found by its first line, since ticking its boxes and
-    /// filling its sections leaves the rest of it changed, at the
-    /// last place that whole line matches: the template was appended
-    /// after the words, so a description using the same heading
-    /// itself keeps it. Repeated separators are counted back from
-    /// the last match, keeping edited sections and the closing rule.
-    static func splitTemplate(from body: String, template: String) -> (body: String, template: String)? {
-        func marker(_ line: Substring) -> String {
-            String(line).replacing(/^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[xX]\](?=[ \t]|$)/) { $0.1 + "[ ]" }
-        }
-
-        let lines = template.split(whereSeparator: \.isNewline).map(marker)
-        guard let first = lines.first(where: { isBlank($0) == false }),
-              let start = body.split(whereSeparator: \.isNewline)
-                  .filter({ marker($0) == first })
-                  .dropLast(lines.count(where: { $0 == first }) - 1)
-                  .last?
-                  .startIndex
-        else {
-            return nil
-        }
-
-        let written = body[..<start].trimmingCharacters(in: .whitespacesAndNewlines)
-        return (written, String(body[start...]))
-    }
-
-    /// The body and the template as GitHub gets them: the template
-    /// after an empty line, or the body alone when there is none.
-    static func joined(body: String, template: String) -> String {
-        let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
-        return body + (trimmed.isEmpty ? "" : "\n\n" + trimmed)
-    }
-
     /// Saves the form's title and body to the pull request; false
     /// opens the errors surface. The template goes back under the
     /// body when the edit took it apart; otherwise the body already
@@ -142,7 +146,7 @@ extension PullRequestsModel {
 
         isOpening = true
         defer { isOpening = false }
-        let body = editingSplitsTemplate ? Self.joined(body: prBody, template: prTemplate) : prBody
+        let body = editingSplitsTemplate ? PullRequestFormDraft.joined(body: prBody, template: prTemplate) : prBody
         return await saveEdits(to: selected, title: prTitle, body: body)
     }
 

@@ -58,21 +58,12 @@ extension AutofixCoordinator {
         _ attempt: AutofixAttempt,
         prompt: String,
         context: AutofixContext,
-        marks: [String: PendingThreadResolution] = [:],
     ) async {
         do {
             try await context.driver.deliver(attempt, prompt)
             try context.store.updatePersisting { value in
                 guard value.pullRequestAutomation[context.key]?.attempt?.id == attempt.id else {
                     return
-                }
-
-                for (id, mark) in marks where attempt.localThreadIDs.contains(id) == false {
-                    if value.pullRequestAutomation[context.key]?.resolutions[id]?.commentID != mark.commentID {
-                        value.pullRequestAutomation[context.key]?.resolutions[id] = PendingThreadResolution(
-                            head: mark.head, commentID: mark.commentID, autofixAttemptID: attempt.id,
-                        )
-                    }
                 }
 
                 value.pullRequestAutomation[context.key]?.pending = attempt.commitRequestedHead == nil

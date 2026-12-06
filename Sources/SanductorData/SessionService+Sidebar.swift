@@ -58,7 +58,7 @@ public extension SessionService {
                 tasks.addTask {
                     var unchanged = [Worktree: WorktreeItem]()
                     if scope.includes(repository.path) == false, let previous = keptByPath[repository.path] {
-                        let current = refreshingSessions(of: previous, reading: reading)
+                        let current = await refreshingSessions(of: previous, reading: reading)
                         let idle = current.items.filter { scope.includes($0.worktree.path) == false }
                         if idle.count == current.items.count {
                             return (index, current)
@@ -213,10 +213,10 @@ public extension SessionService {
     /// A kept group with each row's session re-read from the pane
     /// listing: what runs where can change between full readings,
     /// and the listing is free.
-    private func refreshingSessions(of group: RepositoryGroup, reading: SidebarReading) -> RepositoryGroup {
+    private func refreshingSessions(of group: RepositoryGroup, reading: SidebarReading) async -> RepositoryGroup {
         var refreshed = group
-        refreshed.items = group.items.map { item in
-            item.with(session: liveSession(of: item.worktree, reading: reading))
+        for (index, item) in group.items.enumerated() {
+            refreshed.items[index] = await item.with(session: liveSession(of: item.worktree, reading: reading))
         }
         return refreshed
     }
@@ -303,8 +303,8 @@ public extension SessionService {
         facts: BranchFacts?,
         reading: SidebarReading,
     ) async -> WorktreeItem {
-        let session = liveSession(of: worktree, reading: reading)
-        let past = pastSessions(of: worktree, liveSession: session)
+        let session = await liveSession(of: worktree, reading: reading)
+        let past = await pastSessions(of: worktree, liveSession: session)
 
         var lastEvent = Date.distantPast
         if let session, let spooled = reading.activity[session.name] {
@@ -347,37 +347,38 @@ public extension SessionService {
     /// session name first: the pane's current path drifts when the
     /// agent changes directory, which made live sessions vanish from
     /// the UI.
-    private func liveSession(of worktree: Worktree, reading: SidebarReading) -> AgentSession? {
+    private func liveSession(of worktree: Worktree, reading: SidebarReading) async -> AgentSession? {
         let recorded = reading.metadata.sessionsByWorktree[worktree.path]
-        let pane = reading.panes.first { pane in
+        guard let pane = reading.panes.first(where: { pane in
             SessionName.isSanductor(pane.sessionName)
                 && (pane.sessionName == recorded || pane.currentPath == worktree.path)
+        }) else {
+            return nil
         }
-        return pane.map { pane in
-            let agent = agentKind(of: pane.sessionName)
-            var lastActivity = [reading.activity[pane.sessionName], pane.stateChangedAt].compactMap(\.self).max()
-            var transcriptPath: String?
-            if let agent {
-                let resumeID = reading.metadata.resumeIDs[pane.sessionName]
-                let transcripts = sessionsInDirectories(of: worktree.path, liveSession: nil, agent: agent)
-                transcriptPath = transcripts.first?.path
-                if let newest = transcripts.first(where: { resumeID == nil || $0.resumeID == resumeID }) {
-                    lastActivity = max(
-                        lastActivity ?? .distantPast, Date(timeIntervalSince1970: TimeInterval(newest.modifiedAt)),
-                    )
-                }
+
+        let agent = agentKind(of: pane.sessionName)
+        var lastActivity = [reading.activity[pane.sessionName], pane.stateChangedAt].compactMap(\.self).max()
+        var transcriptPath: String?
+        if let agent {
+            let resumeID = reading.metadata.resumeIDs[pane.sessionName]
+            let transcripts = await sessionsInDirectories(of: worktree.path, liveSession: nil, agent: agent)
+            transcriptPath = transcripts.first?.path
+            if let newest = transcripts.first(where: { resumeID == nil || $0.resumeID == resumeID }) {
+                lastActivity = max(
+                    lastActivity ?? .distantPast, Date(timeIntervalSince1970: TimeInterval(newest.modifiedAt)),
+                )
             }
-            return AgentSession(
-                name: pane.sessionName,
-                agent: agent,
-                status: pane.isFinished ? .finished : .running,
-                paneID: pane.paneID,
-                activity: pane.activity,
-                version: reading.metadata.agentVersions[pane.sessionName],
-                transcriptPath: transcriptPath,
-                lastActivityAt: lastActivity,
-            )
         }
+        return AgentSession(
+            name: pane.sessionName,
+            agent: agent,
+            status: pane.isFinished ? .finished : .running,
+            paneID: pane.paneID,
+            activity: pane.activity,
+            version: reading.metadata.agentVersions[pane.sessionName],
+            transcriptPath: transcriptPath,
+            lastActivityAt: lastActivity,
+        )
     }
 
     /// The same facts for a worktree no branch name covers, which is

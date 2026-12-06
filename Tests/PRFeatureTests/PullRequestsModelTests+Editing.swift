@@ -35,6 +35,50 @@ extension PullRequestsModelTests {
         #expect(model.isEditing == false)
     }
 
+    @Test
+    func `command click pins the saved commit and template until unpinned`() async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        let summary = summary(9, head: "feature", body: "Original\n\n## Testing\nNotes", headCommit: "tip")
+        model.fetchList = { _, _ in [summary] }
+        model.fetchTemplate = { _ in "## Testing" }
+        model.fetchCommitCount = { _, _ in 1 }
+        var edits = [String]()
+        model.performEdit = { _, title, body in
+            edits.append(title + "\n" + body)
+            model.originalTemplate = "## Checklist"
+        }
+        await model.reload()
+        model.fetchCommitCount = { _, range in range == "origin/HEAD..tip" ? 1 : 2 }
+        model.fetchCommitMessages = { _, range in
+            range == "origin/HEAD..tip" ? ["Published title\n\nNew body"] : ["Moved branch"]
+        }
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
+        let key = PullRequestAutomation.key(for: summary.url)
+        let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
+        #expect(pin.head == "tip")
+        #expect(pin.template == "## Testing")
+        #expect(edits == ["Published title\nNew body\n\n## Testing\nNotes"])
+        model.fetchCommitCount = { _, _ in 2 }
+        _ = await model.refreshCommitCount()
+        #expect(model.canResetFromSingleCommit == false)
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
+        #expect(model.isResetPinned(summary) == false)
+        #expect(edits.count == 1)
+    }
+
+    @Test(arguments: ["published", nil] as [String?])
+    func `pinning waits for a known matching published head`(head: String?) async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        let summary = summary(9, head: "feature", body: "Original", headCommit: head)
+        model.fetchList = { _, _ in [summary] }
+        model.fetchCommitCount = { _, _ in 1 }
+        model.fetchCommitMessages = { _, _ in ["Older local commit"] }
+        model.performEdit = { _, _, _ in Issue.record("A stale description was saved") }
+        await model.reload()
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true) == false)
+        #expect(model.isResetPinned(summary) == false)
+    }
+
     @Test(arguments: ["- [x] Tested", "- [X] Tested", "Different checklist", "No template"])
     func `quick reset preserves a filled opening checkbox or leaves the PR intact`(opening: String) async {
         let model = makeModel(items: [item(branch: "feature", ahead: 0)])
@@ -214,7 +258,7 @@ extension PullRequestsModelTests {
 
     @Test
     func `a template opening must match a whole line`() {
-        #expect(PullRequestsModel.splitTemplate(
+        #expect(PullRequestFormDraft.splitTemplate(
             from: "Description.\n\n## Checklist notes\nMy own notes.",
             template: "## Checklist\n- [ ] Tests",
         ) == nil)
@@ -226,12 +270,12 @@ extension PullRequestsModelTests {
         let filled = "-----\n\nUpdated the page copy.\n\n-----\n\n" + verification + "\n\n-----"
         let description = "What it did.\n\n-----\n\nWhy it changed."
         let body = description + "\n\n" + filled
-        let split = try #require(PullRequestsModel.splitTemplate(from: body, template: template))
+        let split = try #require(PullRequestFormDraft.splitTemplate(from: body, template: template))
 
         #expect(split.body == description)
         #expect(split.template == filled)
-        #expect(PullRequestsModel.joined(body: split.body, template: split.template) == body)
-        #expect(PullRequestsModel.splitTemplate(from: description + "\n\n-----", template: template) == nil)
+        #expect(PullRequestFormDraft.joined(body: split.body, template: split.template) == body)
+        #expect(PullRequestFormDraft.splitTemplate(from: description + "\n\n-----", template: template) == nil)
     }
 
     @Test

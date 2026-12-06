@@ -26,7 +26,7 @@ extension SessionNavigationTests {
     }
 
     @Test
-    func `model catalogues refresh after upgrades and survive failed refreshes`() async {
+    func `model catalogues refresh after upgrades and survive failed refreshes`() async throws {
         let runner = ModelCatalogueRunner()
         let fixture = Fixture(runner: runner, agents: [ClaudeCodeRunner(), CodexRunner()])
         defer { try? FileManager.default.removeItem(atPath: fixture.root) }
@@ -38,9 +38,11 @@ extension SessionNavigationTests {
         #expect(fixture.model.launchChoices(for: .claudeCode).names["fable"] == "Fable 5.1")
 
         await runner.upgrade(failing: true)
+        try fixture.replaceInstallation(of: .claudeCode)
         await fixture.model.discoverModels()
         #expect(fixture.model.launchChoices(for: .claudeCode).names["fable"] == "Fable 5.1")
         await runner.upgrade(failing: false)
+        try fixture.replaceInstallation(of: .claudeCode)
         await fixture.model.discoverModels()
         #expect(fixture.model.launchChoices(for: .claudeCode).names["fable"] == "Fable 5.2")
         #expect(fixture.model.service.modelNames(for: .claudeCode)["fable"] == "Fable 5.2")
@@ -64,7 +66,41 @@ extension SessionNavigationTests {
         #expect(reports().contains { $0.hasPrefix("Codex model discovery") })
         await fixture.model.discoverModels()
         #expect(await runner.listings == 6)
+        await runner.upgrade(failing: false)
+        await fixture.model.discoverModels()
+        #expect(await runner.listings == 8)
+        #expect(fixture.model.modelCatalogues.count == 2)
         #expect(reports().count == 2)
+    }
+
+    @Test
+    func `catalogue writes and session launches reuse each installed version`() async throws {
+        let runner = ModelCatalogueRunner()
+        let fixture = Fixture(runner: runner, agents: [ClaudeCodeRunner(), CodexRunner()])
+        defer { try? FileManager.default.removeItem(atPath: fixture.root) }
+        await fixture.model.discoverModels()
+        let codexHome = URL(filePath: fixture.root + "/home/.codex")
+        try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: codexHome.appending(path: "models_cache.json"))
+        await fixture.model.discoverModels()
+        #expect(await runner.listings == 2)
+        #expect(await runner.probes == 2)
+
+        await runner.upgrade(failing: false)
+        try fixture.replaceInstallation(of: .codexCLI, in: "shared/user/bin")
+        async let launch = fixture.model.service.probeVersion(of: .codexCLI)
+        await fixture.model.discoverModels()
+        #expect(await launch == "2.0")
+        #expect(fixture.model.launchChoices(for: .codexCLI).version == "2.0")
+        #expect(fixture.model.launchChoices(for: .claudeCode).version == "1.0")
+        #expect(await runner.listings == 3)
+        #expect(await runner.probes == 3)
+        #expect(await runner.sandboxProbes.contains { $0.contains("shared/user/bin/codex") })
+
+        let relaunched = Fixture(runner: runner, agents: [ClaudeCodeRunner(), CodexRunner()], root: fixture.root)
+        await relaunched.model.discoverModels()
+        #expect(relaunched.model.launchChoices(for: .claudeCode).version == "2.0")
+        #expect(await runner.probes == 5)
     }
 
     @Test
@@ -77,9 +113,22 @@ extension SessionNavigationTests {
         let codexHome = fixture.root + "/home/.codex"
         try FileManager.default.createDirectory(atPath: codexHome, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: URL(filePath: codexHome + "/models_cache.json"))
+        try fixture.replaceInstallation(of: .codexCLI)
         await runner.failVersionProbe()
         await fixture.model.discoverModels()
         #expect(fixture.model.launchChoices(for: .codexCLI).version == "1.0")
+        await runner.upgrade(failing: false)
+        #expect(await fixture.model.service.probeVersion(of: .codexCLI) == "2.0")
+    }
+}
+
+private extension SessionNavigationTests.Fixture {
+    func replaceInstallation(of agent: AgentKind, in directory: String = "home/.local/bin") throws {
+        let bin = URL(filePath: root + "/" + directory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let executable = bin.appending(path: agent.rawValue)
+        try Data().write(to: executable, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
     }
 }
 
@@ -89,6 +138,8 @@ private actor ModelCatalogueRunner: ProcessRunner {
     // MARK: Internal
 
     private(set) var listings = 0
+    private(set) var probes = 0
+    private(set) var sandboxProbes: [String] = []
 
     func failVersionProbe() {
         version = ""
@@ -104,6 +155,10 @@ private actor ModelCatalogueRunner: ProcessRunner {
         _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
     ) -> ProcessResult {
         if arguments.contains(where: { $0.contains("--version") }) {
+            probes += 1
+            if arguments.first == "sudo", let payload = arguments.last {
+                sandboxProbes.append(payload)
+            }
             return ProcessResult(status: 0, standardOutput: version, standardError: "")
         }
         listings += 1

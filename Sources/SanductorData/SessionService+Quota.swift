@@ -5,7 +5,7 @@ public extension SessionService {
     /// Reads only quota data across the sandbox boundary, with bounded output and request time.
     func quota(for agent: AgentKind) async throws -> [AgentQuota] {
         let adapter = runner(for: agent)
-        guard let payload = adapter.quotaCommand else {
+        guard let payload = await adapter.quotaCommand(version: agentVersions.cachedVersion(of: agent, in: self)) else {
             return []
         }
 

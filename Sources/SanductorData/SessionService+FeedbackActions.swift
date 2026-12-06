@@ -90,7 +90,9 @@ public extension SessionService {
         _ initial: PullRequestAutomation, fresh: Bool,
     ) async throws -> FeedbackReading {
         var state = currentFeedback(initial)
-        state.handledEvents = []
+        if state.isLoopRunning == false {
+            state.handledEvents = []
+        }
         state.isAutomatic = false
         guard let summary = try await automationSummary(state, fresh: fresh), let remoteHead = summary.headCommit else {
             throw SessionServiceError("The current feedback head is unavailable.")

@@ -101,6 +101,7 @@ extension PullRequestsModelTests {
         failingCheckLinks: [String] = [],
         labels: [String] = [],
         body: String? = nil,
+        headCommit: String? = nil,
     ) -> PullRequestSummary {
         PullRequestSummary(
             number: number,
@@ -114,6 +115,7 @@ extension PullRequestsModelTests {
             baseBranch: base,
             state: state,
             body: body,
+            headCommit: headCommit,
             labels: labels,
         )
     }

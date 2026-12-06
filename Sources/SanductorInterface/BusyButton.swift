@@ -25,10 +25,12 @@ public struct BusyButton: View {
         accessibilityLabel: String? = nil,
         prominent: Bool = false,
         disabled: Bool = false,
+        borderless: Bool = false,
         action: @escaping @MainActor (EventModifiers) async -> Void,
         keepsTitle: Bool = false,
     ) {
         self.title = title
+        isBorderless = borderless
         richTitle = nil
         busyTitle = keepsTitle ? title : busy
         self.systemImage = systemImage

@@ -25,10 +25,15 @@ public extension SessionService {
         let baseRef: String?
         let excluded: Set<String>
         let fingerprint: String
+        let refs: String
+        let queued: Set<String>
     }
 
     internal func stackReading(for worktree: Worktree) async -> StackReading {
         let path = worktree.path
+        let refRead = await refReading(
+            at: worktree.isHostDirectory ? path : worktree.repositoryPath, repositoryPath: worktree.repositoryPath,
+        )
         let checkedOut = await git.currentBranch(worktreePath: path) ?? worktree.branch
         let repository = Repository(name: worktree.repositoryName, path: worktree.repositoryPath)
         let baseRef = await git.defaultBaseRef(of: repository)
@@ -36,23 +41,38 @@ public extension SessionService {
         // is a branch this worktree has been told to leave out;
         // whatever is checked out is part of it whatever it says.
         let excluded = Set(excludedStackBranches(worktreePath: path))
-        let fingerprint = await git.refFingerprint(worktreePath: path)
+        let queued = pullRequests.cachedQueuedBranches(repositoryPath: worktree.repositoryPath)
+        let refs = await refRead.value.get()
+        let fingerprint = refs
             + checkedOut + (baseRef ?? "") + excluded.sorted().joined(separator: ",")
             + (GitClient.configModified(at: path)?.timeIntervalSinceReferenceDate.description ?? "")
             + "#published-branches" // Invalidate stacks without remote branch state.
-            + "#queued:" + pullRequests.cachedQueuedBranches(repositoryPath: worktree.repositoryPath)
-            .sorted()
-            .joined(separator: ",")
+            + "#queued:" + queued.sorted().joined(separator: ",")
         return StackReading(
             path: path,
             checkedOut: checkedOut,
             baseRef: baseRef,
             excluded: excluded,
             fingerprint: fingerprint,
+            refs: refs,
+            queued: queued,
         )
     }
 
+    internal func refReading(
+        at path: String, repositoryPath: String? = nil,
+    ) async -> Task<Result<String, Never>, Never> {
+        let fetched = store.load().gitFetchedAt[repositoryPath ?? path]?.timeIntervalSinceReferenceDate
+        return await refReads.start(key: [path, fetched?.description ?? ""]) {
+            await git.refFingerprint(worktreePath: path)
+        }
+    }
+
     internal func stack(from reading: StackReading) async -> BranchStack {
+        await stackReads.run(key: [reading.path, reading.fingerprint]) { await deriveStack(from: reading) }
+    }
+
+    private func deriveStack(from reading: StackReading) async -> BranchStack {
         let path = reading.path
         let checkedOut = reading.checkedOut
         let base = reading.baseRef.map(Self.branchName(fromBaseRef:))
@@ -84,16 +104,18 @@ public extension SessionService {
         // and the order they must be rebased in.
         // Two branches at the same commit are one branch renamed or
         // one cut by mistake, not two entries: see `collapsingTwins`.
-        let (branches, published) = await collapsingTwins(related, checkedOut: checkedOut, worktreePath: path)
+        let (entries, published) = await collapsingTwins(related, checkedOut: checkedOut, worktreePath: path)
         // A worktree sitting on the default branch has no stack of
         // its own, and listing the base as its only entry showed the
         // same branch twice wherever both were named.
+        let branches = entries.map(\.branch)
         let fallback = checkedOut == base ? [] : [checkedOut]
         // A checked-out branch collapsed into its twin is still the
         // branch the worktree holds: the twin stands for it, at the
         // same commit, so the actions that move what is checked out
         // stay live rather than dimming on a name that has gone.
-        let standingIn = await twin(of: checkedOut, among: branches, worktreePath: path)
+        let checkedOutTip = related.first { $0.branch == checkedOut }?.tipCommit
+        let standingIn = entries.first { $0.tipCommit == checkedOutTip }?.branch
         let derived = await BranchStack(
             base: base,
             branches: branches.isEmpty ? fallback : branches,
@@ -108,38 +130,52 @@ public extension SessionService {
     /// The branches sharing the checked-out branch's line of work.
     private func relatedCandidates(to reading: StackReading, base: String?, baseRef: String) async -> [StackCandidate] {
         let path = reading.path
+        var tips = [String: String]()
+        for line in reading.refs.split(separator: "\n") {
+            if let space = line.firstIndex(of: " ") {
+                tips[String(line[..<space])] = String(line[line.index(after: space)...])
+            }
+        }
         let checkedOut = reading.checkedOut
-        // Every fork with this tip is also in the base's history.
-        if await git.isAncestor(checkedOut, of: baseRef, worktreePath: path) {
+        let head = tips["refs/heads/" + checkedOut] ?? checkedOut
+        let baseTip = tips["refs/remotes/" + baseRef] ?? tips["refs/heads/" + baseRef] ?? baseRef
+        if await git.isAncestor(head, of: baseTip, worktreePath: path) {
             return []
         }
+
         let candidates = await git.branches(worktreePath: path)
             .filter { $0 != base && ($0 == checkedOut || reading.excluded.contains($0) == false) }
         var related = [StackCandidate]()
+        var merged = [head: false]
+        merged[baseTip] = true
+        var counts = [String: Int]()
         for branch in candidates {
-            // Related when the two last shared history beyond the
-            // default branch: one was cut from the other. What the
-            // default branch has since done to either of them is
-            // beside the point, and asking that it still be their
-            // ancestor threw away every stack cut before the last
-            // few merges landed, which is the one a restack exists
-            // to put back in order.
-            let fork = branch == checkedOut
-                ? await git.tip(of: branch, worktreePath: path)
-                : await git.mergeBase(branch, checkedOut, worktreePath: path)
-            guard let fork,
-                  await git.isAncestor(fork, of: baseRef, worktreePath: path) == false,
-                  let tipCommit = branch == checkedOut ? fork : await git.tip(of: branch, worktreePath: path)
-            else {
+            let tip =
+                if let known = tips["refs/heads/" + branch] {
+                    known
+                } else {
+                    await git.commitHash(of: branch, worktreePath: path)
+                }
+            guard let tip, let fork = tip == head ? tip : await git.mergeBase(tip, head, worktreePath: path) else {
                 continue
             }
 
-            await related.append(StackCandidate(
+            if merged[fork] == nil {
+                merged[fork] = await git.isAncestor(fork, of: baseTip, worktreePath: path)
+            }
+            guard merged[fork] == false else {
+                continue
+            }
+
+            for commit in [fork, tip] where counts[commit] == nil {
+                counts[commit] = await git.commitCount(from: baseTip, to: commit, worktreePath: path)
+            }
+            related.append(StackCandidate(
                 branch: branch,
-                fork: git.commitCount(from: baseRef, to: fork, worktreePath: path),
-                tip: git.commitCount(from: baseRef, to: branch, worktreePath: path),
+                fork: counts[fork, default: 0],
+                tip: counts[tip, default: 0],
                 forkCommit: fork,
-                tipCommit: tipCommit,
+                tipCommit: tip,
             ))
         }
         return await droppingForks(related, checkedOut: checkedOut, worktreePath: path)
@@ -163,17 +199,13 @@ public extension SessionService {
         _ related: [StackCandidate],
         checkedOut: String,
         worktreePath: String,
-    ) async -> (branches: [String], published: [String]) {
-        var tips = [String: String]()
+    ) async -> (entries: [StackCandidate], published: [String]) {
         var pushed = Set<String>()
-        for entry in related {
-            tips[entry.branch] = entry.tipCommit
-            if await git.refExists(
-                worktreePath: worktreePath,
-                ref: remoteBranchRef(worktreePath: worktreePath, branch: entry.branch),
-            ) {
-                pushed.insert(entry.branch)
-            }
+        for entry in related where await git.refExists(
+            worktreePath: worktreePath,
+            ref: remoteBranchRef(worktreePath: worktreePath, branch: entry.branch),
+        ) {
+            pushed.insert(entry.branch)
         }
         let created = Dictionary(uniqueKeysWithValues: related.enumerated().map { ($1.branch, $0) })
         func rank(_ candidate: StackCandidate) -> String {
@@ -182,38 +214,15 @@ public extension SessionService {
             return unsafe known + here + String(format: "%06d", created[candidate.branch] ?? 0) + candidate.branch
         }
         var seenTips = Set<String>()
-        let branches = related
+        let entries = related
             .sorted { first, second in
                 if (first.fork, first.tip) != (second.fork, second.tip) {
                     return (first.fork, first.tip) < (second.fork, second.tip)
                 }
                 return rank(first) < rank(second)
             }
-            .filter { entry in
-                guard let tip = tips[entry.branch] else {
-                    return true
-                }
-
-                return seenTips.insert(tip).inserted
-            }
-            .map(\.branch)
-        return (branches, branches.filter { pushed.contains($0) })
-    }
-
-    /// The entry standing in for the checked-out branch when that
-    /// name was collapsed away: the twin at the same commit, or nil
-    /// when the branch is listed under its own name.
-    private func twin(of checkedOut: String, among branches: [String], worktreePath: String) async -> String? {
-        guard branches.contains(checkedOut) == false,
-              let tip = await git.tip(of: checkedOut, worktreePath: worktreePath)
-        else {
-            return nil
-        }
-
-        for branch in branches where await git.tip(of: branch, worktreePath: worktreePath) == tip {
-            return branch
-        }
-        return nil
+            .filter { seenTips.insert($0.tipCommit).inserted }
+        return (entries, entries.map(\.branch).filter { pushed.contains($0) })
     }
 
     /// Puts every branch of a stack back on the one below it, bottom

@@ -49,6 +49,8 @@ public extension PullRequestAutomation {
 
     /// Stops further delivery without interrupting the agent's current turn.
     mutating func stopLoop() {
+        preparingThreadIDs = nil
+        resolutions = resolutions.filter { $0.value.autofixAttemptID == nil || $0.value.fixCommit != nil }
         preparingExistingWork = nil
         activityLog = []
         isAutomatic = false
@@ -74,5 +76,15 @@ public extension PullRequestAutomation {
         var state = self
         state.autofixLocalReviews = isLocalStage
         return state
+    }
+
+    internal mutating func markPreparingThreads(for attempt: AutofixAttempt) {
+        for id in preparingThreadIDs ?? [] {
+            if let mark = attempt.threads[id], resolutions[id]?.commentID != mark.commentID {
+                resolutions[id] = PendingThreadResolution(
+                    head: mark.head, commentID: mark.commentID, autofixAttemptID: attempt.id,
+                )
+            }
+        }
     }
 }

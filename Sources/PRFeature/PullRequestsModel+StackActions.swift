@@ -51,6 +51,7 @@ extension PullRequestsModel {
             UtilityTabTarget.requestSidebarRefresh()
             return true
         } catch {
+            await loadStack()
             UtilityTabTarget.requestSidebarRefresh()
             report(error.localizedDescription)
             return false
@@ -92,7 +93,7 @@ extension PullRequestsModel {
         }
 
         let pushed = try await stacking.push(worktree)
-        markChecksPending(for: pushed)
+        try await markChecksPending(for: pushed)
         return (moved, pushed)
     }
 

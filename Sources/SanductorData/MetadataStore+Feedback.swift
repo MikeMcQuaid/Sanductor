@@ -3,6 +3,7 @@ public extension MetadataStore {
     func resumeFeedbackLoops() {
         update { metadata in
             for key in metadata.pullRequestAutomation.keys {
+                metadata.pullRequestAutomation[key]?.preparingThreadIDs = nil
                 guard metadata.pullRequestAutomation[key]?.isAutomatic == true,
                       metadata.pullRequestAutomation[key]?.collection?.isPending == true
                 else {

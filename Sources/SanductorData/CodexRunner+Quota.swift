@@ -3,7 +3,7 @@ import SanductorDomain
 
 public extension CodexRunner {
     /// Uses Codex's account usage endpoint with the sandbox account's stored sign-in.
-    var quotaCommand: String? {
+    func quotaCommand(version _: String?) -> String? {
         """
         unsetopt xtrace; \
         quota_token=$(/usr/bin/plutil -extract tokens.access_token raw -o - \

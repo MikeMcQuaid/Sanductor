@@ -6,13 +6,41 @@ import Testing
 
 extension PullRequestsModelTests {
     @Test
+    func `push stays busy until marked reviews finish`() async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        var tip = "published"
+        model.fetchTipCommit = { _ in tip }
+        await model.reload()
+        model.recordFinished(.pushed, branch: "feature")
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let (release, finish) = AsyncStream<Void>.makeStream()
+        model.resolveMarkedReviews = { _, _, _ in
+            signal.finish()
+            var iterator = release.makeAsyncIterator()
+            _ = await iterator.next()
+        }
+        let pushing = Task {
+            await model.publish()
+        }
+        var iterator = started.makeAsyncIterator()
+        _ = await iterator.next()
+        #expect(model.isBranchActionRunning)
+        #expect(model.pushDoneTitle != "Pushed")
+        tip = "next-local-commit"
+        finish.finish()
+        #expect(await pushing.value)
+        #expect(model.pushedTip?.commit == "published")
+        #expect(model.pushDoneTitle == "Pushed")
+    }
+
+    @Test
     func `publishing and refreshing check marked reviews without waiting for a dashboard refresh`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         await model.reload()
         let (requests, continuation) = AsyncStream<Set<String>>.makeStream()
         defer { continuation.finish() }
         var refreshed: Int?
-        model.resolveMarkedReviews = { branches, number in
+        model.resolveMarkedReviews = { branches, number, _ in
             if let number {
                 refreshed = number
             } else {

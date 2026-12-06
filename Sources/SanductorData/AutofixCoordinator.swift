@@ -2,6 +2,7 @@ import Foundation
 import SanductorDomain
 
 actor AutofixCoordinator {
+    let resolutionWrites: SharedReads<Void, any Error> = .init()
     var observedResolutionHeads: [String: String] = [:]
     var isRefreshing = false
     var lastReported: [String: PullRequestAutomation] = [:]
@@ -135,49 +136,34 @@ actor AutofixCoordinator {
         target: AutofixDriver.Target,
         context: AutofixContext,
         committing: Bool = false,
-        remoteOnly: Bool = false,
+    ) async throws {
+        try await withPreparingFeedback(candidate, context: context) {
+            try await prepareAndDeliver(
+                candidate, capture: (summary, head), target: target, context: context, committing: committing,
+            )
+        }
+    }
+
+    func withPreparingFeedback(
+        _ candidate: AutofixCandidate, context: AutofixContext, work: () async throws -> Void,
     ) async throws {
         let store = context.store
-        let driver = context.driver
-        guard let state = store.load().pullRequestAutomation[context.key], let paneID = target.session.paneID else {
-            return
+        try store.updatePersisting { value in
+            value.pullRequestAutomation[context.key]?.preparingThreadIDs =
+                candidate.remoteThreadIDs
         }
-
-        let includesOptional = driver.includesOptionalChecks(state)
-        let prompt = try await driver.prepare(state, summary, candidate)
-        var selection = state
-        if committing {
-            selection.handledEvents = []
+        await context.driver.feedbackChanged?()
+        do {
+            try await work()
+        } catch {
+            store.update { $0.pullRequestAutomation[context.key]?.preparingThreadIDs = nil }
+            await context.driver.feedbackChanged?()
+            throw error
         }
-        if remoteOnly {
-            selection.autofixLocalReviews = candidate.sources.contains(.localReview)
-            selection.feedbackWorktreePath = target.worktree.path
+        if store.load().pullRequestAutomation[context.key]?.preparingThreadIDs != nil {
+            store.update { $0.pullRequestAutomation[context.key]?.preparingThreadIDs = nil }
         }
-        guard try await canDeliver(
-            candidate, state: selection, capture: (summary, head), target: target, context: context,
-        ), driver.includesOptionalChecks(state) == includesOptional else {
-            return
-        }
-
-        let attempt = AutofixAttempt(
-            id: UUID().uuidString,
-            sources: candidate.sources.union(state.attempt?.sources ?? []),
-            head: head,
-            remoteHead: summary.headCommit ?? head,
-            localThreadIDs: candidate.localThreadIDs.union(state.attempt?.localThreadIDs ?? []),
-            branch: summary.headBranch,
-            worktreePath: target.worktree.path,
-            sessionName: target.session.name,
-            paneID: paneID,
-            threads: (state.attempt?.threads ?? [:]).merging(candidate.threads) { _, latest in latest },
-            commitRequestedHead: committing ? head : nil,
-            rebase: candidate.rebase,
-        )
-        guard try claim(attempt, events: candidate.events, settings: state, context: context) else {
-            return
-        }
-
-        await deliver(attempt, prompt: prompt, context: context, marks: candidate.threads)
+        await context.driver.feedbackChanged?()
     }
 
     func claim(
@@ -216,6 +202,7 @@ actor AutofixCoordinator {
 
             current.countLocalRound(for: attempt)
             current.handledEvents.formUnion(claims)
+            current.markPreparingThreads(for: attempt)
             current.attempt = attempt
             current.lastResult = ""
             current.pending = attempt.commitRequestedHead == nil
@@ -225,5 +212,57 @@ actor AutofixCoordinator {
             claimed = true
         }
         return claimed
+    }
+
+    func prepareAndDeliver(
+        _ candidate: AutofixCandidate,
+        capture: (PullRequestSummary, String),
+        target: AutofixDriver.Target,
+        context: AutofixContext,
+        committing: Bool,
+    ) async throws {
+        let (summary, head) = capture
+        let driver = context.driver
+        guard let state = context.store.load().pullRequestAutomation[context.key], let paneID = target.session.paneID,
+              state.preparingThreadIDs != nil
+        else {
+            return
+        }
+
+        let includesOptional = driver.includesOptionalChecks(state)
+        let prompt = committing ? "" : try await driver.prepare(state, summary, candidate)
+        var selection = state
+        if committing {
+            selection.handledEvents = []
+        }
+        if target.allowsWorking {
+            selection.autofixLocalReviews = candidate.sources.contains(.localReview)
+            selection.feedbackWorktreePath = target.worktree.path
+        }
+        guard try await canDeliver(
+            candidate, state: selection, capture: (summary, head), target: target, context: context,
+        ), driver.includesOptionalChecks(state) == includesOptional else {
+            return
+        }
+
+        let attempt = AutofixAttempt(
+            id: UUID().uuidString,
+            sources: candidate.sources.union(state.attempt?.sources ?? []),
+            head: head,
+            remoteHead: summary.headCommit ?? head,
+            localThreadIDs: candidate.localThreadIDs.union(state.attempt?.localThreadIDs ?? []),
+            branch: summary.headBranch,
+            worktreePath: target.worktree.path,
+            sessionName: target.session.name,
+            paneID: paneID,
+            threads: (state.attempt?.threads ?? [:]).merging(candidate.threads) { _, latest in latest },
+            commitRequestedHead: committing ? head : nil,
+            rebase: candidate.rebase,
+        )
+        guard try claim(attempt, events: candidate.events, settings: state, context: context) else {
+            return
+        }
+
+        await deliver(attempt, prompt: prompt, context: context)
     }
 }

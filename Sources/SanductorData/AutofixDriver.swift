@@ -9,6 +9,11 @@ struct AutofixDriver {
         let session: AgentSession
         var allowsUncommitted = false
         var allowsWorking = false
+
+        func matches(_ attempt: AutofixAttempt) -> Bool {
+            session.name == attempt.sessionName && session.paneID == attempt.paneID
+                && worktree.path == attempt.worktreePath && worktree.branch == attempt.branch
+        }
     }
 
     typealias Preparation = @Sendable (
@@ -37,6 +42,7 @@ struct AutofixDriver {
 
     let waitReason: @Sendable (Target, String) async -> String?
     var includesOptionalChecks: @Sendable (PullRequestAutomation) -> Bool = { _ in false }
+    var feedbackChanged: (@Sendable () async -> Void)?
     var prepare: Preparation = { _, _, candidate in
         candidate.text
     }
@@ -53,4 +59,5 @@ struct AutofixContext {
     let store: MetadataStore
     let driver: AutofixDriver
     var resolutionChanged: (@Sendable () async -> Void)?
+    var pushedHeads: [String: String] = [:]
 }
