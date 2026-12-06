@@ -106,6 +106,8 @@ struct ConversationRetentionBackupTests {
         defer { try? FileManager.default.removeItem(atPath: root) }
         let manager = FileManager.default
         try manager.createDirectory(atPath: root + "/conversations/unknown", withIntermediateDirectories: true)
+        let empty = root + "/conversations/already-empty"
+        try manager.createDirectory(atPath: empty, withIntermediateDirectories: true)
         let path = root + "/conversations/unknown/conversation.jsonl"
         try "old data".write(toFile: path, atomically: true, encoding: .utf8)
         try manager.createDirectory(atPath: root + "/tmp", withIntermediateDirectories: true)
@@ -113,6 +115,7 @@ struct ConversationRetentionBackupTests {
         try "old log".write(toFile: temporary, atomically: true, encoding: .utf8)
         let future = Date().addingTimeInterval(ConversationRetention.lifetime + 1)
         await service(root: root, fails: fails).expireConversations(now: future)
+        #expect(manager.fileExists(atPath: empty) == fails)
         #expect(manager.fileExists(atPath: path) == fails)
         #expect(manager.fileExists(atPath: temporary) == fails)
     }

@@ -1,10 +1,11 @@
 import AppKit
 import SanductorData
+import SanductorDomain
 import SwiftUI
 
 public extension EnvironmentValues {
     /// The stack and branch that own feedback copied from this pane.
-    @Entry var feedbackStackPrefix = ""
+    @Entry var feedbackStack: FeedbackStack?
 }
 
 // MARK: - ClipboardCopy

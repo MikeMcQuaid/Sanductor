@@ -1,6 +1,7 @@
 import SanductorDomain
 import SanductorInterface
 import SwiftUI
+import TerminalUI
 
 /// One editor for reusable text and its optional repository schedule.
 struct PromptEditorSheet: View {
@@ -27,21 +28,7 @@ struct PromptEditorSheet: View {
     var body: some View {
         VStack {
             Form {
-                Section("Prompt") {
-                    TextField("Name", text: $prompt.name)
-                        .focused($nameFocused)
-                    TextField("Prompt", text: $prompt.prompt, axis: .vertical)
-                        .lineLimit(Self.promptLines)
-                    Toggle("Run on a schedule", isOn: Binding(
-                        get: { prompt.schedule != nil },
-                        set: { enabled in
-                            prompt.schedule = enabled ? PromptSchedule() : nil
-                            if enabled, prompt.repositoryPath.isEmpty {
-                                prompt.repositoryPath = repositories.first?.path ?? ""
-                            }
-                        },
-                    ))
-                }
+                promptSection
                 if prompt.schedule != nil {
                     sessionSection
                     scheduleSection
@@ -64,13 +51,15 @@ struct PromptEditorSheet: View {
     private static let avatarSize: CGFloat = 14
     private static let plainHeight: CGFloat = 360
     private static let scheduledHeight: CGFloat = 680
-    private static let promptLines = 5 ... 10
+    private static let promptHeight: CGFloat = 80
 
     @State private var prompt: SavedPrompt
 
     @Environment(\.dismiss)
     private var dismiss
     @FocusState private var nameFocused: Bool
+
+    private var style: PromptTextStyle = .init()
 
     private var recurrence: Binding<PromptSchedule> {
         Binding(get: { prompt.schedule ?? PromptSchedule() }, set: { prompt.schedule = $0 })
@@ -88,6 +77,26 @@ struct PromptEditorSheet: View {
                 prompt.schedule?.minute = Calendar.current.component(.minute, from: date)
             },
         )
+    }
+
+    private var promptSection: some View {
+        Section("Prompt") {
+            TextField("Name", text: $prompt.name)
+                .focused($nameFocused)
+            TextEditor(text: style.editing($prompt.prompt))
+                .interfaceFont(.body)
+                .accessibilityLabel("Prompt")
+                .frame(minHeight: Self.promptHeight)
+            Toggle("Run on a schedule", isOn: Binding(
+                get: { prompt.schedule != nil },
+                set: { enabled in
+                    prompt.schedule = enabled ? PromptSchedule() : nil
+                    if enabled, prompt.repositoryPath.isEmpty {
+                        prompt.repositoryPath = repositories.first?.path ?? ""
+                    }
+                },
+            ))
+        }
     }
 
     private var sessionSection: some View {

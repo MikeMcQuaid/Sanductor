@@ -17,16 +17,16 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $pane) {
-            GeneralSettingsPane(dashboard: dependencies.dashboard, settings: dependencies.settings)
+            GeneralSettingsPane(settings: dependencies.settings)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag("general")
             WorkModeSettingsPane(dashboard: dependencies.dashboard)
-                .tabItem { Label("Work", systemImage: "briefcase") }
+                .tabItem { Label("Work hours", systemImage: "briefcase") }
                 .tag("workMode")
             PromptsView(model: dependencies.prompts, dashboard: dependencies.dashboard)
                 .tabItem { Label("Prompts", systemImage: "text.bubble") }
                 .tag("prompts")
-            SecretsSettingsPane()
+            SecretsSettingsPane(service: dependencies.service)
                 .tabItem { Label("Secrets", systemImage: "key") }
                 .tag("secrets")
             sessionsPane
@@ -39,9 +39,6 @@ struct SettingsView: View {
             NotificationsSettingsPane()
                 .tabItem { Label("Notifications", systemImage: "bell") }
                 .tag("notifications")
-            EditorSettingsPane()
-                .tabItem { Label("Editor", systemImage: "square.and.pencil") }
-                .tag("editor")
             AdvancedSettingsPane()
                 .tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
                 .tag("advanced")
@@ -50,6 +47,8 @@ struct SettingsView: View {
         .onAppear {
             if pane == "schedules" {
                 pane = "prompts"
+            } else if pane == "editor" {
+                pane = "general"
             }
         }
     }
@@ -63,11 +62,29 @@ struct SettingsView: View {
     private var pane = "general"
     @AppStorage("closeBrowserRequest")
     private var closeBrowserRequest = 0
+    @AppStorage("agentKind")
+    private var agent: AgentKind = .claudeCode
+    @AppStorage("agentModel")
+    private var agentModel = ""
+    @AppStorage("agentEffort")
+    private var agentEffort = ""
 
     private var sessionsPane: some View {
-        SessionManagerView(service: dependencies.service) { path in
-            UserDefaults.standard.set(path, forKey: "closeBrowserPath")
-            closeBrowserRequest += 1
+        VStack(spacing: 0) {
+            LabeledContent("New session defaults") {
+                AgentOptionPickers(
+                    agent: $agent,
+                    model: $agentModel,
+                    effort: $agentEffort,
+                    choices: dependencies.dashboard.launchChoices,
+                )
+            }
+            .padding()
+            Divider()
+            SessionManagerView(service: dependencies.service) { path in
+                UserDefaults.standard.set(path, forKey: "closeBrowserPath")
+                closeBrowserRequest += 1
+            }
         }
         .tabItem { Label("Sessions", systemImage: "terminal") }
         .tag("sessions")
@@ -76,26 +93,14 @@ struct SettingsView: View {
 
 // MARK: - GeneralSettingsPane
 
-/// Defaults for new sessions, signing and external links.
+/// External apps, signing and restored host preferences.
 private struct GeneralSettingsPane: View {
     // MARK: Internal
 
-    let dashboard: DashboardModel
     let settings: PortableSettings
 
     var body: some View {
         Form {
-            Section("New sessions") {
-                AgentOptionPickers(
-                    agent: agentBinding,
-                    model: $agentModel,
-                    effort: $agentEffort,
-                    choices: dashboard.launchChoices,
-                )
-                Text("What the new session form starts on; each form remembers later changes.")
-                    .interfaceFont(.caption)
-                    .foregroundStyle(.secondary)
-            }
             if settings.restoredHostSettings.isEmpty == false {
                 Section("Restored host settings") {
                     ForEach(settings.restoredHostSettings.keys.sorted(), id: \.self) { key in
@@ -111,7 +116,8 @@ private struct GeneralSettingsPane: View {
                 }
             }
             signingSection
-            linksSection
+            externalAppsSection
+            conversationsSection
         }
         .formStyle(.grouped)
     }
@@ -130,24 +136,23 @@ private struct GeneralSettingsPane: View {
             .sorted { $0.name < $1.name }
     }()
 
-    /// The same keys the new session form persists through, so the
-    /// default set here is simply what the next form opens on.
-    @AppStorage("agentKind")
-    private var agentKindName = AgentKind.claudeCode.rawValue
-    @AppStorage("agentModel")
-    private var agentModel = ""
-    @AppStorage("agentEffort")
-    private var agentEffort = ""
     @AppStorage(AppSettings.requireSignedCommitsKey)
     private var requireSignedCommits = true
     @AppStorage(AppSettings.externalBrowserKey)
     private var externalBrowser = ""
+    @AppStorage(AppSettings.externalEditorKey)
+    private var externalEditor = ""
 
-    private var agentBinding: Binding<AgentKind> {
-        Binding(
-            get: { AgentKind(rawValue: agentKindName) ?? .claudeCode },
-            set: { agentKindName = $0.rawValue },
-        )
+    @AppStorage(AppSettings.newestCommentsFirstKey)
+    private var newestCommentsFirst = true
+
+    private var conversationsSection: some View {
+        Section("Pull request conversations") {
+            Toggle("Show newest comments first", isOn: $newestCommentsFirst)
+            Text("Off, a pull request's comments and reviews read oldest first; its description stays on top.")
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var signingSection: some View {
@@ -160,16 +165,21 @@ private struct GeneralSettingsPane: View {
         }
     }
 
-    private var linksSection: some View {
-        Section("Links") {
-            Picker("Cmd-click opens", selection: $externalBrowser) {
+    private var externalAppsSection: some View {
+        Section("External apps") {
+            Picker("Web browser", selection: $externalBrowser) {
                 Text("Default browser").tag("")
                 ForEach(Self.browsers, id: \.path) { browser in
                     Text(browser.name).tag(browser.path)
                 }
             }
-            Text("Where a Cmd-clicked web link goes; a plain click stays in the "
-                + "embedded browser.")
+            Text("Cmd-click a web link to open it in this browser. A plain click opens it in Sanductor.")
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
+            TextField("Editor command", text: $externalEditor, prompt: Text("e.g. zed --wait"))
+            Text("Cmd-click a file to open it in this editor, or its default app if the command is empty. "
+                + "A plain click opens the file in Sanductor. Sanductor splits the command on spaces and appends "
+                + "the worktree path followed by the file path. Open in external editor passes just the directory.")
                 .interfaceFont(.caption)
                 .foregroundStyle(.secondary)
         }

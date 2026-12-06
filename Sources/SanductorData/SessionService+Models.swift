@@ -120,7 +120,7 @@ public extension SessionService {
     @discardableResult
     internal func validate(_ options: AgentLaunchOptions, for agent: AgentKind) throws -> AgentLaunchOptions {
         guard let catalogue = store.load().modelCatalogues[agent.rawValue] else {
-            return AgentLaunchOptions()
+            return AgentLaunchOptions(repositoryTokenID: options.repositoryTokenID)
         }
         guard catalogue.supports(model: options.model, effort: options.effort) else {
             throw SessionServiceError("The selected " + agent.displayName

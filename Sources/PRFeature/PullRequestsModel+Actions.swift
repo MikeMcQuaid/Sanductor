@@ -320,7 +320,7 @@ extension PullRequestsModel {
     }
 
     /// Merges, queues, enables automerge or cancels either, per the
-    /// label. The usual poll observes completion and handles cleanup.
+    /// label. The usual poll observes completion and fetches the merged ref.
     @discardableResult
     func performMergeAction() async -> Bool {
         guard let selected, canMergeAction else {

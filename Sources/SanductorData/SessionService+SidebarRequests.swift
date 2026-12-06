@@ -8,16 +8,21 @@ public extension SessionService {
         let directory = sidebarRequestsDirectory
         return AsyncStream { continuation in
             let task = Task {
-                let wake = Self.directoryChanges(in: directory)
+                let watch = Self.directoryChanges(in: directory)
+                defer { watch?.source.cancel() }
                 var seen = Set<String>()
                 while Task.isCancelled == false {
+                    seen = seen.filter { id in
+                        var info = stat()
+                        return unsafe lstat(directory + "/" + id + ".request", &info) == 0 || errno != ENOENT
+                    }
                     let requests = Self.readSidebarRequests(in: directory).filter { seen.contains($0.id) == false }
                     if requests.isEmpty == false {
                         seen.formUnion(requests.map(\.id))
                         continuation.yield(requests)
                     }
-                    if let wake {
-                        await wake.wait(timeout: .seconds(RefreshCadence.occludedPollSeconds))
+                    if let watch {
+                        await watch.wake.wait(timeout: .seconds(RefreshCadence.occludedPollSeconds))
                     } else {
                         // No directory watcher could be installed; use the existing safety cadence.
                         try? await Task.sleep(for: .seconds(RefreshCadence.occludedPollSeconds))
@@ -63,15 +68,25 @@ public extension SessionService {
         }
 
         defer { close(folder) }
-        let manager = FileManager.default
-        return ((try? manager.contentsOfDirectory(atPath: directory)) ?? []).sorted().compactMap { name in
-            guard name.hasSuffix(".request") else {
+        let reader = LocalTemporaryFileReader()
+        let cutoff = Date.now.timeIntervalSince1970 - RefreshCadence.conversationMaintenanceSeconds
+        return ((try? reader.names(in: folder)) ?? []).sorted().compactMap { name in
+            let id = String(name.prefix { $0 != "." })
+            let suffix = name.dropFirst(id.count)
+            guard UUID(uuidString: id) != nil, [".request", ".response", ".partial"].contains(suffix),
+                  let attributes = try? reader.attributes(name, relativeTo: folder),
+                  attributes.st_mode & S_IFMT == S_IFREG
+            else {
                 return nil
             }
 
-            let id = String(name.dropLast(".request".count))
-            guard UUID(uuidString: id) != nil,
-                  manager.fileExists(atPath: directory + "/" + id + ".response") == false,
+            // An SSH caller waits only thirty seconds. A day-old request or reply is abandoned.
+            guard Double(attributes.st_mtimespec.tv_sec) > cutoff else {
+                _ = unsafe unlinkat(folder, name, 0)
+                return nil
+            }
+            guard suffix == ".request",
+                  FileManager.default.fileExists(atPath: directory + "/" + id + ".response") == false,
                   let data = try? SandboxFile.read(name, byteLimit: SidebarRequest.maximumBytes, relativeTo: folder),
                   let request = try? JSONDecoder().decode(SidebarRequest.self, from: data)
             else {

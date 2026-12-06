@@ -1,6 +1,6 @@
 import SanductorData
+import SanductorInterface
 import SwiftUI
-import TerminalUI
 
 /// Lists everything this app has running: every agent session on
 /// the sandboxed herdr server and the browser pages it renders
@@ -26,7 +26,7 @@ public struct SessionManagerView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
             HStack {
-                Text("Sessions").interfaceFont(.title2)
+                Text("Running sessions").interfaceFont(.title2)
                 Spacer()
                 BusyButton("Refresh", busy: "Refreshing") { await reload() }
                     .hoverHelp("List the sessions again")
@@ -36,14 +36,13 @@ public struct SessionManagerView: View {
                     "Listing sessions…",
                     waitingOn: "`herdr api snapshot` and `ps` for each session's usage",
                 )
-                .frame(minHeight: Self.listHeight)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if sessions.isEmpty, browsers.all.isEmpty {
                 ContentUnavailableView(
                     "Nothing running",
                     systemImage: "terminal",
                     description: Text("Agent sessions and browser pages appear here."),
                 )
-                .frame(minHeight: Self.listHeight)
             } else {
                 list
             }
@@ -85,7 +84,6 @@ public struct SessionManagerView: View {
                 }
             }
         }
-        .frame(minHeight: Self.listHeight)
     }
 
     // MARK: Private
@@ -108,8 +106,6 @@ public struct SessionManagerView: View {
 
     /// Between a title and the detail beside it.
     private static let detailSpacing: CGFloat = 5
-    /// Roughly twenty rows: the list scrolls only past that.
-    private static let listHeight: CGFloat = 560
     private static let minimumWidth: CGFloat = 640
 
     /// How many trailing path components place a worktree.

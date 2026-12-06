@@ -289,19 +289,28 @@ struct World {
     }
 
     func service(
-        herdr: HerdrClient, git: GitClient? = nil, processes: any ProcessRunner = FoundationProcessRunner(),
+        herdr: HerdrClient,
+        git: GitClient? = nil,
+        github: GitHubClient? = nil,
+        processes: any ProcessRunner = FoundationProcessRunner(),
     ) -> SessionService {
-        SessionService(
+        var configured = SessionService(
             paths: paths,
             git: git ?? service.git,
             herdr: herdr,
-            github: service.github,
+            github: github ?? service.github,
             transcripts: service.transcripts,
             spool: service.spool,
             store: service.store,
             runners: [],
             processes: processes,
         )
+        configured.readRepositoryToken = { _ in nil }
+        configured.storeRepositoryToken = { _, _, _ in throw SessionServiceError("Unexpected Keychain write in test") }
+        configured.removeExpiredRepositoryTokens = { _, _ in
+            throw SessionServiceError("Unexpected Keychain deletion in test")
+        }
+        return configured
     }
 
     /// Synchronous, so the server dies before the test process can.

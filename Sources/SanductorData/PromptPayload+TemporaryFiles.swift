@@ -14,7 +14,7 @@ extension PromptPayload {
         let diagnostics = directory + "/sanductor"
         let protected = protectedPaths.union(store.load().temporaryPromptFiles.keys)
             .union([diagnostics + "/performance-log"])
-        for root in [directory, diagnostics, paths.promptsDirectory] {
+        for root in [directory, diagnostics, paths.promptsDirectory, paths.eventsDirectory] {
             let descriptor = unsafe open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
             guard descriptor >= 0 else {
                 continue
@@ -27,7 +27,9 @@ extension PromptPayload {
 
             for name in names {
                 let path = root + "/" + name
-                guard path != diagnostics, isProtected(path, by: protected) == false else {
+                guard root != paths.eventsDirectory || name.hasSuffix(".jsonl") || name.hasPrefix(".event-"),
+                      path != diagnostics, isProtected(path, by: protected) == false
+                else {
                     continue
                 }
 
@@ -36,6 +38,7 @@ extension PromptPayload {
                     relativeTo: descriptor,
                     before: now.addingTimeInterval(-temporaryFileLifetime),
                     reader: reader,
+                    regularFilesOnly: root == paths.eventsDirectory,
                 )
             }
         }
@@ -78,6 +81,7 @@ extension PromptPayload {
         relativeTo parent: Int32,
         before cutoff: Date,
         reader: any TemporaryFileReading,
+        regularFilesOnly: Bool = false,
         ignoringFileAge: Bool = false,
     ) -> Bool {
         guard Task.isCancelled == false else {
@@ -87,6 +91,9 @@ extension PromptPayload {
         do {
             guard let attributes = try reader.attributes(name, relativeTo: parent) else {
                 return true
+            }
+            guard regularFilesOnly == false || attributes.st_mode & S_IFMT == S_IFREG else {
+                return false
             }
 
             let expired = Date(timeIntervalSince1970: Double(attributes.st_mtimespec.tv_sec)

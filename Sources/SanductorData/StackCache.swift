@@ -42,6 +42,11 @@ actor StackCache {
         factEntries[worktreePath] = FactsEntry(fingerprint: fingerprint, facts: facts)
     }
 
+    func retain(worktrees: Set<String>) {
+        entries = entries.filter { worktrees.contains($0.key) }
+        factEntries = factEntries.filter { worktrees.contains($0.key) }
+    }
+
     // MARK: Private
 
     private struct Entry {

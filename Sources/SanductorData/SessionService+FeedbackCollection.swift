@@ -120,7 +120,7 @@ extension SessionService {
             files: files,
             worktreePath: worktree.path,
             reviewer: reviewer,
-            instructions: FeedbackPrompt.localReview.text(),
+            instructions: BuiltInPrompt.localReview.text(),
             commitContext: commitContext,
             uncommittedSnapshot: commitContext.isEmpty ? "" : LocalReviewInput.snapshot(
                 files: DiffParser.parse(git.uncommittedDiff(worktreePath: worktree.path)),

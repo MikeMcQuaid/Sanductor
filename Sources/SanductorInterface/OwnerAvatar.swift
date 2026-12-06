@@ -41,7 +41,14 @@ final class OwnerAvatarStore {
             } catch {
                 return
             }
-            guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+            loaded.append(owner)
+            if loaded.count > AvatarFiles.limit {
+                let oldest = loaded.removeFirst()
+                missing.remove(oldest)
+                images.removeValue(forKey: oldest)
+            }
+            guard let data, data.count <= AvatarFiles.byteLimit,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
             else {
                 // A missing avatar must not retry on every row render.
@@ -65,13 +72,12 @@ final class OwnerAvatarStore {
 
     private var inFlight: Set<String> = []
     private var missing: Set<String> = []
+    private var loaded: [String] = []
 
     /// Disk reads and downloads stay outside view evaluation and the main actor.
     @concurrent
     private nonisolated static func download(from url: URL, owner: String) async throws -> Data? {
-        let directory = URL.applicationSupportDirectory.appending(path: "Sanductor/Avatars")
-        let file = directory.appending(path: owner + ".png")
-        if let data = try? Data(contentsOf: file) {
+        if let data = await AvatarFiles.shared.read(owner) {
             return data
         }
         let (data, response) = try await session.data(from: url)
@@ -79,8 +85,7 @@ final class OwnerAvatarStore {
             return nil
         }
 
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        await AvatarFiles.shared.save(data, for: owner)
         return data
     }
 }
@@ -125,6 +130,11 @@ public struct OwnerAvatar: View {
                 store.load(owner)
             }
         }
+    }
+
+    /// Also sweep caches left by earlier versions when the dashboard has no avatars.
+    public static func cleanCache() async {
+        await AvatarFiles.shared.prune()
     }
 
     /// Native menus need their images loaded before opening.

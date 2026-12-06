@@ -61,7 +61,8 @@ extension PullRequestsModelTests {
             to: ClipboardCopy(to: pasteboard, clearing: true),
         )
         #expect(copied == !fails)
-        #expect(pasteboard.string(forType: .string) == (fails ? nil : "## Run 123\nfailure details"))
+        #expect(pasteboard.string(forType: .string)
+            == (fails ? nil : "## Run 123\nfailure details\n\n" + BuiltInPrompt.guidance.text()))
     }
 
     @Test

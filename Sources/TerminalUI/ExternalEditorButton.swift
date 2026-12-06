@@ -2,9 +2,7 @@ import SanductorData
 import SwiftUI
 
 /// Opens a worktree or directory at its root in the external editor
-/// Settings → Editor chose: a text item in a menu, an icon in a pane's
-/// toolbar. Without a command it is disabled rather than handing the
-/// directory to its default app, which is Finder.
+/// chosen in General settings. Available in menus and pane toolbars.
 public struct ExternalEditorButton: View {
     // MARK: Lifecycle
 
@@ -41,7 +39,7 @@ public struct ExternalEditorButton: View {
 
     private var help: String {
         guard let executable = command.split(separator: " ").first else {
-            return "Choose an external editor command in Settings → Editor first"
+            return "Choose an editor command in Settings → General → External apps"
         }
 
         return "Open " + URL(filePath: path).lastPathComponent + " in "

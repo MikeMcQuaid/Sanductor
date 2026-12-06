@@ -5,6 +5,25 @@ import Testing
 // MARK: - PromptPayloadRaceTests
 
 struct PromptPayloadRaceTests {
+    @Test
+    func `old inactive hook events expire without removing live events or unrelated files`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let directory = world.paths.eventsDirectory
+        let manager = FileManager.default
+        try manager.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        for name in ["live.jsonl", "old.jsonl", ".event-interrupted", "keep"] {
+            try Data().write(to: URL(filePath: directory + "/" + name))
+        }
+        PromptPayload.cleanTemporaryFiles(
+            paths: world.paths,
+            store: world.service.store,
+            protectedPaths: [directory + "/live.jsonl"],
+            now: Date.now.addingTimeInterval(8 * 86_400),
+        )
+        #expect(try Set(manager.contentsOfDirectory(atPath: directory)) == ["live.jsonl", "keep"])
+    }
+
     @Test(arguments: [false, true])
     func `cleanup rejects symlink ancestors of the prompt directory`(tracked: Bool) async throws {
         let world = try await World.make()

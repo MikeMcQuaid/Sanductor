@@ -1,4 +1,5 @@
 import Foundation
+import SanductorCloud
 import SanductorData
 import SanductorDomain
 import TerminalUI
@@ -8,6 +9,16 @@ import UserNotifications
 /// the model body for length; the coalescing fields live there,
 /// since extensions cannot hold state.
 public extension DashboardModel {
+    /// Run daily housekeeping alongside the dashboard, even when alerts are disabled.
+    func maintainCaches() async {
+        await RefreshCadence.maintainDaily {
+            async let conversations: Void = self.service.maintainConversations()
+            async let alerts: Void = PhoneNotifications.removeExpired()
+            await OwnerAvatar.cleanCache()
+            _ = await (conversations, alerts)
+        }
+    }
+
     /// How often the system is re-read while the dashboard is alive
     /// (Settings can slow it); `RefreshCadence` slows it while the
     /// window is minimised or fully covered, since nobody reads a

@@ -48,9 +48,9 @@ struct PortableSettingsTests {
         }
         try Data("<broken".utf8).write(to: URL(filePath: file))
         #expect(throws: (any Error).self) { try retry() }
-        try Self.write([FeedbackPrompt.localReview.key: "Restored brief"], to: file)
+        try Self.write([BuiltInPrompt.localReview.key: "Restored brief"], to: file)
         try retry()
-        #expect(FeedbackPrompt.localReview.text(defaults: defaults) == "Restored brief")
+        #expect(BuiltInPrompt.localReview.text(defaults: defaults) == "Restored brief")
     }
 
     @Test
@@ -147,7 +147,7 @@ struct PortableSettingsTests {
         try store.updatePersisting { $0.savedPrompts = [prompt] }
         try Self.write([
             "workMode": data, "savedPrompts": [:], "promptSharingVersion": 1,
-            FeedbackPrompt.localFix.key: "Private brief",
+            BuiltInPrompt.localFix.key: "Private brief",
         ], to: file)
         let settings = try PortableSettings(file: file, defaults: defaults, domain: domain)
         try settings.restorePrompts(in: store)
@@ -156,7 +156,7 @@ struct PortableSettingsTests {
         #expect(xml.contains("zed --wait"))
         let backup = root + "/private/settings.plist"
         let archived = try String(contentsOfFile: backup, encoding: .utf8)
-        for text in [prompt.prompt, "workMode", "savedPrompts", "promptSharingVersion", FeedbackPrompt.localFix.key] {
+        for text in [prompt.prompt, "workMode", "savedPrompts", "promptSharingVersion", BuiltInPrompt.localFix.key] {
             #expect(xml.contains(text) == false)
             #expect(archived.contains(text))
         }
@@ -164,7 +164,7 @@ struct PortableSettingsTests {
         #expect(archived.contains("Glass.aiff") == false)
         work.organisations = ["Private organisation"]
         try defaults.set(JSONEncoder().encode(work), forKey: "workMode")
-        defaults.set("Updated private brief", forKey: FeedbackPrompt.localFix.key)
+        defaults.set("Updated private brief", forKey: BuiltInPrompt.localFix.key)
         defaults.set(false, forKey: "notifyFinished")
         try settings.saveChanges()
         try settings.savePrompt(SavedPrompt(name: "New memo", prompt: "Private memo"))

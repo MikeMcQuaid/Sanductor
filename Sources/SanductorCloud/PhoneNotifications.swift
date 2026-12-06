@@ -47,8 +47,8 @@ public struct PhoneNotificationTarget: Equatable, Sendable {
 // MARK: - PhoneNotifications
 
 /// The Mac's alerts relayed to the iPhone through the user's own
-/// private CloudKit database: the Mac saves one record per worktree
-/// and kind, and the phone's query subscriptions turn every save into
+/// private CloudKit database: the Mac saves one record per worktree,
+/// kind and day, and the phone's query subscriptions turn every save into
 /// an alert. Nothing of the project's own runs in between.
 public struct PhoneNotifications: Sendable {
     // MARK: Lifecycle
@@ -73,6 +73,12 @@ public struct PhoneNotifications: Sendable {
         (CKNotification(fromRemoteNotificationDictionary: userInfo) as? CKQueryNotification)?.recordID
     }
 
+    /// Repeated alerts share a record within a UTC day.
+    public static func recordName(_ kind: PhoneNotificationKind, path: String, sentAt: Date = .now) -> String {
+        let digest = SHA256.hash(data: Data(path.utf8)).map { unsafe String(format: "%02x", $0) }.joined()
+        return kind.rawValue + "-" + digest + "-" + String(Int(sentAt.timeIntervalSince1970) / secondsPerDay)
+    }
+
     /// Whether an iCloud account is signed in, so Settings can say
     /// why nothing would arrive.
     public func accountIsAvailable() async -> Bool {
@@ -82,8 +88,15 @@ public struct PhoneNotifications: Sendable {
     /// The worktree an alert's record names, read from iCloud rather
     /// than the alert, whose copy of a long path may be cut short.
     public func target(of recordID: CKRecord.ID) async throws -> PhoneNotificationTarget? {
-        let record = try await cloud.container.privateCloudDatabase.record(for: recordID)
-        guard let path = record["path"] as? String, let session = record["session"] as? String else {
+        let record: CKRecord
+        do {
+            record = try await cloud.container.privateCloudDatabase.record(for: recordID)
+        } catch CKError.unknownItem {
+            return nil
+        }
+        guard let modified = record.modificationDate, modified > Date.now.addingTimeInterval(-Self.lifetime),
+              let path = record["path"] as? String, let session = record["session"] as? String
+        else {
             return nil
         }
 
@@ -140,18 +153,13 @@ public struct PhoneNotifications: Sendable {
 
     static let recordType = "AgentNotification"
 
-    /// One record per worktree and kind keeps the database bounded.
-    static func recordName(_ kind: PhoneNotificationKind, path: String) -> String {
-        kind.rawValue + "-" + SHA256.hash(data: Data(path.utf8)).map { unsafe String(format: "%02x", $0) }.joined()
-    }
+    let cloud: SanductorContainer
 
     static func subscriptionID(_ kind: PhoneNotificationKind) -> String {
         "agent-" + kind.rawValue
     }
 
     // MARK: Private
-
-    private let cloud: SanductorContainer
 
     private static func subscription(_ kind: PhoneNotificationKind) -> CKQuerySubscription {
         let subscription = CKQuerySubscription(

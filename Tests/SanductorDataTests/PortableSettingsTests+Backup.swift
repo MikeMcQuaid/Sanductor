@@ -39,7 +39,7 @@ extension PortableSettingsTests {
                 job.id.uuidString: PortableSettings.plist(job),
             ],
             "workMode": PortableSettings.plist(mode),
-            FeedbackPrompt.localFix.key: "Private instructions",
+            BuiltInPrompt.localFix.key: "Private instructions",
         ], to: backup)
         let store = MetadataStore(file: root + "/state.json")
         let settings = try PortableSettings(file: dotfile, defaults: defaults, domain: domain)
@@ -50,7 +50,7 @@ extension PortableSettingsTests {
         let imported = try #require(prompts.first { $0.id == job.id })
         #expect(imported.schedule == job.schedule)
         #expect(imported.isEnabled == false)
-        #expect(settings.restoredHostSettings[FeedbackPrompt.localFix.key] == "Private instructions")
+        #expect(settings.restoredHostSettings[BuiltInPrompt.localFix.key] == "Private instructions")
         #expect(try JSONDecoder().decode(WorkMode.self, from: #require(defaults.data(forKey: "workMode"))) == mode)
         try settings.deletePrompt(id: legacyID)
         #expect(try manager.destinationOfSymbolicLink(atPath: link) == backup)
@@ -65,7 +65,7 @@ extension PortableSettingsTests {
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let store = MetadataStore(file: root + "/state.json")
-        defaults.set("My review brief", forKey: FeedbackPrompt.localFix.key)
+        defaults.set("My review brief", forKey: BuiltInPrompt.localFix.key)
         let local = SavedPrompt(name: "Local", prompt: "Keep me")
         try store.updatePersisting { $0.savedPrompts = [local] }
         let dotfile = root + "/settings.plist"

@@ -112,6 +112,7 @@ public struct SessionService: Sendable {
         // takes the probe with it, and after the quarantine is
         // cleared, since Gatekeeper kills the probe on an install
         // Homebrew left quarantined just as it would the agent.
+        let token = try await repositoryToken(for: options, at: repository.path)
         let prepared = try await preparePrompt(prompt, composing: composing)
         try validate(options, for: agent)
         await clearQuarantine(for: agent)
@@ -126,6 +127,7 @@ public struct SessionService: Sendable {
             options: options,
             slot: slot,
             probed: probed,
+            repositoryToken: token,
         )
     }
 
@@ -163,6 +165,12 @@ public struct SessionService: Sendable {
     let runners: [any AgentRunner]
     let processes: any ProcessRunner
     let launcher: SandvaultLauncher
+
+    var readRepositoryToken: @Sendable (String) throws -> KeychainPassword? = KeychainPasswords.repositoryTokens.read
+    var storeRepositoryToken: @Sendable (String, KeychainPassword, KeychainPasswords.StoreMode) throws -> Void =
+        KeychainPasswords.repositoryTokens.store
+    var removeExpiredRepositoryTokens: @Sendable (String?, Date) throws -> Void =
+        KeychainPasswords.repositoryTokens.removeExpired
 
     var promptSecret: @Sendable (String) throws -> String? = PromptSecrets.read
 
@@ -236,9 +244,13 @@ public struct SessionService: Sendable {
         options: AgentLaunchOptions,
         slot: WorktreeSlot,
         probed version: String? = nil,
+        repositoryToken: RepositoryTokenDelivery? = nil,
     ) async throws -> String {
         try requireSandboxWorkspace(slot.path)
 
+        if let repositoryToken {
+            try await checkTokenTarget(repositoryToken.repositoryKey, at: slot.path)
+        }
         let launch = try validate(options, for: agent)
         let sessionName = SessionName.make(repository: slot.repository.name, branch: slot.branch, agent: agent)
         let agentRunner = runner(for: agent)
@@ -260,6 +272,7 @@ public struct SessionService: Sendable {
             command: agentRunner.launchCommand(extraArguments: arguments, promptFile: promptFile),
             probed: version,
             attributionArguments: agentRunner.optionArguments(model: model, effort: effort),
+            repositoryToken: repositoryToken,
         )
 
         await progress("Recording the session `" + sessionName + "`")

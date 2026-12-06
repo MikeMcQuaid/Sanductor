@@ -59,6 +59,31 @@ struct OwnerAvatarStoreTests {
         #expect(attempts == 1)
     }
 
+    @Test
+    func `disk cache evicts expired and excess avatars while leaving other files alone`() async throws {
+        let root = URL.currentDirectory().appending(path: ".test-scratch/avatars-" + UUID().uuidString)
+        let manager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: root) }
+        let now = Date.now
+        for index in 0 ... AvatarFiles.limit {
+            let file = root.appending(path: String(index) + ".png")
+            try Data([0]).write(to: file)
+            try manager.setAttributes(
+                [.modificationDate: now.addingTimeInterval(-Double(index))], ofItemAtPath: file.path,
+            )
+        }
+        let other = root.appending(path: "keep")
+        try Data().write(to: other)
+        let cache = AvatarFiles(directory: root)
+        await cache.prune(now: now)
+        #expect(try manager.contentsOfDirectory(atPath: root.path).count == AvatarFiles.limit + 1)
+        #expect(await cache.read(String(AvatarFiles.limit)) == nil)
+        #expect(await cache.read("0") != nil)
+        await cache.prune(now: now.addingTimeInterval(31 * 86_400))
+        #expect(try manager.contentsOfDirectory(atPath: root.path) == ["keep"])
+    }
+
     // MARK: Private
 
     private static let encodedImage = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lE"

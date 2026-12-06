@@ -288,11 +288,12 @@ public enum FileOpener {
         line: Int?,
         worktreePath: String,
         showingIn shownPath: String? = nil,
+        inExternalEditor: Bool = NSEvent.modifierFlags.contains(.command),
     ) {
         guard let absolute = safePath(relativePath: relativePath, worktreePath: worktreePath) else {
             return
         }
-        guard NSEvent.modifierFlags.contains(.command) else {
+        guard inExternalEditor else {
             if let shownPath, shownPath != worktreePath {
                 open(absolutePath: absolute, line: line, worktreePath: shownPath)
                 return

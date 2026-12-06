@@ -5,10 +5,9 @@ import Testing
 
 // MARK: - MergeCleanupTests
 
-/// Pins the rule behind automatic cleanup: only a pull request seen
+/// Pins the rule behind the post-merge fetch: only a pull request seen
 /// open at one poll and merged at the next may trigger it, never a
-/// merely missing one, so a stale cache or a branch that never had a
-/// pull request can never delete work.
+/// merely missing one.
 @MainActor
 struct MergeCleanupTests {
     // MARK: Internal
@@ -34,7 +33,7 @@ struct MergeCleanupTests {
     }
 
     @Test
-    func `cleans up only on an observed open to merged transition`() {
+    func `fetches only on an observed open to merged transition`() {
         let open = summary(number: 12, state: "OPEN")
         let merged = summary(number: 12, state: "MERGED")
         #expect(DashboardModel.observedMerge(previous: open, fresh: [merged]))
@@ -43,7 +42,7 @@ struct MergeCleanupTests {
     }
 
     @Test
-    func `never cleans up on a missing, closed or different pull request`() {
+    func `never fetches on a missing, closed or different pull request`() {
         let open = summary(number: 12, state: "OPEN")
         #expect(DashboardModel.observedMerge(previous: nil, fresh: [summary(number: 12, state: "MERGED")]) == false)
         #expect(DashboardModel.observedMerge(previous: open, fresh: []) == false)

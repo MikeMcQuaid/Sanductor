@@ -102,7 +102,8 @@ extension PullRequestsModelTests {
             metadata.threadsCache[AppMetadata.threadsKey(repositoryPath: "/repo", number: 7)] = .init(threads: [remote])
         }
         await model.copyUnresolvedComments(selected, pasteboard: pasteboard)
-        #expect(pasteboard.string(forType: .string) == ReviewThread.digest(of: [remote, local]))
+        #expect(pasteboard.string(forType: .string)
+            == ReviewThread.digest(of: [remote, local]) + "\n\n" + BuiltInPrompt.guidance.text())
     }
 
     @Test
@@ -154,7 +155,8 @@ extension PullRequestsModelTests {
         model.setLocalResolved("R1", resolved: false, review: review, path: path)
         #expect(model.reviewCount(for: selected) == 1)
         await model.copyUnresolvedComments(selected, pasteboard: pasteboard)
-        #expect(pasteboard.string(forType: .string) == ReviewThread.digest(of: review.threads))
+        #expect(pasteboard.string(forType: .string)
+            == ReviewThread.digest(of: review.threads) + "\n\n" + BuiltInPrompt.guidance.text())
         let replacement = localReview()
         model.store.update { $0.localReviews[path] = replacement }
         model.setLocalResolved("R1", resolved: true, review: review, path: path)
@@ -176,7 +178,7 @@ extension PullRequestsModelTests {
         await model.copyUnresolvedComments(summary(7, head: "feature"), pasteboard: pasteboard)
         let expected = "Feedback for feature (stack: main → feature → upper)\n\n"
             + ReviewThread.digest(of: review.threads)
-        #expect(pasteboard.string(forType: .string) == expected)
+        #expect(pasteboard.string(forType: .string) == expected + "\n\n" + BuiltInPrompt.guidance.text())
     }
 
     @Test

@@ -10,7 +10,7 @@ extension PortableSettingsTests {
         let domain = "partial-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.set("Keep this brief", forKey: FeedbackPrompt.localFix.key)
+        defaults.set("Keep this brief", forKey: BuiltInPrompt.localFix.key)
         let settings = try PortableSettings(file: root + "/settings.plist", defaults: defaults, domain: domain)
         let store = MetadataStore(file: root + "/state.json")
         try settings.restorePrompts(in: store)
@@ -39,7 +39,7 @@ extension PortableSettingsTests {
         var mode = WorkMode()
         mode.organisations = ["Private organisation"]
         try firstDefaults.set(JSONEncoder().encode(mode), forKey: "workMode")
-        firstDefaults.set("A private brief", forKey: FeedbackPrompt.localFix.key)
+        firstDefaults.set("A private brief", forKey: BuiltInPrompt.localFix.key)
         firstDefaults.set("local editor", forKey: AppSettings.externalEditorKey)
         let first = try PortableSettings(
             file: root + "/first/settings.plist", defaults: firstDefaults, domain: firstDomain,
@@ -64,7 +64,7 @@ extension PortableSettingsTests {
         #expect(secondStore.load().savedPrompts.contains { $0.id == job.id && $0.isEnabled == false })
         #expect(secondStore.load().savedPrompts.contains { $0.id == local.id })
         #expect(secondDefaults.data(forKey: "workMode") != nil)
-        #expect(second.restoredHostSettings[FeedbackPrompt.localFix.key] == "A private brief")
+        #expect(second.restoredHostSettings[BuiltInPrompt.localFix.key] == "A private brief")
         #expect(second.restoredHostSettings[AppSettings.externalEditorKey] == nil)
         let dotfile = try String(contentsOfFile: root + "/second/settings.plist", encoding: .utf8)
         #expect(dotfile.contains("Read $TOKEN") == false)

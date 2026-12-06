@@ -86,6 +86,32 @@ struct ExternalEditSpool {
         remove(id: edit.id)
     }
 
+    /// A shim interrupted between writes can leave a partial file or an unclaimed reply.
+    func removeAbandonedReplies(now: Date = .now) {
+        let manager = FileManager.default
+        let cutoff = now.addingTimeInterval(-RefreshCadence.conversationMaintenanceSeconds)
+        for name in (try? manager.contentsOfDirectory(atPath: directory)) ?? [] {
+            let id = String(name.prefix { $0 != "." })
+            let suffix = name.dropFirst(id.count)
+            guard UUID(uuidString: id) != nil,
+                  [".open", ".done", ".open.partial", ".done.partial", ".request.partial"].contains(suffix),
+                  manager.fileExists(atPath: path(id: id, suffix: Self.requestSuffix)) == false
+            else {
+                continue
+            }
+
+            let file = directory + "/" + name
+            guard let attributes = try? manager.attributesOfItem(atPath: file),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let modified = attributes[.modificationDate] as? Date, modified <= cutoff
+            else {
+                continue
+            }
+
+            try? manager.removeItem(atPath: file)
+        }
+    }
+
     // MARK: Private
 
     private static let requestSuffix = ".request"

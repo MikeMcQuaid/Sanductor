@@ -213,7 +213,13 @@ public struct RepositorySessionsView: View {
 
     @ViewBuilder private var log: some View {
         if let selected = model.selected {
-            SavedConversationLog(session: selected).id(selected)
+            SavedConversationLog(session: selected)
+                .agentOutputLinks(
+                    service: model.service,
+                    path: model.worktreePath ?? model.repository.path,
+                    relativeTo: model.sessions.first { $0.session.id == selected.id }?.worktreePath,
+                )
+                .id(selected)
         } else {
             ContentUnavailableView(
                 "No conversation selected",

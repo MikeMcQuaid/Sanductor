@@ -37,13 +37,9 @@ public extension GitClient {
         return String(name.dropFirst(prefix.count))
     }
 
-    /// The branch named in the worktree's own `HEAD`, nil when it
-    /// holds a commit rather than a ref (a detached head, which is
-    /// what a rebase leaves behind while it runs) or when the file
-    /// cannot be found. A worktree's `.git` is a file naming the
-    /// directory git keeps for it, and `HEAD` lives in there; a
-    /// checkout keeps both in `.git` itself.
-    static func headFileBranch(worktreePath: String) -> String? {
+    /// Reads the attached branch. Sidebar listings also recognise the branch
+    /// Git is rebasing while HEAD is detached.
+    static func headFileBranch(worktreePath: String, includingRebase: Bool = false) -> String? {
         let dotGit = worktreePath + "/.git"
         let pointer = (try? String(contentsOfFile: dotGit, encoding: .utf8)) ?? ""
         let marker = "gitdir: "
@@ -63,17 +59,30 @@ public extension GitClient {
                 .standardizedFileURL
                 .path
         }
-        guard let head = try? String(contentsOfFile: directory + "/HEAD", encoding: .utf8) else {
-            return nil
+        func branch(in file: String, prefix: String) -> String? {
+            guard let line = try? String(contentsOfFile: directory + "/" + file, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines), line.hasPrefix(prefix)
+            else {
+                return nil
+            }
+
+            let name = line.dropFirst(prefix.count)
+            guard name.isEmpty == false, name.first != "-", name.contains(where: \.isWhitespace) == false else {
+                return nil
+            }
+
+            return String(name)
         }
 
-        let prefix = "ref: refs/heads/"
-        let line = head.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line.hasPrefix(prefix) else {
-            return nil
+        let attached = branch(in: "HEAD", prefix: "ref: refs/heads/")
+        guard attached == nil, includingRebase else {
+            return attached
         }
 
-        return String(line.dropFirst(prefix.count))
+        // Git reattaches HEAD before removing the finished rebase's state.
+        return branch(in: "rebase-merge/head-name", prefix: "refs/heads/")
+            ?? branch(in: "rebase-apply/head-name", prefix: "refs/heads/")
+            ?? branch(in: "HEAD", prefix: "ref: refs/heads/")
     }
 
     /// Whether a commit carries a verifying GPG signature: good, or

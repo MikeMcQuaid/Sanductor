@@ -118,7 +118,7 @@ extension RootView {
                 .id(session.agent)
                 .hidden(showsReader == false)
             }
-            .modifier(AgentOutputLinks(service: dependencies.service, agent: session.agent, path: path, active: shown))
+            .agentOutputLinks(service: dependencies.service, path: path, agent: session.agent, active: shown)
             .id(session.name)
         } else if centreShowsEditor(for: item) {
             // Chosen from the conversations page; the branches above

@@ -16,6 +16,7 @@ public extension SessionService {
         options: AgentLaunchOptions = AgentLaunchOptions(),
     ) async throws -> String {
         try validate(options, for: agent)
+        let token = try await repositoryToken(for: options, at: repository.path)
         await clearQuarantine(for: agent)
         async let probed = probeVersion(of: agent)
         let detail = try await github.pullRequestDetail(repositoryPath: repository.path, number: number)
@@ -35,6 +36,10 @@ public extension SessionService {
             // remote to push back to.
             _ = await forkRemote(worktreePath: checkout.worktree.path, branch: branch)
         } else if let running = await liveSessionName(worktreePath: checkout.worktree.path) {
+            guard token == nil else {
+                throw SessionServiceError("Start a new agent in this worktree to give it repository access.")
+            }
+
             await progress("An agent is already running in `" + checkout.worktree.path + "`")
             return running
         } else {
@@ -50,6 +55,7 @@ public extension SessionService {
             options: options,
             slot: slot,
             probed: probed,
+            repositoryToken: token,
         )
     }
 

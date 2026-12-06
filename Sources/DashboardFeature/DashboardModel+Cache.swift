@@ -227,6 +227,7 @@ extension DashboardModel {
                         activity: item.session?.activity,
                         block: block(for: item),
                         pullRequest: pullRequest(for: item).map(SidebarPullRequest.init),
+                        stackStanding: stackStanding(for: item),
                         lastEventAt: state.date,
                         hasUnpushedCommits: state.needsPush,
                         isAutofixRunning: feedbackStatus(for: item) != nil,

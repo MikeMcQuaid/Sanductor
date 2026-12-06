@@ -4,6 +4,13 @@ import Testing
 
 struct PromptSecretTests {
     @Test
+    func `only references to complete known secret names receive code typography`() {
+        let text = "🔐 $KEY $KEY_LONG ${KEY} ${old name} ${missing} $1 $(KEY) $KEY"
+        let ranges = PromptSecrets.referenceRanges(in: text, names: ["KEY", "old name"])
+        #expect(ranges.map { String(text[$0]) } == ["$KEY", "${KEY}", "${old name}", "$KEY"])
+    }
+
+    @Test
     func `substitution reads only complete names and never interprets their values`() async throws {
         let template = "Use $KEY or ${KEY}. Keep $KEY_LONG, $HOME and $(id). Old key: ${old service}."
         let value = "q '$OTHER' \\ &"

@@ -7,6 +7,38 @@ import Testing
 /// made, wherever their checkout lists them, but never the build
 /// worktrees Claude Code and Codex make for themselves.
 struct StrayWorktreeTests {
+    @Test(arguments: ["--merge", "--apply"], [false, true])
+    func `a sidebar refresh keeps the branch being rebased in a differently named directory`(
+        backend: String, mainCheckout: Bool,
+    ) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let repo = world.repository
+        let branch = "renamed/feature"
+        let path = mainCheckout ? repo.path : world.service.worktreeContainer(repository: repo) + "/pr-123"
+        try await TestSupport.runGit(["branch", branch, "main"], in: repo.path)
+        try "base\n".write(toFile: repo.path + "/README.md", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-am", "Change base"], in: repo.path)
+        try await TestSupport.runGit(
+            mainCheckout ? ["switch", branch] : ["worktree", "add", path, branch], in: repo.path,
+        )
+        try "feature\n".write(toFile: path + "/README.md", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-am", "Change feature"], in: path)
+
+        let git = world.service.git
+        let result = try await git.git(["rebase", backend, "main", branch], in: path, allowFailure: true)
+        try #require(result.status == 1)
+        #expect(await git.currentBranch(worktreePath: path) == nil)
+        if mainCheckout {
+            #expect(await world.service.mainCheckout(of: repo, baseRef: "origin/main").branch == branch)
+        } else {
+            #expect(try await git.worktrees(of: repo).map(\.branch) == [branch])
+            #expect(world.service.strayWorktrees(of: repo).map(\.branch) == [branch])
+        }
+        try await TestSupport.runGit(["rebase", "--skip"], in: path)
+        #expect(await git.currentBranch(worktreePath: path) == branch)
+    }
+
     @Test
     func `a stray worktree from a foreign base clone is listed`() async throws {
         let world = try await World.make()

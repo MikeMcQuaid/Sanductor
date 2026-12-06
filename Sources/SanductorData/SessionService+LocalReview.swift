@@ -51,7 +51,7 @@ public extension SessionService {
         files: [DiffFile],
         worktreePath: String,
         reviewer: AgentKind,
-        instructions: String = FeedbackPrompt.localReview.text(),
+        instructions: String = BuiltInPrompt.localReview.text(),
         commitContext: String = "",
         uncommittedSnapshot: String = "",
     ) async throws -> LocalReview {

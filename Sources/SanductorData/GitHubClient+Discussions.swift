@@ -45,12 +45,9 @@ public extension GitHubClient {
         ], in: repositoryPath)
         let discussion = try JSONDecoder().decode(DiscussionBody.self, from: Data(result.standardOutput.utf8))
         return { context in
-            Self.prompt(
-                heading: "Work on discussion: " + discussion.title + "\n" + discussion.url,
-                body: discussion.body,
-                context: context,
-                closing: "Commit your work, referencing the discussion URL. Do not push.",
-            )
+            BuiltInPrompt.discussion.render([
+                "title": discussion.title, "url": discussion.url, "body": discussion.body, "context": context,
+            ])
         }
     }
 }
