@@ -118,12 +118,15 @@ public struct DashboardView: View {
     func row(for item: WorktreeItem) -> some View {
         let isSelected = model.isSelected(item)
         let isEmphasised = isSelected && controlActiveState != .inactive
+        let selectedText = Color(nsColor: isEmphasised
+            ? .alternateSelectedControlTextColor : .unemphasizedSelectedTextColor)
         return Button {
             let flags = NSEvent.modifierFlags
             let range = flags.contains(.shift) ? shownRows : []
             model.selectSidebar(item, extending: flags.contains(.command), through: range)
         } label: {
             rowLabel(for: item)
+                .environment(\.backgroundProminence, isSelected ? .increased : .standard)
                 // Deleting takes a moment; the row fades the instant the
                 // click lands so the click visibly took.
                 .opacity(model.deletingPaths.contains(item.worktree.path) ? Self.deletingOpacity : 1)
@@ -135,8 +138,8 @@ public struct DashboardView: View {
         .buttonStyle(.plain)
         .disabled(model.batchAction != nil)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .foregroundStyle(isEmphasised ? Color(nsColor: .alternateSelectedControlTextColor) : Color.primary)
-        .tint(isEmphasised ? Color(nsColor: .alternateSelectedControlTextColor) : Color.accentColor)
+        .foregroundStyle(isSelected ? selectedText : .primary)
+        .tint(isSelected ? selectedText : .accentColor)
         .background(RoundedRectangle(cornerRadius: Self.rowCornerRadius)
             .fill(selectionFill(isSelected: isSelected, isEmphasised: isEmphasised)))
         .padding(.leading, Self.rowIndent)

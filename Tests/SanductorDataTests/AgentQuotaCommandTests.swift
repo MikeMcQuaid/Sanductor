@@ -20,7 +20,7 @@ struct AgentQuotaCommandTests {
             try FileManager.default.removeItem(atPath: root + "/.claude/.credentials.json")
         }
         let adapter: any AgentRunner = source == "codex" ? CodexRunner() : ClaudeCodeRunner()
-        let payload = try #require(adapter.quotaCommand)
+        let payload = try #require(adapter.quotaCommand(version: nil))
             .replacing("${HOME}", with: root)
             .replacing("/usr/bin/security", with: "quota_security")
             .replacing("/usr/bin/curl", with: "quota_curl")

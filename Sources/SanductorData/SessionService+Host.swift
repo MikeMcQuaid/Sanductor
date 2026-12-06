@@ -142,7 +142,7 @@ public extension SessionService {
         let branch = await git.currentBranch(worktreePath: path) ?? ""
         let local = await git.localState(worktreePath: path)
         let ahead = await git.aheadOfUpstream(worktreePath: path)
-        let refs = await git.refFingerprint(worktreePath: path)
+        let refs = await refReading(at: path).value.get()
         let facts = HostFacts(
             exists: true,
             branch: branch,

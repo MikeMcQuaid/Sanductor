@@ -20,13 +20,13 @@ extension PullRequestsModel {
     /// this tab already holds, so the state shows the moment the
     /// push lands rather than the last run's verdict for the minute
     /// GitHub takes to see the new commits.
-    func markChecksPending(for branches: [String]) {
+    func markChecksPending(for branches: [String]) async throws {
         pullRequests.markChecksPending(repositoryPath: repository.path, branches: branches)
         let pushed = Set(branches)
-        stacking.unpushedBranches.removeAll(where: pushed.contains)
-        Task {
-            await resolveMarkedReviews(pushed, nil)
+        if let branch = finished?.branch, pushed.contains(branch) {
+            finished?.outcomes.remove(.pushed)
         }
+        stacking.unpushedBranches.removeAll(where: pushed.contains)
         summaries = summaries.map { pushed.contains($0.headBranch) && $0.state == "OPEN" ? $0.awaitingChecks() : $0 }
         if let selected, pushed.contains(selected.headBranch), selected.state == "OPEN" {
             self.selected = selected.awaitingChecks()
@@ -34,6 +34,7 @@ extension PullRequestsModel {
         // The rows read the caches just painted: now, not after the
         // reading the push also asks for.
         UtilityTabTarget.pullRequestCacheChanged()
+        try await resolveMarkedReviews(pushed, nil, true)
     }
 
     /// Pushes through the listed entry and reports the branches sent.
@@ -46,14 +47,16 @@ extension PullRequestsModel {
         do {
             let pushed = try await stacking.push(worktree)
             pullRequests.invalidateListings(repositoryPath: repository.path)
-            markChecksPending(for: pushed)
             if let tip = await fetchTipCommit(worktree) {
                 pushedTip = PushedTip(branch: worktree.branch, commit: tip)
             }
+            defer {
+                UtilityTabTarget.requestSidebarRefresh()
+                refreshAfterPush()
+            }
+            try await markChecksPending(for: pushed)
             recordFinished(.pushed, branch: worktree.branch)
             note("Pushed " + Self.named(pushed) + ".")
-            UtilityTabTarget.requestSidebarRefresh()
-            refreshAfterPush()
             return true
         } catch {
             report(error.localizedDescription)
@@ -81,7 +84,7 @@ extension PullRequestsModel {
             return false
         }
 
-        let body = Self.joined(body: prBody, template: prTemplate)
+        let body = PullRequestFormDraft.joined(body: prBody, template: prTemplate)
         let draft = (key: draftKey, labels: prLabels, isDraft: prIsDraft)
         isOpening = true
         defer { isOpening = false }
@@ -218,14 +221,16 @@ extension PullRequestsModel {
 
             let destination = try await performPush(worktree)
             pullRequests.invalidateListings(repositoryPath: repository.path)
-            markChecksPending(for: [worktree.branch])
             if let tip = await fetchTipCommit(worktree) {
                 pushedTip = PushedTip(branch: worktree.branch, commit: tip)
             }
+            defer {
+                UtilityTabTarget.requestSidebarRefresh()
+                refreshAfterPush()
+            }
+            try await markChecksPending(for: [worktree.branch])
             recordFinished(.pushed, branch: worktree.branch)
             note(Self.describe(push: destination))
-            UtilityTabTarget.requestSidebarRefresh()
-            refreshAfterPush()
             return true
         } catch {
             report(error.localizedDescription)

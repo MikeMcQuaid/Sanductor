@@ -14,7 +14,7 @@ public struct SessionStatusIcon: View {
 
     public var body: some View {
         Image(systemName: appearance.symbol)
-            .foregroundStyle(appearance.colour)
+            .foregroundStyle(StatusIconStyle(colour: appearance.colour))
             .accessibilityLabel(appearance.help)
             .help(appearance.help)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SanductorDomain
 
 // MARK: - FeedbackLoopResult
 
@@ -67,6 +68,17 @@ public extension PullRequestAutomation {
         isAutomatic || attempt != nil
     }
 
+    /// The phase shown in the sidebar and on the autofix control.
+    var feedbackPhase: FeedbackLoopPhase {
+        if preparingThreadIDs != nil {
+            return .preparing
+        }
+        if attempt != nil {
+            return .fixing
+        }
+        return isAutomatic ? .watching : .off
+    }
+
     /// The loop's lifecycle, independent of its current action or wait.
     var loopStatus: String {
         if isLoopRunning {
@@ -100,6 +112,9 @@ public extension PullRequestAutomation {
 
     /// The current action or wait, also shown with collapsed settings.
     var activityStatus: String {
+        if preparingThreadIDs != nil {
+            return "Preparing feedback for the agent"
+        }
         if pending.isEmpty == false {
             return pending
         }

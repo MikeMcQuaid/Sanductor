@@ -31,7 +31,9 @@ extension PullRequestsModel {
     /// What the finished action says; a stack's rebase pushes back
     /// the branches the remote already had, and says so here.
     var pushDoneTitle: String? {
-        guard let finished, finished.branch == actedBranch, finished.outcomes.contains(.pushed) else {
+        guard isBranchActionRunning == false, let finished, finished.branch == actedBranch,
+              finished.outcomes.contains(.pushed)
+        else {
             return nil
         }
 

@@ -237,7 +237,7 @@ extension PullRequestsModel {
         }
 
         if commits.count == 1, let only = commits.first {
-            apply(description: Self.description(splitFromMessage: only), replacing: replacing)
+            apply(description: PullRequestFormDraft.description(splitFromMessage: only), replacing: replacing)
         } else {
             guard let drafted = await generateDescription(commits, listedBranch ?? worktree.branch) else {
                 report(
@@ -374,19 +374,18 @@ extension PullRequestsModel {
             report("Refreshing needs the network, and there is no route to the network right now.")
         }
         UtilityTabTarget.requestSidebarRefresh()
-        // What a refresh is asked for is exactly what changes with
-        // nothing happening in the app: checks finishing, a branch
-        // going unmergeable, a review or a comment arriving. The
-        // intervals that keep an idle tab quiet must not answer a
-        // click, so the listing, the pull request in view and its
-        // conversation are all forgotten before the reading.
+        // Manual refresh bypasses the caches used for idle polling.
         pullRequests.invalidateListings(repositoryPath: repository.path)
         pullRequests.forgetRepositorySettings(repositoryPath: repository.path)
-        if let number = selected?.number {
-            pullRequests.invalidate(repositoryPath: repository.path, number: number)
-            await resolveMarkedReviews([], number)
-        } else if let listedBranch {
-            await resolveMarkedReviews([listedBranch], nil)
+        do {
+            if let number = selected?.number {
+                pullRequests.invalidate(repositoryPath: repository.path, number: number)
+                try await resolveMarkedReviews([], number, false)
+            } else if let listedBranch {
+                try await resolveMarkedReviews([listedBranch], nil, false)
+            }
+        } catch {
+            report(error.localizedDescription)
         }
         conversationRefreshes += 1
         await reload(keepingSelection: true)

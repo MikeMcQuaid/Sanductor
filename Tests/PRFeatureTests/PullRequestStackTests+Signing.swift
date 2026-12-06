@@ -8,6 +8,26 @@ import Testing
 /// signed stack, as the lone rebase does.
 extension PullRequestStackTests {
     @Test
+    func `a pushed stack reloads its signature state when review confirmation fails`() async {
+        let fixtures = PullRequestsModelTests()
+        let model = fixtures.makeModel(items: [fixtures.item(branch: "feature", ahead: 1)])
+        model.fetchCurrentBranch = { _ in "upper" }
+        let stack = BranchStack(base: "main", branches: ["lower", "upper"], checkedOut: "upper")
+        let pushed = Mutex(false)
+        model.stacking.facts = { _ in StackFacts(stack: stack, unsigned: pushed.withLock { $0 } ? [] : ["upper"]) }
+        model.stacking.restack = { _, _ in ["upper"] }
+        model.stacking.push = { _ in
+            pushed.withLock { $0 = true }
+            return ["upper"]
+        }
+        model.resolveMarkedReviews = { _, _, _ in throw CancellationError() }
+        await model.reload()
+        #expect(await model.restack() == false)
+        #expect(pushed.withLock { $0 })
+        #expect(model.unsignedStackBranches.isEmpty)
+    }
+
+    @Test
     func `a stack read too early is read again, not restacked again`() async {
         let fixtures = PullRequestsModelTests()
         let model = fixtures.makeModel(items: [fixtures.item(branch: "feature", ahead: 1)])

@@ -3,9 +3,16 @@ import TerminalUI
 
 /// The single preparation and push action shared by the footer and shortcuts.
 extension PullRequestsModel {
-    static func reviewResolver(service: SessionService, repositoryPath: String) -> (Set<String>, Int?) async -> Void {
-        { branches, number in
-            await service.resolveMarkedReviews(repositoryPath: repositoryPath, branches: branches, number: number) {
+    static func reviewResolver(
+        service: SessionService, repositoryPath: String,
+    ) -> (Set<String>, Int?, Bool) async throws -> Void {
+        { branches, number, confirming in
+            try await service.resolveMarkedReviews(
+                repositoryPath: repositoryPath,
+                branches: branches,
+                number: number,
+                confirmingPush: confirming,
+            ) {
                 await UtilityTabTarget.pullRequestCacheChanged()
             }
         }

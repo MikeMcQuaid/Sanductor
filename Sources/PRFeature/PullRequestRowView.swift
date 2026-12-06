@@ -79,6 +79,9 @@ struct PullRequestRowView: View {
 
     @State private var isResetHovered = false
 
+    @AppStorage(UtilityTabTarget.resolutionMarksKey)
+    private var pinGeneration = 0
+
     private var nameStyle: NameStyle = .init()
 
     private var stateHelp: String {
@@ -89,6 +92,11 @@ struct PullRequestRowView: View {
         } else {
             "Open pull request"
         }
+    }
+
+    private var pinned: Bool {
+        _ = pinGeneration
+        return editModel?.isResetPinned(summary) == true
     }
 
     private var caption: some View {
@@ -131,18 +139,21 @@ struct PullRequestRowView: View {
     }
 
     @ViewBuilder private var resetButton: some View {
-        if let editModel, editModel.canResetFromSingleCommit {
+        if let editModel, editModel.canResetFromSingleCommit || pinned {
             let disabled = editModel.isOpening || editModel.isBranchActionRunning
             let highlighted = isResetHovered && disabled == false
             BusyButton(
                 "",
                 busy: "",
-                systemImage: ActionSymbol.reset,
+                systemImage: pinned ? "pin.fill" : ActionSymbol.reset,
                 accessibilityLabel: "Reset title and body",
                 disabled: disabled,
                 borderless: true,
-            ) {
-                if await editModel.resetFromSingleCommit(number: summary.number) == false {
+            ) { modifiers in
+                if await editModel.resetFromSingleCommit(
+                    number: summary.number,
+                    togglePin: modifiers.contains(.command),
+                ) == false {
                     utilityTab = UtilityTabTarget.errors
                 }
             }
@@ -155,7 +166,9 @@ struct PullRequestRowView: View {
                 }
             }
             .onHover { isResetHovered = $0 }
-            .hoverHelp("Reset the PR title and body to the branch’s single commit and save them")
+            .accessibilityValue(pinned ? "Pinned" : "One-time reset")
+            .hoverHelp(pinned ? "Automatically reset after each eligible push. Command-click to unpin."
+                : "Reset the PR title and body to the branch’s single commit. Command-click to repeat after each push.")
         }
     }
 

@@ -39,7 +39,7 @@ public final class DashboardModel {
         modelWatcher.onChange { [weak self] in
             Task { @MainActor in
                 _ = self?.modelWatcher.consumeChangedPaths()
-                await self?.discoverModels(ifFilesChanged: true)
+                await self?.discoverModels()
             }
         }
         modelWatcher.start()
@@ -119,10 +119,6 @@ public final class DashboardModel {
     /// other worktree, and the window used to show ten panes that
     /// all looked hung and nothing saying which one was the cause.
     public internal(set) var paneLoads: [String: PaneLoad] = [:]
-
-    /// Bumped when the pull request pane caches a fresher summary,
-    /// which every row's summary read observes.
-    public var pullRequestCacheGeneration = 0
 
     /// How many times each session's strip has asked its pane to
     /// discard the herdr client and attach afresh, by session name.
@@ -277,6 +273,10 @@ public final class DashboardModel {
 
     static let selectedWorktreeKey = "selectedWorktreePath"
 
+    /// Bumped when the pull request pane caches a fresher summary,
+    /// which every row's summary read observes.
+    var pullRequestCacheGeneration = 0
+
     @ObservationIgnored var publishedSidebar: [SidebarRepository] = []
     var workBlocks: [WorkBlock]
     var isStatusMode = false
@@ -324,7 +324,7 @@ public final class DashboardModel {
     /// asking git about; the git reads extension consumes it.
     let watcher: WorkspaceWatcher
     let modelWatcher: WorkspaceWatcher
-    @ObservationIgnored var modelFilesStamp: String?
+    @ObservationIgnored var modelInstallations: [AgentKind: String] = [:]
 
     /// Models each CLI reported, seeded from the last launch's answer
     /// by the cache extension; absent agents fall back.

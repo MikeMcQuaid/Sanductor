@@ -1,10 +1,12 @@
-import SanductorData
+@testable import SanductorData
 import SanductorDomain
 import Testing
 
 extension BranchStackIntegrationTests {
-    @Test(arguments: ["origin", "contributor"])
-    func `a local-only twin of a pushed branch never hides it, even checked out`(remote: String) async throws {
+    @Test(arguments: ["origin", "contributor"], [false, true])
+    func `a local-only twin of a pushed branch never hides it, even checked out`(
+        remote: String, advances: Bool,
+    ) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
         let repository = try #require(world.service.repositories().first)
@@ -29,7 +31,11 @@ extension BranchStackIntegrationTests {
             path: repository.path,
         )
 
-        let stack = await world.service.stack(for: worktree)
+        let reading = await world.service.stackReading(for: worktree)
+        if advances {
+            try await Self.commit("Concurrent commit", in: repository.path)
+        }
+        let stack = await world.service.stack(from: reading)
 
         // The pushed name stands for the pair: it is the one a pull
         // request can be open on, and listing the local-only twin
@@ -38,6 +44,10 @@ extension BranchStackIntegrationTests {
         // And it stands in for what is checked out, so the actions
         // that move the checked-out branch stay live.
         #expect(stack.checkedOut == "upper")
-        #expect(await world.service.stackFacts(for: worktree).unpushed.isEmpty)
+        if advances {
+            #expect(await world.service.stack(for: worktree).checkedOut == "worktree-name")
+        } else {
+            #expect(await world.service.stackFacts(for: worktree).unpushed.isEmpty)
+        }
     }
 }

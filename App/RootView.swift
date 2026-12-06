@@ -227,10 +227,9 @@ struct RootView: View {
                 await dependencies.dashboard.refreshSelected()
             }
         }
-        // The pull request pane cached a changed state: the rows read
-        // the same cache and repaint on this bump, no reading needed.
+        // The Mac rows and iPhone snapshot share the updated PR and Autofix state.
         .onChange(of: pullRequestCacheRequest) {
-            dependencies.dashboard.pullRequestCacheGeneration += 1
+            dependencies.dashboard.pullRequestCacheDidChange()
         }
         // Rows survive incomplete listings, so a removed path can release its panes.
         .onChange(of: dependencies.dashboard.worktreePaths) { _, paths in

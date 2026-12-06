@@ -102,18 +102,7 @@ final class PullRequestsModel {
         // then out of git: a sparse checkout carries the tracked
         // template without materialising it, which is how the
         // Homebrew taps look.
-        fetchTemplate = { path in
-            if let onDisk = GitHubClient.pullRequestTemplate(in: path) {
-                return onDisk
-            }
-
-            for candidate in GitHubClient.templatePaths {
-                if let tracked = await service.trackedFile(worktreePath: path, path: candidate) {
-                    return tracked
-                }
-            }
-            return nil
-        }
+        fetchTemplate = { await service.pullRequestTemplate(at: $0) }
         fetchCommitMessages = { worktree, range in
             await service.commitMessages(worktree: worktree, range: range)
         }
@@ -267,7 +256,7 @@ final class PullRequestsModel {
     var hasTemplate = false
 
     /// The live client and service supply these operations; tests can substitute them.
-    var resolveMarkedReviews: (Set<String>, Int?) async -> Void
+    var resolveMarkedReviews: (Set<String>, Int?, Bool) async throws -> Void
     var fetchList: (GitHubClient.ListScope, Int) async throws -> [PullRequestSummary]
     var fetchSummary: (Int) async throws -> PullRequestSummary?
     var fetchHasMergeQueue: () async -> Bool

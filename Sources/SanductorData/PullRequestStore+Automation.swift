@@ -27,6 +27,13 @@ public extension PullRequestStore {
     func toggleResolveOnPush(repositoryPath: String, summary: PullRequestSummary, thread: ReviewThread) async throws {
         let threadID = thread.resolveID
         let key = PullRequestAutomation.key(for: summary.url)
+        if store.load().pullRequestAutomation[key]?.preparingThreadIDs?.contains(threadID) == true {
+            try store.updatePersisting { value in
+                value.pullRequestAutomation[key]?.preparingThreadIDs?.remove(threadID)
+                value.pullRequestAutomation[key]?.resolutions[threadID] = nil
+            }
+            return
+        }
         if let mark = store.load().pullRequestAutomation[key]?.resolutions[threadID] {
             PendingThreadResolution.log("Cancel clicked, marked head " + mark.head, url: summary.url, thread: threadID)
             try store.updatePersisting { metadata in
@@ -45,10 +52,7 @@ public extension PullRequestStore {
     /// Marks a thread without cancelling or replacing an existing mark from any checkout.
     func markResolveOnPush(repositoryPath: String, summary: PullRequestSummary, thread: ReviewThread) async throws {
         let threadID = thread.resolveID
-        guard store.load()
-            .pullRequestAutomation[PullRequestAutomation.key(for: summary.url)]?
-            .resolutions[threadID] == nil
-        else {
+        guard pendingResolution(pullRequestURL: summary.url, threadID: threadID) == false else {
             return
         }
 
@@ -75,6 +79,7 @@ public extension PullRequestStore {
 
     /// Whether this thread has a cancellable mark, including a claimed request.
     func pendingResolution(pullRequestURL: String, threadID: String) -> Bool {
-        store.load().pullRequestAutomation[PullRequestAutomation.key(for: pullRequestURL)]?.resolutions[threadID] != nil
+        let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: pullRequestURL)]
+        return state?.resolutions[threadID] != nil || state?.preparingThreadIDs?.contains(threadID) == true
     }
 }

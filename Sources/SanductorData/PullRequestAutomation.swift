@@ -36,6 +36,8 @@ public struct PullRequestAutomation: Codable, Equatable, Sendable {
         autofixLocalReviews = try container.decodeIfPresent(Bool.self, forKey: .autofixLocalReviews) ?? false
         autofixCI = try container.decodeIfPresent(Bool.self, forKey: .autofixCI) ?? false
         autofixReviews = try container.decodeIfPresent(Bool.self, forKey: .autofixReviews) ?? false
+        preparingThreadIDs = try container.decodeIfPresent(Set<String>.self, forKey: .preparingThreadIDs)
+        pinnedDescription = try container.decodeIfPresent(PinnedDescription.self, forKey: .pinnedDescription)
         pending = try container.decodeIfPresent(String.self, forKey: .pending) ?? ""
         lastResult = try container.decodeIfPresent(String.self, forKey: .lastResult) ?? ""
         handledEvents = try container.decodeIfPresent(Set<String>.self, forKey: .handledEvents) ?? []
@@ -74,6 +76,10 @@ public struct PullRequestAutomation: Codable, Equatable, Sendable {
     public var autofixLocalReviews = false
     public var autofixCI = false
     public var autofixReviews = false
+    // An empty set distinguishes preparing CI feedback from an idle loop.
+    // swiftlint:disable:next discouraged_optional_collection
+    public var preparingThreadIDs: Set<String>?
+    public var pinnedDescription: PinnedDescription?
     public var pending = ""
     public var lastResult = ""
     public var handledEvents: Set<String> = []

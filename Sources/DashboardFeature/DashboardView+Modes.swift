@@ -48,7 +48,8 @@ extension DashboardView {
     }
 
     func rowLabel(for item: WorktreeItem) -> some View {
-        WorktreeRowView(
+        let feedback = model.feedbackLoop(for: item)
+        return WorktreeRowView(
             item: item,
             status: model.sidebarStatus(for: item),
             pullRequest: model.pullRequest(for: item),
@@ -56,7 +57,8 @@ extension DashboardView {
             unfinishedBranches: model.unfinishedMergeBranches(for: item),
             isCleaningUp: item.isPlaceholder == false && model.deletingPaths.contains(item.id),
             load: model.paneLoads[item.worktree.path],
-            feedbackStatus: model.feedbackStatus(for: item),
+            feedbackStatus: feedback?.statusSummary,
+            feedbackPhase: feedback?.feedbackPhase ?? .off,
             failure: model.launchFailure(for: item),
             block: model.block(for: item),
             repositoryName: mode == .status ? item.worktree.repositoryName : nil,

@@ -30,25 +30,29 @@ public extension SessionService {
         return catalogue
     }
 
-    /// Watches agent installations and the server-managed Codex catalogue.
+    /// Watches the directories where agent upgrades replace their executables.
     func makeModelWatcher() -> WorkspaceWatcher {
-        WorkspaceWatcher(
-            roots: Quarantine.homebrewBinaries + [paths.sandboxHome + "/.local", paths.sandboxHome + "/.codex"],
-        )
+        WorkspaceWatcher(roots: Quarantine.homebrewBinaries + [
+            paths.sandboxHome + "/.local",
+            paths.userTemplateDirectory + "/.local",
+            paths.userTemplateDirectory + "/bin",
+        ])
     }
 
-    /// File identity is cheap to check even when an unrelated CLI file changes.
-    func modelFilesStamp() -> String {
-        let binaries = Quarantine.homebrewBinaries.flatMap { prefix in
-            AgentKind.allCases.map { prefix + "/" + $0.rawValue }
-        } + AgentKind.allCases.map { paths.sandboxHome + "/.local/bin/" + $0.rawValue }
-        let files = binaries + [paths.sandboxHome + "/.codex/models_cache.json"]
-        return files.map { path in
-            let resolved = URL(filePath: path).resolvingSymlinksInPath().path
-            let attributes = try? FileManager.default.attributesOfItem(atPath: resolved)
-            return resolved + "#" + ((attributes?[.modificationDate] as? Date)?.description ?? "")
-        }
-        .joined(separator: "\n")
+    /// Detects symlink upgrades, atomic replacements and in-place updates.
+    func installationStamp(for agent: AgentKind) -> String {
+        runner(for: agent)
+            .binaryDirectories(in: paths)
+            .map { directory in
+                let path = URL(filePath: directory + "/" + agent.rawValue).resolvingSymlinksInPath().path
+                let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+                let inode = attributes?[.systemFileNumber] as? UInt64
+                let permissions = attributes?[.posixPermissions] as? UInt16
+                let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970
+                return [path, inode?.description ?? "", permissions?.description ?? "", modified?.description ?? ""]
+                    .joined(separator: "#")
+            }
+            .joined(separator: "\n")
     }
 
     /// What identifies the answer a listing would give: the CLI's
@@ -57,7 +61,6 @@ public extension SessionService {
     /// version alone, a model added server-side stayed missing from
     /// the picker until the CLI itself was upgraded.
     func modelListingStamp(for agent: AgentKind) async -> String? {
-        _ = Quarantine.clear(for: agent)
         // Invalidate catalogues from the earlier cache parser, including missing effort lists.
         let version = await probeVersion(of: agent).map { $0 + "#catalogue2" }
         guard let file = runner(for: agent).modelCacheFile else {
@@ -129,4 +132,54 @@ public extension SessionService {
 
         return options
     }
+}
+
+// MARK: - AgentVersions
+
+/// Session launches and model discovery can ask for the same binary concurrently.
+actor AgentVersions {
+    // MARK: Internal
+
+    func version(of agent: AgentKind, in service: SessionService) async -> String? {
+        let installation = service.installationStamp(for: agent)
+        let result: Task<String?, Never>
+        if let probe = probes[agent], probe.installation == installation {
+            if let version = probe.version {
+                return version
+            }
+            result = probe.result
+        } else {
+            result = Task {
+                await service.readVersion(of: agent)
+            }
+            probes[agent] = Probe(installation: installation, result: result)
+        }
+        let version = await result.value
+        if probes[agent]?.result == result {
+            if let version {
+                probes[agent]?.version = version
+            } else {
+                probes[agent] = nil
+            }
+        }
+        return version
+    }
+
+    func cachedVersion(of agent: AgentKind, in service: SessionService) -> String? {
+        guard let probe = probes[agent], probe.installation == service.installationStamp(for: agent) else {
+            return nil
+        }
+
+        return probe.version
+    }
+
+    // MARK: Private
+
+    private struct Probe {
+        let installation: String
+        let result: Task<String?, Never>
+        var version: String?
+    }
+
+    private var probes: [AgentKind: Probe] = [:]
 }

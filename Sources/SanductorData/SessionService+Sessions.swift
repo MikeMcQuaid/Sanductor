@@ -20,7 +20,7 @@ public extension SessionService {
             return nil
         }
 
-        return sessionsInDirectories(of: worktreePath, liveSession: nil, agent: agent).first
+        return await sessionsInDirectories(of: worktreePath, liveSession: nil, agent: agent).first
     }
 
     /// The Markdown of a live session's newest reply, nil before its
@@ -105,12 +105,7 @@ public extension SessionService {
         if let version {
             record(version: version, sessionName: sessionName)
         } else if store.load().agentVersions[sessionName] == nil {
-            // A resume already knows: the first launch recorded the
-            // version, and asking again is a sandbox launch of the
-            // CLI that cost seconds on every resume for a fact that
-            // only changes when the CLI is upgraded, which a fresh
-            // creation catches. Only a name never launched asks.
-            await progress("Asking the agent's CLI its version")
+            await progress("Checking the installed agent version")
             await recordAgentVersion(sessionName: sessionName)
         }
         let arguments = attributionArguments ?? store.load().arguments[sessionName] ?? ""
@@ -141,32 +136,33 @@ public extension SessionService {
         await record(version: probeVersion(of: agent), sessionName: sessionName)
     }
 
-    /// Asks a CLI its version. The same install answers from the
-    /// host, since Homebrew's prefix is one place for both users, and
-    /// asking there skips the sudo, environment scrub and
-    /// sandbox-exec a sandbox launch wraps around one line of output.
-    /// Only when no host copy answers does the sandbox get asked.
+    /// Shares the installed version with concurrent and subsequent launches.
     func probeVersion(of agent: AgentKind) async -> String? {
-        let parse = runner(for: agent).parseVersion
-        for prefix in [paths.sandboxHome + "/.local/bin"] + Quarantine.homebrewBinaries {
-            let binary = prefix + "/" + agent.rawValue
-            guard FileManager.default.isExecutableFile(atPath: binary) else {
-                continue
-            }
+        await agentVersions.version(of: agent, in: self)
+    }
 
-            let result = try? await processes.run([binary, "--version"], workingDirectory: nil, environment: [:])
-            if let version = parse(result?.standardOutput ?? "") {
+    /// Shared Homebrew binaries can answer directly. Staged and sandbox-owned
+    /// binaries run under the sandbox account, just as they do for a session.
+    internal func readVersion(of agent: AgentKind) async -> String? {
+        _ = Quarantine.clear(for: agent)
+        let adapter = runner(for: agent)
+        let binaries = adapter.binaryDirectories(in: paths)
+            .map { $0 + "/" + agent.rawValue }
+            .filter(FileManager.default.isExecutableFile(atPath:))
+        for binary in binaries + [agent.rawValue] {
+            let command = Quarantine.homebrewBinaries.contains { binary == $0 + "/" + agent.rawValue }
+                ? [binary, "--version"] : launcher.command(
+                    payload: binary.shellQuoted + " --version </dev/null",
+                    initialDirectory: launcher.sharedWorkspace,
+                    sessionID: UUID().uuidString,
+                    sessionName: "sanductor-version",
+                )
+            let result = try? await processes.run(command, workingDirectory: nil, environment: [:])
+            if let version = adapter.parseVersion(result?.standardOutput ?? "") {
                 return version
             }
         }
-        let argv = launcher.command(
-            payload: agent.rawValue + " --version </dev/null",
-            initialDirectory: launcher.sharedWorkspace,
-            sessionID: UUID().uuidString,
-            sessionName: "sanductor-version",
-        )
-        let result = try? await processes.run(argv, workingDirectory: nil, environment: [:])
-        return parse(result?.standardOutput ?? "")
+        return nil
     }
 
     /// Remembers a probed version under the session name, so the
@@ -337,10 +333,10 @@ public extension SessionService {
     /// The repository's main checkout also collects conversations
     /// orphaned by deleted worktrees, so they stay readable and
     /// resumable.
-    func pastSessions(of worktree: Worktree, liveSession: AgentSession?) -> [TranscriptSession] {
-        var sessions = sessionsInDirectories(of: worktree.path, liveSession: liveSession)
+    func pastSessions(of worktree: Worktree, liveSession: AgentSession?) async -> [TranscriptSession] {
+        var sessions = await sessionsInDirectories(of: worktree.path, liveSession: liveSession)
         if worktree.path == worktree.repositoryPath {
-            sessions += orphanedSessions(repositoryName: worktree.repositoryName)
+            sessions += await orphanedSessions(repositoryName: worktree.repositoryName)
         }
         return sessions.sorted { $0.modifiedAt > $1.modifiedAt }
     }
@@ -351,7 +347,7 @@ public extension SessionService {
         of workingDirectory: String,
         liveSession: AgentSession?,
         agent: AgentKind? = nil,
-    ) -> [TranscriptSession] {
+    ) async -> [TranscriptSession] {
         let scoped = runners
             .filter { $0.scopesTranscriptsByWorkingDirectory && (agent == nil || $0.kind == agent) }
             .flatMap { runner -> [TranscriptSession] in
@@ -373,26 +369,21 @@ public extension SessionService {
             return scoped
         }
 
-        let codex = codexIndex.sessions(
-            inRoot: paths.sandboxHome + "/.codex/sessions",
-            workingDirectory: workingDirectory,
-        )
+        let codex = await codexIndex.sessions(workingDirectory: workingDirectory)
         let hidesNewestCodex = liveSession?.agent == .codexCLI
         return scoped + (hidesNewestCodex ? Array(codex.dropFirst()) : codex)
     }
 
     /// Conversations whose worktree no longer exists, attributed to
     /// the repository through the session names recorded at launch.
-    private func orphanedSessions(repositoryName: String) -> [TranscriptSession] {
+    private func orphanedSessions(repositoryName: String) async -> [TranscriptSession] {
         let slug = SessionName.slug(repositoryName)
-        return store.load()
-            .sessionsByWorktree
-            .filter { path, sessionName in
-                SessionName.repositorySlug(of: sessionName) == slug
-                    && FileManager.default.fileExists(atPath: path) == false
-            }
-            .flatMap { path, _ in
-                sessionsInDirectories(of: path, liveSession: nil)
-            }
+        var sessions = [TranscriptSession]()
+        for (path, name) in store.load().sessionsByWorktree
+            where SessionName.repositorySlug(of: name) == slug && FileManager.default.fileExists(atPath: path) == false
+        {
+            sessions += await sessionsInDirectories(of: path, liveSession: nil)
+        }
+        return sessions
     }
 }

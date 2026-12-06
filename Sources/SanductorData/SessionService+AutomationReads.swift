@@ -4,41 +4,72 @@ extension SessionService {
     /// Reconciles only marked conversations for the pushed branches or the PR being refreshed.
     @preconcurrency
     public func resolveMarkedReviews(
-        repositoryPath: String, branches: Set<String>, number: Int?, changed: @escaping @Sendable () async -> Void,
-    ) async {
+        repositoryPath: String,
+        branches: Set<String>,
+        number: Int?,
+        confirmingPush: Bool,
+        changed: @escaping @Sendable () async -> Void,
+    ) async throws {
         let driver = automationDriver(groups: [])
         guard number != nil || branches.isEmpty == false else {
             return
         }
 
-        await withDiscardingTaskGroup { group in
-            for (key, state) in store.load().pullRequestAutomation where state.repositoryPath == repositoryPath
-                && state.localWorktreePath == nil && state.resolutions.isEmpty == false
-            {
-                if let number, state.number != number {
-                    continue
-                }
-                if let cached = pullRequests.cachedSummary(repositoryPath: repositoryPath, number: state.number),
-                   cached.headBranch.isEmpty == false, branches.isEmpty == false,
-                   branches.contains(cached.headBranch) == false
-                {
-                    continue
-                }
-                let context = AutofixContext(key: key, store: store, driver: driver, resolutionChanged: changed)
+        if confirmingPush {
+            await refreshPinnedDescriptions(repositoryPath: repositoryPath, branches: branches)
+        }
+        let marked = markedReviews(repositoryPath: repositoryPath, branches: branches, number: number)
+        guard marked.isEmpty == false else {
+            return
+        }
+
+        var heads = [String: String]()
+        for branch in branches where confirmingPush {
+            heads[branch] = await git.commitHash(of: branch + "@{upstream}", worktreePath: repositoryPath)
+        }
+        let failures = await withTaskGroup(of: String?.self) { group in
+            for (key, state) in marked {
+                let context = AutofixContext(
+                    key: key, store: store, driver: driver, resolutionChanged: changed, pushedHeads: heads,
+                )
                 group.addTask {
                     do {
-                        try await autofixCoordinator.resolveAfterPush(
-                            state: state, context: context, branches: branches,
+                        try await autofixCoordinator.confirmResolutions(
+                            state: state, context: context, branches: branches, confirmingPush: confirmingPush,
                         )
+                        return nil
                     } catch {
-                        // The dashboard retries outstanding marks on its next refresh.
-                        PerformanceLog.recordMessage(
-                            "Checking marked review conversations: " + error.localizedDescription,
-                            isError: false,
-                        )
+                        return "#" + String(state.number) + ": " + error.localizedDescription
                     }
                 }
             }
+            var failures = [String]()
+            for await failure in group {
+                if let failure {
+                    failures.append(failure)
+                }
+            }
+            return failures
+        }
+        if failures.isEmpty == false {
+            let outcome = (confirmingPush ? "Git push succeeded. " : "") + "Review resolution incomplete. "
+            throw SessionServiceError(outcome + failures.sorted().joined(separator: "\n"))
+        }
+    }
+
+    private func markedReviews(
+        repositoryPath: String, branches: Set<String>, number: Int?,
+    ) -> [String: PullRequestAutomation] {
+        store.load().pullRequestAutomation.filter { _, state in
+            guard state.repositoryPath == repositoryPath, state.localWorktreePath == nil,
+                  state.resolutions.isEmpty == false, number == nil || number == state.number
+            else {
+                return false
+            }
+
+            let cached = pullRequests.cachedSummary(repositoryPath: repositoryPath, number: state.number)
+            return branches.isEmpty || cached?.headBranch.isEmpty != false
+                || cached.map { branches.contains($0.headBranch) } == true
         }
     }
 

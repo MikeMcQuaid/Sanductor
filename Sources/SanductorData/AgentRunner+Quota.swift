@@ -3,7 +3,7 @@ import SanductorDomain
 
 public extension AgentRunner {
     /// Adapters without a quota interface leave it unavailable.
-    var quotaCommand: String? {
+    func quotaCommand(version _: String?) -> String? {
         nil
     }
 
@@ -18,11 +18,13 @@ public extension AgentRunner {
 
 public extension ClaudeCodeRunner {
     /// Uses the same OAuth usage endpoint as Claude Code's /usage command.
-    var quotaCommand: String? {
-        """
+    func quotaCommand(version: String?) -> String? {
+        var headers = #"printf 'header = "anthropic-beta: oauth-2025-04-20"\n'; "#
+        if let version, version.wholeMatch(of: /[0-9]+(?:\.[0-9]+)+/) != nil {
+            headers += #"printf 'header = "User-Agent: claude-cli/\#(version) (external, cli)"\n';"#
+        }
+        return """
         unsetopt xtrace; quota_token=''; \
-        quota_version=$(claude --version 2>/dev/null) || quota_version=''; \
-        quota_version=${quota_version%% *}; \
         for quota_keychain in "${HOME}/Library/Keychains/sandvault.keychain-db" \
           "${HOME}/Library/Keychains/login.keychain-db"; do \
           [[ -f "${quota_keychain}" ]] || continue; \
@@ -38,9 +40,7 @@ public extension ClaudeCodeRunner {
         fi;
         """ + quotaRequest(
             url: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
-            headers: #"printf 'header = "anthropic-beta: oauth-2025-04-20"\n'; "#
-                + #"if [[ "${quota_version}" =~ '^[0-9]+(\.[0-9]+)+$' ]]; then "#
-                + #"printf 'header = "User-Agent: claude-cli/%s (external, cli)"\n' "${quota_version}"; fi;"#,
+            headers: headers,
         )
     }
 

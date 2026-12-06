@@ -146,13 +146,9 @@ public struct GitClient: Sendable {
     /// copy does not hold: the Homebrew taps are sparse checkouts
     /// carrying only their formulae, so what git knows is the only
     /// way to read their pull request template.
-    public func trackedFile(worktreePath: String, path: String) async -> String? {
-        let result = try? await git(["cat-file", "blob", "HEAD:" + path], in: worktreePath, allowFailure: true)
-        guard let result, result.succeeded else {
-            return nil
-        }
-
-        return result.standardOutput.isEmpty ? nil : result.standardOutput
+    public func trackedFile(worktreePath: String, path: String, revision: String = "HEAD") async -> String? {
+        let content = try? await blob(worktreePath: worktreePath, path: path, revision: revision)
+        return content?.isEmpty == false ? content : nil
     }
 
     /// Whether the worktree has uncommitted changes.
@@ -315,6 +311,10 @@ public struct GitClient: Sendable {
     }
 
     // MARK: Internal
+
+    func blob(worktreePath: String, path: String, revision: String) async throws -> String {
+        try await git(["cat-file", "blob", revision + ":" + path], in: worktreePath).standardOutput
+    }
 
     func hasUncommittedChanges(worktreePath: String) async throws -> Bool {
         let result = try await git(GitWorktreeStatus.arguments, in: worktreePath)

@@ -35,7 +35,7 @@ public struct FeedbackView: View {
         Button {
             isPresented.toggle()
         } label: {
-            FeedbackLoopIcon(isRunning: state.isLoopRunning)
+            FeedbackLoopIcon(phase: state.feedbackPhase)
         }
         .buttonStyle(.glass)
         .controlSize(.small)
@@ -66,6 +66,7 @@ public struct FeedbackView: View {
     let onReview: ((AgentKind) -> Void)?
 
     var state: PullRequestAutomation {
+        _ = resolutionGeneration
         _ = generation
         return service.currentFeedback(summary.map { selected in
             service.feedbackState(repositoryPath: repositoryPath, worktreePath: worktreePath, summary: selected)
@@ -218,6 +219,8 @@ public struct FeedbackView: View {
     @State private var isLoading = true
     @State private var isReading = false
     @State private var available: FeedbackAvailability?
+    @AppStorage(UtilityTabTarget.resolutionMarksKey)
+    private var resolutionGeneration = 0
     @AppStorage(UtilityTabTarget.pullRequestCacheKey)
     private var generation = 0
 

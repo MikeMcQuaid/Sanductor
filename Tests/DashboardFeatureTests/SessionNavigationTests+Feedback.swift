@@ -103,6 +103,7 @@ extension SessionNavigationTests {
             name: "session", agent: .codexCLI, status: .running, paneID: "pane",
         ))
         model.groups[0].items[0] = item
+        model.cacheSidebar(model.groups)
         let summary = PullRequestSummary(
             number: 7,
             title: "Work",
@@ -123,13 +124,18 @@ extension SessionNavigationTests {
         state.startLoop()
         model.store.update { $0.pullRequestAutomation[key] = state }
         #expect(model.feedbackStatus(for: item) == state.statusSummary)
-        model.cacheSidebar(model.groups)
-        #expect(model.publishedSidebar.first?.entries.first?.isAutofixRunning == true)
+        model.pullRequestCacheDidChange()
+        #expect(model.publishedSidebar.first?.entries.first?.feedbackPhase == .watching)
+        state.preparingThreadIDs = []
+        model.store.update { $0.pullRequestAutomation[key] = state }
+        model.pullRequestCacheDidChange()
+        #expect(model.publishedSidebar.first?.entries.first?.feedbackPhase == .preparing)
+        state.preparingThreadIDs = nil
         state.isAutomatic = false
         state.loopResult = .finished
         model.store.update { $0.pullRequestAutomation[key] = state }
         #expect(model.feedbackStatus(for: item) == nil)
-        model.cacheSidebar(model.groups)
+        model.pullRequestCacheDidChange()
         #expect(model.publishedSidebar.first?.entries.first?.isAutofixRunning == nil)
         state = PullRequestAutomation(repositoryPath: "/another-checkout", number: 7, url: url)
         state.startLoop()

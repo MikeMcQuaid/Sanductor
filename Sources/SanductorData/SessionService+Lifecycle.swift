@@ -179,8 +179,8 @@ public extension SessionService {
     }
 
     /// A tracked file's committed content; see `GitClient`.
-    func trackedFile(worktreePath: String, path: String) async -> String? {
-        await git.trackedFile(worktreePath: worktreePath, path: path)
+    func trackedFile(worktreePath: String, path: String, revision: String = "HEAD") async -> String? {
+        await git.trackedFile(worktreePath: worktreePath, path: path, revision: revision)
     }
 
     /// Why a merge-safe cleanup refused a worktree, so the caller can
@@ -311,7 +311,7 @@ public extension SessionService {
         var seen = Set<String>()
         var results = [(session: TranscriptSession, worktreePath: String)]()
         for path in candidates {
-            let sessions = sessionsInDirectories(of: path, liveSession: nil)
+            let sessions = await sessionsInDirectories(of: path, liveSession: nil)
             for session in sessions where seen.insert(session.id).inserted {
                 results.append((session, path))
             }

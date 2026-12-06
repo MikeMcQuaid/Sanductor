@@ -37,7 +37,7 @@ struct FeedbackCountsTests {
     }
 
     @Test
-    func `handled review comments are excluded from source counts`() throws {
+    func `handled review comments are excluded from source counts and prompt text`() throws {
         var state = PullRequestAutomation(repositoryPath: "/repo", number: 1, url: AutofixFixture.key)
         state.autofixReviews = true
         state.autofixCopilot = true
@@ -51,6 +51,7 @@ struct FeedbackCountsTests {
         ))
         #expect(candidate.counts == [.reviews: 1])
         #expect(candidate.events == ["comment:fresh"])
-        #expect(candidate.text.contains("Old"))
+        #expect(candidate.text.contains("New"))
+        #expect(candidate.text.contains("Old") == false)
     }
 }

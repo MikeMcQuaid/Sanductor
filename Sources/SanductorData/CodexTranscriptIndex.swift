@@ -1,13 +1,24 @@
 import Foundation
 import SanductorDomain
-import Synchronization
 
 /// Indexes the flat Codex session tree by each session's embedded
 /// working directory, so worktrees list and resume Codex
 /// conversations even though nothing on disk is keyed by cwd, unlike
 /// the other agent's per-directory transcripts. Heads parse once per
 /// file change and cache, keeping the refresh poll cheap.
-struct CodexTranscriptIndex {
+actor CodexTranscriptIndex {
+    // MARK: Lifecycle
+
+    init(
+        root: String,
+        enumerate: @escaping @Sendable (String) -> FileManager.DirectoryEnumerator? = { path in
+            FileManager.default.enumerator(atPath: path)
+        },
+    ) {
+        self.root = root
+        self.enumerate = enumerate
+    }
+
     // MARK: Internal
 
     /// Decodes a fixed-size head read, dropping the final bytes when
@@ -25,35 +36,26 @@ struct CodexTranscriptIndex {
         return nil
     }
 
-    /// Sessions under `root` whose embedded working directory
-    /// matches, newest first. The session id comes from the file's
-    /// metadata line: the rollout file name is not the resume id.
-    func sessions(inRoot root: String, workingDirectory: String) -> [TranscriptSession] {
-        indexedEntries(root: root)
-            .filter { $0.value.workingDirectory == workingDirectory }
-            .map { path, entry in
-                // The file stem is the identity: subagent rollouts
-                // share the parent's session id, and duplicated ids
-                // break list selection and deduplication.
-                TranscriptSession(
-                    id: String(
-                        (path.split(separator: "/").last ?? "").dropLast(".jsonl".count),
-                    ),
-                    path: path,
-                    agent: .codexCLI,
-                    modifiedAt: entry.modifiedAt,
-                    title: entry.title,
-                    resumeID: entry.sessionID,
-                )
-            }
-            .sorted { $0.modifiedAt > $1.modifiedAt }
+    /// Serves every worktree from the same completed scan of this sandbox.
+    func sessions(workingDirectory: String) -> [TranscriptSession] {
+        if let listedAt, listedAt.duration(to: .now) < Self.listingLifetime {
+            return byDirectory[workingDirectory] ?? []
+        }
+
+        let started = Date()
+        refresh()
+        listedAt = .now
+        PerformanceLog.record(
+            .cacheMiss, "codex-transcripts", seconds: Date().timeIntervalSince(started), context: root,
+        )
+        return byDirectory[workingDirectory] ?? []
     }
 
     // MARK: Private
 
     /// One parsed session head, keyed by file path in the cache.
     private struct Entry {
-        let modifiedAt: Int
+        let modifiedAt: Date
         let workingDirectory: String
         let sessionID: String
         let title: String
@@ -102,14 +104,6 @@ struct CodexTranscriptIndex {
         let text: String?
     }
 
-    /// One whole-tree listing per root within a refresh pass: the
-    /// dashboard poll asks once per worktree in quick succession
-    /// and the tree cannot meaningfully change between those asks.
-    private struct Listing {
-        let listedAt: ContinuousClock.Instant
-        let entries: [String: Entry]
-    }
-
     /// Heads are enough for the metadata and the first typed user
     /// message, which sits after Codex's large injected instruction
     /// and world-state lines; whole rollout files are larger still.
@@ -121,14 +115,17 @@ struct CodexTranscriptIndex {
     /// The most sessions kept indexed, newest first.
     private static let entryCap = 2_000
 
-    private static let cache: Mutex<[String: Entry]> = .init([:])
-
-    private static let listings: Mutex<[String: Listing]> = .init([:])
     private static let listingLifetime: Duration = .seconds(1)
+
+    private let root: String
+    private let enumerate: @Sendable (String) -> FileManager.DirectoryEnumerator?
+    private var listedAt: ContinuousClock.Instant?
+    private var entries: [String: Entry] = [:]
+    private var byDirectory: [String: [TranscriptSession]] = [:]
 
     /// Reads the file head: the metadata line names the session and
     /// its working directory, and the first user message titles it.
-    private static func parseHead(path: String, modifiedAt: Int) -> Entry? {
+    private static func parseHead(path: String, modifiedAt: Date) -> Entry? {
         guard let handle = FileHandle(forReadingAtPath: path) else {
             return nil
         }
@@ -204,29 +201,18 @@ struct CodexTranscriptIndex {
         return text
     }
 
-    /// Every session file under the root, parsed or served from the
-    /// caches when unchanged or recently listed.
-    private func indexedEntries(root: String) -> [String: Entry] {
-        let now = ContinuousClock.now
-        if let listing = Self.listings.withLock({ $0[root] }), now - listing.listedAt < Self.listingLifetime {
-            return listing.entries
-        }
-
+    private func refresh() {
         let manager = FileManager.default
         var results = [String: Entry]()
-        let enumerator = manager.enumerator(atPath: root)
+        let enumerator = enumerate(root)
         while let name = enumerator?.nextObject() as? String {
             guard name.hasSuffix(".jsonl") else {
                 continue
             }
 
             let path = root + "/" + name
-            let modifiedAt = Int(
-                ((try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? .distantPast)
-                    .timeIntervalSince1970,
-            )
-            let cached = Self.cache.withLock { $0[path] }
-            if let cached, cached.modifiedAt == modifiedAt {
+            let modifiedAt = (try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? .distantPast
+            if let cached = entries[path], cached.modifiedAt == modifiedAt {
                 results[path] = cached
             } else {
                 // Unparseable heads cache as an empty sentinel, so
@@ -244,8 +230,23 @@ struct CodexTranscriptIndex {
             let newest = bounded.sorted { $0.value.modifiedAt > $1.value.modifiedAt }.prefix(Self.entryCap)
             bounded = Dictionary(uniqueKeysWithValues: Array(newest))
         }
-        Self.cache.withLock { $0 = bounded }
-        Self.listings.withLock { $0[root] = Listing(listedAt: now, entries: bounded) }
-        return bounded
+        entries = bounded
+        byDirectory = [:]
+        for (path, entry) in bounded where entry.workingDirectory.isEmpty == false {
+            // Subagent rollouts can share the parent's session ID. The file stem is unique.
+            byDirectory[entry.workingDirectory, default: []].append(TranscriptSession(
+                id: URL(filePath: path).deletingPathExtension().lastPathComponent,
+                path: path,
+                agent: .codexCLI,
+                modifiedAt: Int(entry.modifiedAt.timeIntervalSince1970),
+                title: entry.title,
+                resumeID: entry.sessionID,
+            ))
+        }
+        for directory in byDirectory.keys {
+            byDirectory[directory]?.sort { lhs, rhs in
+                lhs.modifiedAt == rhs.modifiedAt ? lhs.path < rhs.path : lhs.modifiedAt > rhs.modifiedAt
+            }
+        }
     }
 }

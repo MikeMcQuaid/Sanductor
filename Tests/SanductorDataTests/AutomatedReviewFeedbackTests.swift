@@ -62,7 +62,8 @@ struct AutomatedReviewFeedbackTests {
             threads: [thread], head: "head", writers: ["human"], state: state,
         )
         #expect(followUp?.events == ["comment:reply"])
-        #expect(followUp?.text.contains("Change this") == true)
+        #expect(followUp?.text.contains("This is intentional") == true)
+        #expect(followUp?.text.contains("Change this") == false)
     }
 
     @Test

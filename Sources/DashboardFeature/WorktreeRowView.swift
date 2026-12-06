@@ -23,6 +23,7 @@ struct WorktreeRowView: View {
     /// long enough to be worth showing; nil is the quiet case.
     let load: PaneLoad?
     let feedbackStatus: String?
+    var feedbackPhase: FeedbackLoopPhase = .off
 
     /// A launch that failed here, which outranks every other state.
     let failure: LaunchFailure?
@@ -124,7 +125,7 @@ struct WorktreeRowView: View {
                 .truncationMode(.tail)
             Spacer(minLength: Self.spacing)
             if let feedbackStatus {
-                FeedbackLoopIcon(isRunning: true)
+                FeedbackLoopIcon(phase: feedbackPhase)
                     .font(nameStyle.small)
                     .accessibilityLabel("Autofix feedback loop: " + feedbackStatus)
                     .hoverHelp("Autofix feedback loop: " + feedbackStatus)

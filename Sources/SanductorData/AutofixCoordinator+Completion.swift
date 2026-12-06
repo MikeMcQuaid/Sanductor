@@ -6,10 +6,7 @@ extension AutofixCoordinator {
     ) async throws {
         let key = context.key
         let store = context.store
-        guard target.session.name == attempt.sessionName, target.session.paneID == attempt.paneID,
-              target.worktree.path == attempt.worktreePath, target.worktree.branch == attempt.branch,
-              target.session.status == .running
-        else {
+        guard target.matches(attempt), target.session.status == .running else {
             return
         }
 

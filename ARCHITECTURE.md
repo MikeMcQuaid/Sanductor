@@ -101,6 +101,8 @@ or agent credentials deliberately placed there.
    herdr wire types.
 7. **P7: Agent output is hostile input.** Every host-side touch of
    guest-writable data is hardened accordingly.
+8. **P8: Reduce repeat clicks.** Simple operations people repeat should
+   offer an explicit, reversible way to repeat them automatically.
 
 ## Process model
 
@@ -663,18 +665,29 @@ every agent, so no runner detects
 anything. Foreign-session discovery is reconciliation in
 `SanductorData`, outside the protocol.
 
+All worktrees share a Codex transcript index for their sandbox. One
+scan groups the rollouts by working directory, and concurrent callers
+use its result. The one-second listing lifetime starts at completion.
+The performance log records each scan as `codex-transcripts`.
+
 Model names and per-model effort levels come from Claude Code's SDK
 initialisation and Codex's app-server `model/list`, without sending a
 prompt.
-Successful catalogues persist under the CLI version, schema and cache stamp;
-installation changes trigger another check while the app is open.
+Sanductor checks each CLI version at launch and when that agent's
+installation changes. Setup, discovery and version probes use the same
+binary search order, including staged Codex installs. Staged and native
+binaries report their version inside the sandbox. Session launches share
+in-flight probes and retry failures. Quota reads use an already known
+version and can proceed while a version probe is pending.
+Model catalogues persist under the CLI version, schema and cache stamp.
+Codex cache rewrites wait until the next installation check.
 Failed checks retain the last good catalogue. A check that fails twice
-for an installed agent reaches the Messages pane once, then retries
-quietly until it answers. Until an agent has a catalogue, its sessions
-and reviews start on the CLI's own default model and effort, so a broken
-listing never stops an agent starting. Models sort by capability
-family (Fable/Astra, Opus/Sol, Sonnet/Terra, Haiku/Luna), then newest
-version first. Pickers and PR template disclosures share those names.
+for an installed agent reaches the Messages pane once. Later installation
+checks retry quietly until it answers, even with the same installation.
+Until an agent has a catalogue, its sessions and reviews start on the
+CLI's own default model and effort, so a broken listing never stops an
+agent starting. Models sort by capability family (Fable/Astra, Opus/Sol,
+Sonnet/Terra, Haiku/Luna), then newest version first. Pickers and PR template disclosures share those names.
 Pickers offer only discovered models and their reported effort levels;
 models without effort controls omit that picker. Model changes reset invalid
 efforts, and saved launches and reviews reject unsupported combinations.
@@ -1209,9 +1222,9 @@ reads git before offering branches not held by other worktrees.
   since it lives as long as the pane; the steady state is the one
   `ps`.
 - **A model list is only as fresh as its key.** CLI upgrades invalidate
-  the saved catalogue. Codex cache modification times also invalidate
-  it; discovery always asks the installed client, so an old running
-  client rewriting the cache cannot replace the new client's list.
+  the saved catalogue. At startup or an installation change, a newer
+  Codex cache also invalidates it. Discovery asks the installed client,
+  so an older client rewriting the cache cannot replace the new list.
   Claude's SDK reports resolved names even for aliases never used here;
   usage history is only a fallback before the first successful discovery.
 - **Sidebar arrows show drift from upstream** (ahead or behind, none
@@ -2187,8 +2200,17 @@ steps.
   messages when revisiting a branch, ignoring whitespace-only edits.
   The saved default distinguishes automatic text from meaningful
   edits, which preserve the whole description. Older drafts without
-  that default are preserved until explicitly reset. Open pull
-  requests are never refreshed automatically from commit messages.
+  that default are preserved until explicitly reset. Command-clicking
+  Reset title and body pins the action when the local branch matches
+  the published head. The reset reads that exact commit and records
+  the template used to prepare the saved body.
+  The stack parent or the PR's remote base determines the commit range.
+  A single commit updates the PR only while its observed text still
+  matches. The saved template identifies completed sections across
+  pushes, even if the repository changes or removes their headings.
+  If the pin had no template, the published commit can supply one.
+  An uncertain match defers the reset.
+  Command-click again to unpin.
   Labels come from `gh label list` once a day per repository through
   the store, forgotten by Refresh, since the form asked on every visit
   and a label-less repository on every reading; a pull request's own
@@ -2277,6 +2299,13 @@ steps.
   remotes included, since a fetch that moves the default branch changes
   what a stack is. A tip already merged into the base shares no
   unmerged work with any branch, so its stack skips the ancestry scan.
+  Concurrent panes share the derivation for the same worktree and ref
+  snapshot. Within a derivation, branches with the same fork share its
+  ancestry check against the default tip. Each distinct commit range
+  is counted once. Linked worktrees share concurrent ref listings
+  between fetches. The same snapshot identifies which published branch
+  represents a checked-out branch at the same tip.
+  Local status and diffs read the individual worktree and its index.
   The lists beside it, what a restack would move,
   what a push would send and what is unsigned, are read with it
   (`StackFacts`) and kept under the same line, in the metadata too,
@@ -2828,8 +2857,10 @@ including for unpublished branches. The snapshot carries the position
 and height for stacked worktrees. A branch switch hides the old badge.
 Partially merged sessions carry the same orange stack icon as on the Mac.
 The session and PR link remain separate touch targets.
-The phone shows the Mac's running Autofix indicator on the right of the
-worktree row, including for a local-only loop.
+The Mac publishes each Autofix phase change to the iPhone sidebar as it
+happens, including for local-only loops. Both show the same static
+watching, preparing and fixing symbols. Older Mac snapshots that only
+report a running loop show the watching symbol.
 Repository headers show owner/repository names, with the Mac's primary
 title colour, secondary count and adjacent primary-coloured plus for
 session creation.
@@ -3871,13 +3902,16 @@ an independent worktree loop, even when a PR exists. Sources, reviewer
 choices, findings, actions and activity remain visible while disabled.
 The controls use native group boxes, menu pickers and content-based
 popover sizing. Closing the popover leaves work running; Escape closes
-it. A rotating icon and compact status show active work and its wait,
-respecting Reduce Motion. An expandable activity log retains the latest
-100 transitions without adding entries for unchanged refreshes.
+it. Static status glyphs distinguish watching, preparing feedback and
+working on a delivered prompt. Blue activity indicators use a lighter
+system colour in dark mode and selected Mac rows use the system
+selection foreground for contrast. An expandable activity log retains the
+latest 100 transitions without adding entries for unchanged refreshes.
 
 New CI failures and eligible reviews are delivered as soon as they arrive,
 without waiting for other jobs or reviewers. Further remote feedback joins
 the existing agent while it works, with durable claims preventing repeats.
+Local review findings are deduplicated by revision, location and text.
 Local review and conflict recovery still wait for an idle agent.
 All fixes remain local. Autofix never signs or pushes, requests a remote
 review or waits for a push. It keeps watching the published PR for new
@@ -4075,17 +4109,23 @@ head different from the marked head confirms a push, wherever it was
 made; a local commit or a failed push confirms nothing. Fresh thread
 state must still be unresolved with the same latest comment before a
 single resolution request is claimed. Further comments cancel the mark.
-Autofix marks delivered threads Resolve on push immediately, like the
-manual action; new replies still invalidate each mark. Completion adds
-the verified fix commit to addressed marks, so an unrelated push cannot
-resolve those marks. Automatic marks for findings left unfixed are
-removed; manual marks and user cancellations are preserved. The PR pane
-shows both pending activity and the last result, and individual threads
-show a cancellable pending mark. All these ledgers survive
+Autofix shows the threads it is preparing before reading CI logs or
+sending the prompt. New replies contribute only their unseen comments.
+New remote threads found while combining feedback join that preview.
+The delivery claim turns the preview into a Resolve on push mark.
+Completion adds the verified fix commit to addressed marks, so an
+unrelated push leaves them open. Threads marked with the same fix share
+one Git containment check against the published head per refresh.
+Automatic marks for findings left unfixed are removed. Manual marks and
+user cancellations are preserved. The PR pane shows both pending
+activity and the last result, and individual threads show a cancellable
+pending mark. All these ledgers survive
 restarts and are not aged out with display caches.
 Resolve on push records clicks, published heads and resolution outcomes
 in `messages.log`, even with performance logging off. When a branch's
 unpushed commit count drops to zero, Sanductor refreshes the PR head.
+An in-app push waits for GitHub to observe the pushed head and finish
+the applicable resolutions. Unconfirmed resolutions stay visible for retry.
 A pending row offers Resolve in its header for an immediate retry.
 After GitHub confirms the change, both panes refresh the conversation
 even if clearing the local mark fails. The Messages pane reports the

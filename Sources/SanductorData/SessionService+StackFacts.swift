@@ -15,6 +15,12 @@ public extension SessionService {
         // Signing is part of the key: the unsigned list is empty
         // whenever nothing requires a signature.
         let signing = AppSettings.requiresSignedCommits
+        return await stackFactReads.run(key: [reading.path, reading.fingerprint, String(signing)]) {
+            await stackFacts(from: reading, signing: signing)
+        }
+    }
+
+    private func stackFacts(from reading: StackReading, signing: Bool) async -> StackFacts {
         let key = reading.fingerprint + String(signing)
         if let known = await StackCache.shared.facts(for: reading.path, derivedFrom: key) {
             PerformanceLog.record(cacheHit: true, "stack-facts#" + reading.path)
@@ -33,13 +39,13 @@ public extension SessionService {
 
         PerformanceLog.record(cacheHit: false, "stack-facts#" + reading.path)
         let stack = await stack(from: reading)
-        let queued = pullRequests.cachedQueuedBranches(repositoryPath: worktree.repositoryPath)
+        let queued = reading.queued
         let branches = stack.mutableBranches(queued: queued)
         let facts = await StackFacts(
             stack: stack,
             outOfPlace: outOfPlace(in: stack, queued: queued, path: reading.path),
             unpushed: unpushed(in: branches, path: reading.path),
-            unsigned: unsigned(in: branches, path: reading.path),
+            unsigned: signing ? unsigned(in: branches, path: reading.path) : [],
         )
         await StackCache.shared.remember(facts, for: reading.path, derivedFrom: key)
         store.update { metadata in
@@ -94,10 +100,6 @@ public extension SessionService {
     /// that would push them can dim the way a branch's own does
     /// rather than failing on the first one.
     private func unsigned(in branches: [String], path: String) async -> [String] {
-        guard AppSettings.requiresSignedCommits else {
-            return []
-        }
-
         var unsigned = [String]()
         for branch in branches where await git.isCommitSigned(worktreePath: path, ref: branch) == false {
             unsigned.append(branch)
