@@ -8,6 +8,8 @@ import TerminalUI
 /// copying, git and the two ways a worktree ends, grouped with
 /// separators and the destructive one last.
 struct WorktreeActions: View {
+    // MARK: Internal
+
     let item: WorktreeItem
     let model: DashboardModel
 
@@ -106,7 +108,26 @@ struct WorktreeActions: View {
         // the poll has not noticed yet or made outside GitHub; on the
         // main checkout it only makes sense off the default branch.
         if item.worktree.path != item.worktree.repositoryPath || model.isOffDefaultBranch(item) {
+            mergeActions
+        }
+        if item.worktree.path != item.worktree.repositoryPath {
+            Divider()
+            Button("Delete worktree", role: .destructive) { pendingForceDelete = (item.worktree.path, nil) }
+                .hoverHelp("Force-deletes the worktree and branch after confirming what would be lost")
+        }
+    }
+
+    // MARK: Private
+
+    @ViewBuilder private var mergeActions: some View {
+        if let number = model.keptMerge(for: item) {
+            Button("Allow cleanup after merge") { model.setKeepAfterMerge(false, for: item, number: number) }
+        } else {
             let remaining = model.unfinishedMergeBranches(for: item)
+            if remaining.isEmpty, let summary = model.pullRequest(for: item), summary.state == "MERGED" {
+                Button("Move to Done") { model.setKeepAfterMerge(true, for: item, number: summary.number) }
+                    .hoverHelp("Keep this merged worktree and skip it during cleanup")
+            }
             Button(remaining.isEmpty ? "Clean up after merge" : "Check unfinished stack before cleanup") {
                 Task {
                     await onCleanUp()
@@ -120,11 +141,6 @@ struct WorktreeActions: View {
                     : "Remove this clean, merged worktree and all unused merged branches; "
                     + "anything that would lose work asks first",
             )
-        }
-        if item.worktree.path != item.worktree.repositoryPath {
-            Divider()
-            Button("Delete worktree", role: .destructive) { pendingForceDelete = (item.worktree.path, nil) }
-                .hoverHelp("Force-deletes the worktree and branch after confirming what would be lost")
         }
     }
 }

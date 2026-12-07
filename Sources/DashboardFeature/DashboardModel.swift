@@ -67,6 +67,9 @@ public final class DashboardModel {
     /// Reusable prompts and their optional schedules, shared with Settings.
     public let prompts: PromptsModel
 
+    /// Whether the user's out-of-office period is currently active.
+    public internal(set) var isOutOfOffice = false
+
     /// Whether the window is visible on screen at all; minimised or
     /// fully covered, the poll slows to a safety tick, since nobody
     /// is reading what it refreshes. The window reports it.
@@ -366,7 +369,7 @@ public final class DashboardModel {
     var hiddenOrganisations: Set<String> = []
     var hiddenRepositories: Set<String> = []
     @ObservationIgnored var workModeTimer: Timer?
-    @ObservationIgnored var workModeSettings: WorkMode?
+    var workModeSettings: WorkMode = .init()
 
     /// When herdr was last asked, for the poll's safety interval.
     var panesReadAt: Date?

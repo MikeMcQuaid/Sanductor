@@ -21,7 +21,7 @@ public struct CreateSessionPane: View {
         canResume: Bool,
         onShowConversations: (@MainActor @Sendable () -> Void)? = nil,
         onOpenEditor: (@MainActor @Sendable () -> Void)? = nil,
-        onResume: @escaping @MainActor () async -> Void,
+        onResume: @escaping @MainActor (String?) async -> Void,
         onStarted: @escaping @MainActor () async -> Void,
     ) {
         self.onShowConversations = onShowConversations
@@ -45,6 +45,7 @@ public struct CreateSessionPane: View {
                 LaunchFailureView(worktree: worktree, failure: failure, model: model, retryIsPrimary: false)
             }
             AgentSessionForm(
+                tokenRequest: $tokenRequest,
                 model: model,
                 repository: repository,
                 worktreePath: worktree.path,
@@ -65,12 +66,14 @@ public struct CreateSessionPane: View {
     /// Instant feedback while a resume launches.
     @State private var isResuming = false
 
+    @State private var tokenRequest: RepositoryTokenRequest = .init()
+
     private let onShowConversations: (@MainActor @Sendable () -> Void)?
     private let onOpenEditor: (@MainActor @Sendable () -> Void)?
     private let worktree: Worktree
     private let model: DashboardModel
     private let canResume: Bool
-    private let onResume: @MainActor () async -> Void
+    private let onResume: @MainActor (String?) async -> Void
     private let onStarted: @MainActor () async -> Void
 
     private var repository: Repository {
@@ -104,16 +107,21 @@ public struct CreateSessionPane: View {
             if canResume {
                 Button("Resume last session") { resume() }
                     .controlSize(.small)
-                    .disabled(isResuming)
+                    .disabled(isResuming || tokenRequest.blocksLaunch(at: worktree.path))
                     .hoverHelp("Continue this worktree's most recent conversation instead of starting fresh")
             }
         }
     }
 
     private func resume() {
+        guard isResuming == false, tokenRequest.blocksLaunch(at: worktree.path) == false else {
+            return
+        }
+
+        let approved = tokenRequest.repositoryTokenID
         isResuming = true
         Task {
-            await onResume()
+            await onResume(approved)
             isResuming = false
         }
     }

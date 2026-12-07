@@ -55,6 +55,9 @@ public extension PullRequestStore {
         let key = Self.branchKey(repositoryPath: repositoryPath, branch: branch)
         store.update { metadata in
             if let summary {
+                metadata.keptMerges = metadata.keptMerges.filter { target, number in
+                    target.repositoryPath != repositoryPath || target.branch != branch || number == summary.number
+                }
                 metadata.pullRequestCache[key] = Self.painted(summary, repositoryPath: repositoryPath, in: &metadata)
                 if summary.state != "OPEN" {
                     metadata.fetchedAt.removeValue(

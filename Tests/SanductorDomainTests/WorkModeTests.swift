@@ -3,22 +3,58 @@ import SanductorDomain
 import Testing
 
 struct WorkModeTests {
-    @Test
-    func `holiday hides work during working hours and snooze expires precisely`() {
+    @Test(arguments: [false, true], [0, 2_000, 4_000])
+    func `legacy holidays carry over to a single return date`(enabled: Bool, returnTime: Int) throws {
+        let data = Data("""
+        {"isEnabled":\(enabled),"organisations":[],"weekdays":[],"startMinute":540,"endMinute":1020,
+         "holidayUntil":3000,"outOfOfficeUntil":\(returnTime == 0 ? "null" : String(returnTime))}
+        """.utf8)
+        let mode = try JSONDecoder().decode(WorkMode.self, from: data)
+        let expected = enabled ? max(returnTime, 3_000) : returnTime
+        #expect(mode.outOfOfficeUntil == (expected == 0 ? nil : Date(timeIntervalSinceReferenceDate: Double(expected))))
+        let encoded = try JSONEncoder().encode(mode)
+        #expect(try #require(String(data: encoded, encoding: .utf8)).contains("holidayUntil") == false)
+    }
+
+    @Test(arguments: [false, true])
+    func `out of office hides and silences work regardless of working hours`(filterEnabled: Bool) throws {
         let date = Date(timeIntervalSince1970: 1_000)
+        let until = date.addingTimeInterval(900)
         var mode = WorkMode()
-        mode.isEnabled = true
+        mode.isEnabled = filterEnabled
         mode.startMinute = 0
         mode.endMinute = 0
         mode.weekdays = Set(1 ... 7)
         mode.organisations = ["Work"]
-        mode.holidayUntil = date.addingTimeInterval(3_600)
+        mode.repositories = ["Other/Project"]
+        mode.snoozeUntil = date.addingTimeInterval(60)
+        mode.outOfOfficeUntil = until
+
+        let work = Repository(name: "Project", path: "/work", fullName: "Other/Project")
+        let personal = Repository(name: "Home", path: "/personal", fullName: "Other/Home")
+        #expect(try JSONDecoder().decode(WorkMode.self, from: JSONEncoder().encode(mode)) == mode)
+        #expect(mode.isOutOfOffice(at: date))
+        #expect(mode.hiddenOrganisations(at: date) == ["work"])
+        #expect(mode.hiddenRepositories(at: date) == ["other/project"])
+        #expect(mode.silences(work, at: date))
+        #expect(mode.silences(personal, at: date) == false)
+        #expect(mode.nextBoundary(after: date) == until)
+        #expect(mode.isOutOfOffice(at: until) == false)
+        #expect(mode.hiddenOrganisations(at: until).isEmpty)
+        #expect(mode.silences(work, at: until) == false)
+    }
+
+    @Test
+    func `snooze expires after fifteen minutes outside working hours`() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        var mode = WorkMode()
+        mode.isEnabled = true
+        mode.weekdays = []
+        mode.organisations = ["Work"]
         mode.snoozeUntil = date.addingTimeInterval(900)
         #expect(mode.hiddenOrganisations(at: date).isEmpty)
         #expect(mode.nextBoundary(after: date) == mode.snoozeUntil)
         #expect(mode.hiddenOrganisations(at: date.addingTimeInterval(900)) == ["work"])
-        #expect(mode.nextBoundary(after: date.addingTimeInterval(900)) == mode.holidayUntil)
-        #expect(mode.hiddenOrganisations(at: date.addingTimeInterval(3_600)).isEmpty)
     }
 
     @Test
@@ -26,15 +62,15 @@ struct WorkModeTests {
         var mode = WorkMode()
         mode.isEnabled = true
         mode.repositories = ["MikeMcQuaid/WebCoyote"]
-        mode.holidayUntil = .distantFuture
+        mode.weekdays = []
         #expect(mode.hiddenRepositories(at: Date()) == ["mikemcquaid/webcoyote"])
     }
 
     @Test
-    func `disabled work settings ignore a saved holiday and snooze`() {
+    func `disabled working hours ignore a saved snooze`() {
         var mode = WorkMode()
         mode.organisations = ["Work"]
-        mode.holidayUntil = .distantFuture
+        mode.snoozeUntil = .distantFuture
         #expect(mode.hiddenOrganisations(at: Date()).isEmpty)
         #expect(mode.nextBoundary(after: Date()) == nil)
     }
@@ -52,11 +88,8 @@ struct WorkModeTests {
         #expect(mode.hiddenRepositories(at: date).isEmpty)
         #expect(mode.silences(work, at: date))
         #expect(mode.silences(personal, at: date) == false)
-        mode.holidayUntil = .distantFuture
-        #expect(mode.isOnHoliday(at: date))
         mode.isEnabled = false
         #expect(mode.silences(work, at: date) == false)
-        #expect(mode.isOnHoliday(at: date) == false)
     }
 
     @Test
@@ -67,7 +100,7 @@ struct WorkModeTests {
         let mode = try JSONDecoder().decode(WorkMode.self, from: data)
         #expect(mode.organisations == ["Work"])
         #expect(mode.repositories.isEmpty)
-        #expect(mode.holidayUntil == nil)
+        #expect(mode.outOfOfficeUntil == nil)
         #expect(mode.snoozeUntil == nil)
     }
 

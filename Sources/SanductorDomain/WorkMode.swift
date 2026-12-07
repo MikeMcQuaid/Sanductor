@@ -1,6 +1,6 @@
 import Foundation
 
-/// Working hours and holidays for repository visibility, alerts and scheduled jobs.
+/// Working hours and absences for repository visibility, alerts and scheduled jobs.
 public struct WorkMode: Codable, Equatable, Sendable {
     // MARK: Lifecycle
 
@@ -16,7 +16,12 @@ public struct WorkMode: Codable, Equatable, Sendable {
         weekdays = try container.decode(Set<Int>.self, forKey: .weekdays)
         startMinute = try container.decode(Int.self, forKey: .startMinute)
         endMinute = try container.decode(Int.self, forKey: .endMinute)
-        holidayUntil = try container.decodeIfPresent(Date.self, forKey: .holidayUntil)
+        outOfOfficeUntil = try container.decodeIfPresent(Date.self, forKey: .outOfOfficeUntil)
+        if isEnabled, let holiday = try container.decodeIfPresent(Date.self, forKey: .holidayUntil),
+           holiday > (outOfOfficeUntil ?? .distantPast)
+        {
+            outOfOfficeUntil = holiday
+        }
         snoozeUntil = try container.decodeIfPresent(Date.self, forKey: .snoozeUntil)
     }
 
@@ -25,7 +30,7 @@ public struct WorkMode: Codable, Equatable, Sendable {
     public var isEnabled = false
     public var organisations: Set<String> = []
     public var repositories: Set<String> = []
-    public var holidayUntil: Date?
+    public var outOfOfficeUntil: Date?
     public var snoozeUntil: Date?
     // swiftlint:disable:next no_magic_numbers - Calendar weekday numbering.
     public var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -42,7 +47,7 @@ public struct WorkMode: Codable, Equatable, Sendable {
         try values.encode(weekdays.sorted(), forKey: .weekdays)
         try values.encode(startMinute, forKey: .startMinute)
         try values.encode(endMinute, forKey: .endMinute)
-        try values.encodeIfPresent(holidayUntil, forKey: .holidayUntil)
+        try values.encodeIfPresent(outOfOfficeUntil, forKey: .outOfOfficeUntil)
         try values.encodeIfPresent(snoozeUntil, forKey: .snoozeUntil)
     }
 
@@ -78,12 +83,14 @@ public struct WorkMode: Codable, Equatable, Sendable {
     }
 
     public func nextBoundary(after date: Date, calendar: Calendar = .current) -> Date? {
+        if isOutOfOffice(at: date) {
+            return outOfOfficeUntil
+        }
         guard isEnabled else {
             return nil
         }
 
-        let deadlines = [holidayUntil, snoozeUntil].compactMap(\.self).filter { $0 > date }
-        let hours = [0, startMinute, endMinute].compactMap { minute in
+        var boundaries = [0, startMinute, endMinute].compactMap { minute in
             calendar.nextDate(
                 after: date,
                 matching: DateComponents(hour: minute / Self.minutesPerHour, minute: minute % Self.minutesPerHour),
@@ -91,7 +98,10 @@ public struct WorkMode: Codable, Equatable, Sendable {
                 repeatedTimePolicy: .first,
             )
         }
-        return (deadlines + hours).min()
+        if let snoozeUntil, snoozeUntil > date {
+            boundaries.append(snoozeUntil)
+        }
+        return boundaries.min()
     }
 
     /// Matches both whole organisations and individual repositories, regardless of case.
@@ -100,14 +110,13 @@ public struct WorkMode: Codable, Equatable, Sendable {
             || repositories.contains { $0.caseInsensitiveCompare(repository.fullName ?? "") == .orderedSame }
     }
 
-    public func isOnHoliday(at date: Date) -> Bool {
-        isEnabled && (holidayUntil ?? .distantPast) > date
+    public func isOutOfOffice(at date: Date) -> Bool {
+        (outOfOfficeUntil ?? .distantPast) > date
     }
 
     /// Snooze reveals repositories without restoring interruptions.
     public func silences(_ repository: Repository, at date: Date, calendar: Calendar = .current) -> Bool {
-        isEnabled && includes(repository)
-            && (isOnHoliday(at: date) || isWorking(at: date, calendar: calendar) == false)
+        hidesWork(at: date, calendar: calendar, allowingSnooze: false) && includes(repository)
     }
 
     // MARK: Private
@@ -120,15 +129,19 @@ public struct WorkMode: Codable, Equatable, Sendable {
         case startMinute
         case endMinute
         case holidayUntil
+        case outOfOfficeUntil
         case snoozeUntil
     }
 
     private static let minutesPerHour = 60
 
-    private func hidesWork(at date: Date, calendar: Calendar) -> Bool {
-        if let snoozeUntil, date < snoozeUntil {
+    private func hidesWork(at date: Date, calendar: Calendar, allowingSnooze: Bool = true) -> Bool {
+        if isOutOfOffice(at: date) {
+            return true
+        }
+        if allowingSnooze, let snoozeUntil, date < snoozeUntil {
             return false
         }
-        return isEnabled && (isOnHoliday(at: date) || isWorking(at: date, calendar: calendar) == false)
+        return isEnabled && isWorking(at: date, calendar: calendar) == false
     }
 }

@@ -46,7 +46,7 @@ extension RootView {
                 startingSession = nil
                 setCentreEditor(true, at: item.worktree.path)
             },
-            onResume: { await resumeLatest(in: item) },
+            onResume: { await resumeLatest(in: item, repositoryTokenID: $0) },
             onStarted: { await sessionStarted(in: item.worktree.path) },
         )
         // A retry mounts this pane without the marker, and the

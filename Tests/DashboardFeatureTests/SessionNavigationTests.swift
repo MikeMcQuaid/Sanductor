@@ -171,6 +171,7 @@ struct SessionNavigationTests {
         var submitted: String?
         var finish: CheckedContinuation<Void, Never>?
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             submitTitle: "Start agent",

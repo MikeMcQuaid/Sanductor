@@ -5,6 +5,44 @@ import TerminalUI
 /// Cleanup after a merge, split from the model body for length: the
 /// merge-safe path behind the single and batch cleanup actions.
 public extension DashboardModel {
+    internal func keptMerge(for item: WorktreeItem) -> Int? {
+        _ = pullRequestCacheGeneration
+        guard let number = store.load().keptMerges[SidebarTarget(item.worktree)] else {
+            return nil
+        }
+
+        // A merged PR ages out of the sidebar after thirty days. The user's choice survives it.
+        if let current = pullRequest(for: item), current.number != number || current.state != "MERGED" {
+            return nil
+        }
+        return number
+    }
+
+    internal func setKeepAfterMerge(_ keep: Bool, for item: WorktreeItem, number: Int) {
+        guard deletingPaths.contains(item.id) == false,
+              groups.group(holding: item)?.items.contains(where: { $0.worktree == item.worktree }) == true
+        else {
+            return
+        }
+
+        if keep {
+            guard let summary = pullRequest(for: item), summary.state == "MERGED", summary.number == number,
+                  unfinishedMergeBranches(for: item).isEmpty
+            else {
+                return
+            }
+        } else if keptMerge(for: item) != number {
+            return
+        }
+
+        do {
+            try store.updatePersisting { $0.keptMerges[SidebarTarget(item.worktree)] = keep ? number : nil }
+            pullRequestCacheDidChange()
+        } catch {
+            report(error.localizedDescription)
+        }
+    }
+
     /// Cleans unused merged branches and refreshes the sidebar.
     func cleanUpBranches(repository: Repository) async {
         do {
@@ -77,7 +115,7 @@ public extension DashboardModel {
     /// deleted. The explicit, confirmed Delete worktree action can discard work.
     @discardableResult
     func cleanUp(item: WorktreeItem) async -> SessionService.CleanupRefusal? {
-        guard deletingPaths.insert(item.id).inserted else {
+        guard keptMerge(for: item) == nil, deletingPaths.insert(item.id).inserted else {
             return .unverified
         }
 

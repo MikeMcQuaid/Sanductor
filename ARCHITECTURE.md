@@ -1002,19 +1002,22 @@ page resumes any past conversation into a fresh worktree.
 
 ### Watch and steer
 
-The Work hours pane provides an opt-in visibility filter for selected
-GitHub organisations or individual owner/repository names, using local
-working days and hours (Monday to Friday, 09:00 to 17:00 by default). Outside
-those hours their repositories and selected panes are hidden and work
-alerts, sounds and Dock badges are silent; schedules and agents continue
-running. The filter updates at the next boundary and on wake or settings
-changes.
-Holiday mode is available only with the filter enabled and hides work
-until a chosen date, also skipping scheduled work jobs until it ends.
-Skipped occurrences are not replayed. Snooze reveals work for exactly
-15 minutes without restoring notifications or scheduled holiday jobs.
-Both deadlines persist across relaunches. The pane lists selected
-organisations before individual repositories below the other controls,
+Out of office comes first in the Work hours pane. Until the chosen return
+time, it hides work repositories, silences their alerts and pauses their
+scheduled prompts and manual starts. Personal schedules run and catch up
+normally. On wake or relaunch, work schedules catch up only occurrences
+due on or after the return time. An existing holiday with Working hours
+enabled carries over to the later of its end date and the return time.
+When back in the office, the Working hours switch reveals local days
+and hours (Monday to Friday, 09:00 to 17:00 by default) and a 15-minute
+snooze. Outside those hours work repositories and selected panes are
+hidden and work alerts, sounds and Dock badges are silent. Schedules and
+agents continue running. Snoozing reveals work repositories while alerts
+stay silent. Visibility updates at the next boundary and on wake or
+settings changes.
+All deadlines persist across relaunches. The user chooses which GitHub
+organisations and individual repositories count as work. The pane lists
+selected organisations before repositories below the other controls,
 with compact add pickers. Selected rows and menus share the sidebar's
 cached GitHub avatars, using the organisation or repository owner's
 avatar. GitHub users are excluded from the organisation picker.
@@ -2492,8 +2495,15 @@ steps.
   that the API gives a job's log up only once the job has finished
   and links each failed job's page (the run's own address and the
   job's id, from `--json url,jobs`).
-- **Cleanup after merge** runs when the user selects it. The poll
-  fetches on an observed open-to-merged transition so the local
+- **Cleanup after merge** runs when the user selects it. A merged
+  worktree's context menu offers Move to Done to keep the checkout and
+  its agent. Both sidebars show the green Done icon for that worktree.
+  The choice survives relaunches, skips bulk cleanup and can
+  be reversed from the same menu. It applies to that worktree, branch
+  and pull request. A kept worktree with unfinished stack branches
+  shows Partially merged even if its agent is idle or its merged PR
+  has aged out of the sidebar. Working and blocked rows keep priority.
+  The poll fetches on an observed open-to-merged transition so the local
   remote-tracking refs reflect the merge. Cleanup keeps dirty worktrees
   and branches with commits absent from the base. Before reporting
   unmerged commits in a linked worktree, cleanup fetches the remote
@@ -2578,7 +2588,8 @@ steps.
   8 MiB for readable text. They lay out at most 24 recent entries
   totalling 16 KiB. The Mac measures these rows together so it can
   scroll directly to the end. The reply field keeps its place while
-  the Reader is hidden and takes focus when the pane becomes active.
+  the Reader is hidden. It is the default focus on macOS, so a drag in
+  the newly visible transcript takes focus for selection and copying.
   The Mac app reserves one-time-code AutoFill for fields that request
   it. Focusing an ordinary reply otherwise made AppKit synchronously
   contact the AutoFill service before the conversation could paint.
@@ -4249,16 +4260,20 @@ and its children inherit the variables.
 
 The form carries only the approved account and repository IDs. Sanductor checks the
 selected worktree’s GitHub ID again before passing the token.
-Expired or revoked tokens need a new GitHub authorisation. At a new
-middle-pane launch the agent and its children receive the same saved
+Expired or revoked tokens need a new GitHub authorisation. Starting an
+agent or choosing Resume last session on the worktree form uses its
+current Read-only GitHub access selection. The host verifies the grant
+for the worktree before each launch attempt, including resume fallbacks.
+The agent and its children receive the same saved
 PAT in `GH_TOKEN` and `GITHUB_TOKEN`. The host hands it to the agent's
 launch subshell over a single-use Unix socket, checking the receiving
 account and the peer PID against the new pane’s foreground processes.
 The pane command contains only the socket path and a digest.
 The workspace, login shell, prompt, shell history and session metadata
 receive no PAT from Sanductor. An unchecked launch clears both
-variables in its subshell. Reattaching keeps the running process. A
-resume starts a fresh process without a token.
+variables in its subshell. Reattaching keeps the running process.
+Automatic resumes and resumes from conversation history start without
+a token.
 
 GitHub’s organisation grant inspection endpoints require a separately
 authorised GitHub App and an exact match to the presented PAT.

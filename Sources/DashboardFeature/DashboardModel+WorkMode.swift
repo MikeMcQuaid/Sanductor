@@ -51,9 +51,11 @@ public extension DashboardModel {
         }
 
         workModeSettings = settings
+        let now = Date()
+        isOutOfOffice = settings.isOutOfOffice(at: now)
         updateDockBadge(for: groups)
-        let hidden = settings.hiddenOrganisations(at: Date())
-        let repositories = settings.hiddenRepositories(at: Date())
+        let hidden = settings.hiddenOrganisations(at: now)
+        let repositories = settings.hiddenRepositories(at: now)
         if hiddenOrganisations != hidden || hiddenRepositories != repositories {
             hiddenOrganisations = hidden
             hiddenRepositories = repositories
@@ -69,7 +71,7 @@ public extension DashboardModel {
         }
         workModeTimer?.invalidate()
         workModeTimer = nil
-        guard let next = settings.nextBoundary(after: Date()) else {
+        guard let next = settings.nextBoundary(after: now) else {
             return
         }
 

@@ -1,34 +1,34 @@
-import DashboardFeature
 import SanductorData
 import SanductorDomain
 import SanductorInterface
 import SwiftUI
 
-struct WorkModeSettingsPane: View {
-    // MARK: Internal
+public struct WorkModeSettingsPane: View {
+    // MARK: Lifecycle
 
-    let dashboard: DashboardModel
+    public init(dashboard: DashboardModel) {
+        self.dashboard = dashboard
+    }
 
-    var body: some View {
+    // MARK: Public
+
+    public var body: some View {
         Form {
             Section {
-                Toggle("Hide work repositories outside working hours", isOn: $settings.isEnabled)
-                if settings.isEnabled {
-                    Toggle(isOn: Binding(
-                        get: { (settings.snoozeUntil ?? .distantPast) > Date() },
-                        set: { settings.snoozeUntil = $0 ? Date().addingTimeInterval(Self.snoozeDuration) : nil },
-                    )) {
-                        HStack {
-                            Text("Show work repositories for 15 minutes")
-                            if let until = settings.snoozeUntil, until > Date() {
-                                Text("Until \(until, style: .time)").foregroundStyle(.secondary)
-                            }
-                        }
+                outOfOffice
+                Text("Hide work repositories, silence work alerts and pause work schedules until you return.")
+                    .interfaceFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if dashboard.isOutOfOffice == false {
+                Section {
+                    Toggle("Working hours", isOn: $settings.isEnabled)
+                    if settings.isEnabled {
+                        snooze
+                        workingTimes
                     }
                 }
             }
-            workingHours
-            holiday
             selectionSection("Organisations", choices: organisations, keyPath: \.organisations)
             selectionSection(
                 "Repositories",
@@ -80,62 +80,74 @@ struct WorkModeSettingsPane: View {
     @State private var settings: WorkMode = AppSettings.workMode
     @State private var organisations: [String] = []
 
-    @ViewBuilder private var holiday: some View {
-        if settings.isEnabled {
-            Section {
-                HStack {
-                    Toggle("Holiday mode", isOn: Binding(
-                        get: { (settings.holidayUntil ?? .distantPast) > Date() },
-                        set: { enabled in
-                            settings.holidayUntil = enabled
-                                ? Calendar.current.date(byAdding: .day, value: 1, to: Date()) : nil
-                        },
-                    ))
-                    if (settings.holidayUntil ?? .distantPast) > Date() {
-                        DatePicker(
-                            "Until",
-                            selection: Binding(
-                                get: { settings.holidayUntil ?? Date() },
-                                set: { settings.holidayUntil = $0 },
-                            ),
-                            in: Date()...,
-                            displayedComponents: [.date, .hourAndMinute],
-                        )
-                    }
+    private let dashboard: DashboardModel
+
+    private var snooze: some View {
+        Toggle(isOn: Binding(
+            get: { (settings.snoozeUntil ?? .distantPast) > Date() },
+            set: { settings.snoozeUntil = $0 ? Date().addingTimeInterval(Self.snoozeDuration) : nil },
+        )) {
+            HStack {
+                Text("Show work repositories for 15 minutes")
+                if let until = settings.snoozeUntil, until > Date() {
+                    Text("Until \(until, style: .time)").foregroundStyle(.secondary)
                 }
-                Text("Work notifications stay silent outside working hours and during holidays. "
-                    + "Scheduled work jobs run outside working hours but are skipped during holidays.")
-                    .interfaceFont(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    private var workingHours: some View {
-        Section("Working hours") {
-            HStack {
-                DatePicker("From", selection: timeBinding(start: true), displayedComponents: .hourAndMinute)
-                DatePicker("To", selection: timeBinding(start: false), displayedComponents: .hourAndMinute)
+    @ViewBuilder private var workingTimes: some View {
+        HStack {
+            DatePicker("From", selection: timeBinding(start: true), displayedComponents: .hourAndMinute)
+            DatePicker("To", selection: timeBinding(start: false), displayedComponents: .hourAndMinute)
+        }
+        HStack {
+            ForEach(1 ... Calendar.current.weekdaySymbols.count, id: \.self) { day in
+                Toggle(Calendar.current.shortWeekdaySymbols[day - 1], isOn: Binding(
+                    get: { settings.weekdays.contains(day) },
+                    set: { enabled in
+                        if enabled {
+                            settings.weekdays.insert(day)
+                        } else {
+                            settings.weekdays.remove(day)
+                        }
+                    },
+                ))
+                .toggleStyle(.checkbox)
             }
-            HStack {
-                ForEach(1 ... Calendar.current.weekdaySymbols.count, id: \.self) { day in
-                    Toggle(Calendar.current.shortWeekdaySymbols[day - 1], isOn: Binding(
-                        get: { settings.weekdays.contains(day) },
-                        set: { enabled in
-                            if enabled {
-                                settings.weekdays.insert(day)
-                            } else {
-                                settings.weekdays.remove(day)
+        }
+        Text("Outside these hours, work repositories are hidden and work alerts are silent. "
+            + "Times are local. Overnight hours end the following day. Equal times mean all day.")
+            .interfaceFont(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private var outOfOffice: some View {
+        HStack {
+            Toggle("Out of office", isOn: Binding(
+                get: { settings.isOutOfOffice(at: Date()) },
+                set: { enabled in
+                    let minute = Calendar.current.dateInterval(of: .minute, for: Date())?.start ?? Date()
+                    settings.outOfOfficeUntil = enabled
+                        ? Calendar.current.date(byAdding: .day, value: 1, to: minute) : nil
+                },
+            ))
+            if let date = settings.outOfOfficeUntil, date > Date() {
+                // SwiftUI can still access the picker after the toggle clears its date.
+                DatePicker(
+                    "Until",
+                    selection: Binding(
+                        get: { settings.outOfOfficeUntil ?? date },
+                        set: { updated in
+                            if settings.outOfOfficeUntil != nil {
+                                settings.outOfOfficeUntil = updated
                             }
                         },
-                    ))
-                    .toggleStyle(.checkbox)
-                }
+                    ),
+                    in: Date()...,
+                    displayedComponents: [.date, .hourAndMinute],
+                )
             }
-            Text("Uses this Mac's local time zone. Overnight hours end the following day; "
-                + "equal times mean all day.")
-                .interfaceFont(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 

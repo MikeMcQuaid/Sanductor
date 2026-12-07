@@ -40,25 +40,25 @@ public enum MarkdownClipboard {
     private nonisolated struct Legible: MarkupRewriter {
         // MARK: Internal
 
-        func visitText(_ text: Text) -> (any Markup)? {
+        func visitText(_ text: Text) -> any Markup? {
             Text(Self.escaped(text.string))
         }
 
-        func visitInlineCode(_ inlineCode: InlineCode) -> (any Markup)? {
+        func visitInlineCode(_ inlineCode: InlineCode) -> any Markup? {
             InlineHTML("<code style=\"" + codeStyle + "\">" + Self.escaped(inlineCode.code) + "</code>")
         }
 
-        func visitCodeBlock(_ codeBlock: CodeBlock) -> (any Markup)? {
+        func visitCodeBlock(_ codeBlock: CodeBlock) -> any Markup? {
             HTMLBlock(
                 "<pre style=\"" + codeStyle + "\"><code>" + Self.escaped(codeBlock.code) + "</code></pre>\n",
             )
         }
 
-        func visitInlineHTML(_ inlineHTML: InlineHTML) -> (any Markup)? {
+        func visitInlineHTML(_ inlineHTML: InlineHTML) -> any Markup? {
             Text(Self.escaped(inlineHTML.rawHTML))
         }
 
-        mutating func visitHTMLBlock(_ html: HTMLBlock) -> (any Markup)? {
+        mutating func visitHTMLBlock(_ html: HTMLBlock) -> any Markup? {
             if html.rawHTML.localizedCaseInsensitiveContains("<table"),
                let markdown = try? MarkdownHTML(html.rawHTML).markdown
             {
@@ -70,7 +70,7 @@ public enum MarkdownClipboard {
             return HTMLBlock("<p>" + Self.escaped(html.rawHTML) + "</p>\n")
         }
 
-        mutating func visitLink(_ link: Link) -> (any Markup)? {
+        mutating func visitLink(_ link: Link) -> any Markup? {
             guard var rewritten = defaultVisit(link) as? Link else {
                 return nil
             }
@@ -79,7 +79,7 @@ public enum MarkdownClipboard {
             return rewritten
         }
 
-        func visitImage(_ image: Image) -> (any Markup)? {
+        func visitImage(_ image: Image) -> any Markup? {
             var image = image
             image.source = image.source.map(Self.escaped)
             image.title = image.title.map(Self.escaped)

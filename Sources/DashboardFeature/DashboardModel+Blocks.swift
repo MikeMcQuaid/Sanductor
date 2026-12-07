@@ -107,8 +107,14 @@ extension DashboardModel {
             item.session?.lastActivityAt ?? .distantPast,
             pullRequest?.lastEventAt ?? push ?? .distantPast,
         )
-        let partiallyMerged = status == .merged && unfinishedMergeBranches(for: item).isEmpty == false
-        return SidebarState(status: partiallyMerged ? .partiallyMerged : status, date: date, needsPush: needsPush)
+        let kept = [.merged, .idleAgent, .exited, .branch, .worktree].contains(status) && keptMerge(for: item) != nil
+        let group: SidebarStatus =
+            if status == .merged || kept, knownStackBranches(for: item).count > 1 {
+                .partiallyMerged
+            } else {
+                kept ? .done : status
+            }
+        return SidebarState(status: group, date: date, needsPush: needsPush)
     }
 
     private func readStatusDetails() async {

@@ -62,6 +62,7 @@ extension SessionNavigationTests {
         defer { fixture.close() }
         let worktree = fixture.model.groups[0].items[0].worktree
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             worktreePath: worktree.path,
@@ -103,6 +104,7 @@ extension SessionNavigationTests {
         let failure = try #require(fixture.model.launchFailures[worktree.path])
         var submitted: AgentSessionForm.Submission?
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             worktreePath: isOwnForm ? worktree.path : fixture.root,

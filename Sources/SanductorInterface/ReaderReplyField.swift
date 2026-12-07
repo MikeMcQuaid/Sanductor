@@ -42,12 +42,16 @@ public struct ReaderReplyField: View {
         .padding(.horizontal)
         .padding(.vertical, Self.fieldInset)
         .disabled(isActive == false || sending)
-        .task(id: isActive && sending == false) {
-            await Task.yield()
-            if Task.isCancelled == false {
-                focused = isActive && sending == false
+        #if os(macOS)
+            .defaultFocus($focused, true)
+        #else
+            .task(id: isActive && sending == false) {
+                await Task.yield()
+                if Task.isCancelled == false {
+                    focused = isActive && sending == false
+                }
             }
-        }
+        #endif
     }
 
     // MARK: Private

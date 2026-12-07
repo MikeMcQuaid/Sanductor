@@ -249,6 +249,7 @@ public extension SessionService {
     }
 
     private func forgetRemovedWorktree(_ worktree: Worktree) {
+        store.update { $0.keptMerges = $0.keptMerges.filter { $0.key.path != worktree.path } }
         ConversationBackup(paths: paths).forget(worktree: worktree)
         StackSelection.remember(nil, for: worktree.path)
     }

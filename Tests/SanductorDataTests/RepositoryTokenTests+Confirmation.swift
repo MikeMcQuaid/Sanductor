@@ -5,6 +5,29 @@ import Testing
 
 extension RepositoryTokenTests {
     @Test
+    func `resume fallbacks deliver the approved token to the replacement agent`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        try await TestSupport.runGit(["remote", "add", "origin", "https://github.com/org/repo"], in: path)
+        let helper = RecordingRunner()
+        helper.standardOutput = String(getuid())
+        var service = world.service(
+            herdr: world.herdr, github: GitHubClient(runner: TokenAPIRunner()) { true }, processes: helper,
+        )
+        service.readRepositoryToken = { _ in KeychainPassword(value: TokenAPIRunner.token, expiresAt: nil) }
+        service.storeRepositoryToken = { key, _, _ in #expect(key == "U_one/R_one") }
+        let verify = #"/bin/sh -c '[ -n "$GH_TOKEN" ] && [ "$GH_TOKEN" = "$GITHUB_TOKEN" ] && touch resumed'"#
+        try await service.start(
+            sessionName: "resume-test",
+            directory: path,
+            trying: ["false", verify + "; command cat >/dev/null"],
+            repositoryTokenID: "U_one/R_one",
+        )
+        #expect(FileManager.default.fileExists(atPath: path + "/resumed"))
+    }
+
+    @Test
     func `a token and its expiry are saved for its account and repository and rechecked at launch`() async throws {
         let world = try await World.make()
         defer { world.tearDown() }

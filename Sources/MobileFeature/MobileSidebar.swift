@@ -156,21 +156,24 @@
         private func sessionTitle(_ session: MobileSession, entry: SidebarEntry?) -> some View {
             Button { model.selection = session } label: {
                 HStack(alignment: .top, spacing: Self.titleSpacing) {
-                    if entry?.block != nil {
-                        Image(systemName: "hand.raised.fill")
-                            .foregroundStyle(.orange)
-                            .accessibilityLabel("Blocked")
-                            .frame(width: Self.agentIconSize)
-                    } else if entry?.status == .partiallyMerged {
-                        Octicon("square.stack.3d.up", colour: .orange)
-                            .accessibilityHidden(false)
-                            .accessibilityLabel("Partially merged stack")
-                            .frame(width: Self.agentIconSize)
-                    } else {
-                        SessionStatusIcon(status: .running, activity: session.activity)
-                            .interfaceFont(.callout)
-                            .frame(width: Self.agentIconSize)
+                    Group {
+                        if entry?.block != nil {
+                            Image(systemName: "hand.raised.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityLabel("Blocked")
+                        } else if entry?.status == .partiallyMerged {
+                            Octicon("square.stack.3d.up", colour: .orange)
+                                .accessibilityHidden(false)
+                                .accessibilityLabel("Partially merged stack")
+                        } else if entry?.status == .done {
+                            SessionStatusIcon.done(completedTurn: session.activity == .done)
+                                .interfaceFont(.callout)
+                        } else {
+                            SessionStatusIcon(status: .running, activity: session.activity)
+                                .interfaceFont(.callout)
+                        }
                     }
+                    .frame(width: Self.agentIconSize)
                     Text(session.branch).font(nameStyle.font).lineLimit(1)
                     Spacer(minLength: 0)
                     if let phase = entry?.feedbackPhase, phase != .off {
