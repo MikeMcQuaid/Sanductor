@@ -33,7 +33,8 @@ extension DashboardModel {
                 return item.worktree.path == item.worktree.repositoryPath
 
             case .cleanUp:
-                return item.worktree.path != item.worktree.repositoryPath || isOffDefaultBranch(item)
+                return keptMerge(for: item) == nil
+                    && (item.worktree.path != item.worktree.repositoryPath || isOffDefaultBranch(item))
 
             case .delete:
                 return item.worktree.path != item.worktree.repositoryPath

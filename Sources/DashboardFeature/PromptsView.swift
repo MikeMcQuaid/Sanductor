@@ -234,18 +234,17 @@ public struct PromptsView: View {
     }
 
     private func startButton(_ prompt: SavedPrompt) -> some View {
-        BusyButton(
+        let paused = dashboard.isOutOfOffice && model.workSettings(for: prompt, in: dashboard.workModeSettings) != nil
+        return BusyButton(
             "",
             busy: "",
             systemImage: "play.fill",
             accessibilityLabel: "Start prompt",
-            disabled: model.runningID != nil || prompt.isValid == false || model.isOnWorkHoliday(prompt),
+            disabled: model.runningID != nil || prompt.isValid == false || paused,
         ) {
             await model.start(prompt)
         }
-        .hoverHelp(model.isOnWorkHoliday(prompt)
-            ? "Work schedules are paused during holiday mode"
-            : "Start this prompt now without changing its future schedule")
+        .hoverHelp(paused ? "Work schedules are paused while out of office" : "Start now and keep the current schedule")
     }
 
     private func scheduleSummary(_ prompt: SavedPrompt, schedule: PromptSchedule) -> String {

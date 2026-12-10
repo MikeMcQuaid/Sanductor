@@ -13,7 +13,7 @@ extension SessionService {
     /// the one that does is still alive: a refused conversation
     /// leaves an empty shell holding the label, so every way in is
     /// tried until one is still running.
-    public func resumeWorktree(_ worktree: Worktree) async throws {
+    public func resumeWorktree(_ worktree: Worktree, repositoryTokenID: String? = nil) async throws {
         guard let sessionName = store.load().sessionsByWorktree[worktree.path] else {
             throw CommandError(
                 command: "resume " + worktree.path,
@@ -33,6 +33,7 @@ extension SessionService {
             sessionName: sessionName,
             directory: worktree.path,
             trying: resumeCommands(sessionName: sessionName, agent: agent, worktreePath: worktree.path),
+            repositoryTokenID: repositoryTokenID,
         )
         clearIntentionalClose(worktreePath: worktree.path)
     }
@@ -44,7 +45,9 @@ extension SessionService {
     /// so the worktree's other conversations and then a fresh
     /// session are tried rather than leaving a dead pane behind.
     @discardableResult
-    public func resumePast(_ past: TranscriptSession, worktree: Worktree) async throws -> String {
+    public func resumePast(
+        _ past: TranscriptSession, worktree: Worktree, repositoryTokenID: String? = nil,
+    ) async throws -> String {
         let sessionName = SessionName.make(
             repository: worktree.repositoryName,
             branch: worktree.branch,
@@ -57,7 +60,9 @@ extension SessionService {
             agent: past.agent,
             worktreePath: worktree.path,
         ).filter { commands.contains($0) == false }
-        try await start(sessionName: sessionName, directory: worktree.path, trying: commands)
+        try await start(
+            sessionName: sessionName, directory: worktree.path, trying: commands, repositoryTokenID: repositoryTokenID,
+        )
         remember(sessionName: sessionName, worktreePath: worktree.path, resumeID: past.resumeID)
         await ConversationBackup(paths: paths).store(past, worktree: worktree)
         return sessionName
@@ -88,12 +93,17 @@ extension SessionService {
     /// Starts a session under a name, trying each command in turn
     /// until one is still running, and killing whatever holds the
     /// name before each attempt. Throws when none of them stayed up.
-    func start(sessionName: String, directory: String, trying commands: [String]) async throws {
+    func start(
+        sessionName: String, directory: String, trying commands: [String], repositoryTokenID: String? = nil,
+    ) async throws {
         var failure: any Error?
         for command in commands {
+            let token = try await repositoryToken(for: .init(repositoryTokenID: repositoryTokenID), at: directory)
             await progress("Trying `" + command.prefix(Self.commandPreview) + "`")
             do {
-                try await startFresh(sessionName: sessionName, directory: directory, command: command)
+                try await startFresh(
+                    sessionName: sessionName, directory: directory, command: command, repositoryToken: token,
+                )
             } catch {
                 failure = error
                 continue

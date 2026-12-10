@@ -13,6 +13,8 @@ struct AgentSessionForm: View {
     /// Where the draft is kept between forms and launches.
     static let promptKey = "newSessionPrompt"
 
+    @Binding var tokenRequest: RepositoryTokenRequest
+
     let model: DashboardModel
 
     /// The repository the session targets, nil until picked.
@@ -52,8 +54,6 @@ struct AgentSessionForm: View {
     }
 
     // MARK: Private
-
-    @State private var tokenRequest: RepositoryTokenRequest = .init()
 
     @State private var source: PromptSource = .prompt
     /// The last agent, model and effort come back next time: the
@@ -319,7 +319,7 @@ struct AgentSessionForm: View {
             options: AgentLaunchOptions(
                 model: agentModel.isEmpty ? nil : agentModel,
                 effort: agentEffort.isEmpty ? nil : agentEffort,
-                repositoryTokenID: tokenRequest.isRequested ? tokenRequest.approved?.id : nil,
+                repositoryTokenID: tokenRequest.repositoryTokenID,
             ),
             discussionURL: discussionURL,
         )

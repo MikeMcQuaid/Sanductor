@@ -88,20 +88,29 @@ public final class PromptsModel {
         }
         .map(\.id)
         for id in dueIDs {
-            guard let prompt = prompts.first(where: { $0.id == id }), prompt.isEnabled, prompt.schedule != nil,
+            guard let prompt = prompts.first(where: { $0.id == id }), prompt.isEnabled, let schedule = prompt.schedule,
                   let due = prompt.nextRun, due <= now()
             else {
                 continue
             }
 
-            if isOnWorkHoliday(prompt) {
+            // After sleep or relaunch, work schedules catch up from the return time.
+            let occurrence =
+                if let until = workSettings(for: prompt, in: workMode())?.outOfOfficeUntil, due < until {
+                    schedule.nextRun(after: Date(
+                        timeIntervalSinceReferenceDate: until.timeIntervalSinceReferenceDate.nextDown,
+                    ))
+                } else {
+                    due
+                }
+            if let occurrence, occurrence <= now() {
+                await run(prompt, due: occurrence, advancesSchedule: true)
+            } else {
                 _ = persist { prompts in
                     if let index = prompts.firstIndex(where: { $0.id == id }) {
-                        prompts[index].nextRun = prompt.schedule?.nextRun(after: now())
+                        prompts[index].nextRun = schedule.nextRun(after: now())
                     }
                 }
-            } else {
-                await run(prompt, due: due, advancesSchedule: true)
             }
             if error != nil {
                 return
@@ -112,7 +121,7 @@ public final class PromptsModel {
     /// Starts the latest saved job without moving a future occurrence or unpausing it.
     public func start(_ savedPrompt: SavedPrompt) async {
         guard runningID == nil, let prompt = prompts.first(where: { $0.id == savedPrompt.id }), prompt.isValid,
-              prompt.schedule != nil, isOnWorkHoliday(prompt) == false
+              prompt.schedule != nil, workSettings(for: prompt, in: workMode())?.isOutOfOffice(at: now()) != true
         else {
             return
         }
@@ -151,17 +160,14 @@ public final class PromptsModel {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    func isOnWorkHoliday(_ prompt: SavedPrompt) -> Bool {
-        let settings = workMode()
-        guard settings.isOnHoliday(at: now()),
-              let repository = store.load().cachedSidebar.first(where: { $0.path == prompt.repositoryPath })
+    func workSettings(for prompt: SavedPrompt, in settings: WorkMode) -> WorkMode? {
+        guard let repository = store.load().cachedSidebar.first(where: { $0.path == prompt.repositoryPath }),
+              settings.includes(Repository(name: repository.name, path: repository.path, fullName: repository.fullName))
         else {
-            return false
+            return nil
         }
 
-        return settings.includes(Repository(
-            name: repository.name, path: repository.path, fullName: repository.fullName,
-        ))
+        return settings
     }
 
     // MARK: Private

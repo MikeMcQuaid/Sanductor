@@ -30,6 +30,7 @@ extension SessionNavigationTests {
         defer { restore() }
         var submitted: AgentSessionForm.Submission?
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             submitTitle: "Start agent",
@@ -80,6 +81,7 @@ extension SessionNavigationTests {
         defer { restore() }
         var submitted: AgentSessionForm.Submission?
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             submitTitle: "Start agent",
@@ -87,6 +89,7 @@ extension SessionNavigationTests {
         ) { submission in submitted = submission }
         var coveredSubmission: AgentSessionForm.Submission?
         let covered = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             submitTitle: "Start agent",

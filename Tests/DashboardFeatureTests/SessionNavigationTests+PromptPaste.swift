@@ -11,7 +11,11 @@ extension SessionNavigationTests {
         let restore = Fixture.overriding([AgentSessionForm.promptKey: "Check this"])
         defer { restore() }
         let host = NSHostingView(rootView: AgentSessionForm(
-            model: fixture.model, repository: fixture.repository, submitTitle: "Start", submitHelp: "Start",
+            tokenRequest: .constant(.init()),
+            model: fixture.model,
+            repository: fixture.repository,
+            submitTitle: "Start",
+            submitHelp: "Start",
         ) { _ in Issue.record("Dropping an attachment submitted the prompt") })
         let window = Fixture.window(hosting: host)
         defer { window.close() }
@@ -65,6 +69,7 @@ extension SessionNavigationTests {
         defer { restore() }
         var submitted: AgentSessionForm.Submission?
         let form = AgentSessionForm(
+            tokenRequest: .constant(.init()),
             model: fixture.model,
             repository: fixture.repository,
             submitTitle: "Start agent",

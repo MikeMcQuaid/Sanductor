@@ -135,7 +135,7 @@ struct PortableSettingsTests {
         defer { defaults.removePersistentDomain(forName: domain) }
         let file = root + "/settings.plist"
         var work = WorkMode()
-        work.holidayUntil = Date(timeIntervalSince1970: 1_800_000_000)
+        work.outOfOfficeUntil = Date(timeIntervalSince1970: 1_800_000_000)
         let data = try JSONEncoder().encode(work)
         defaults.set(data, forKey: "workMode")
         defaults.set(true, forKey: "portablePreferencesImported")

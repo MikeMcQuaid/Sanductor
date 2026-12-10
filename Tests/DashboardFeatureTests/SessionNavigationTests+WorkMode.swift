@@ -1,11 +1,52 @@
+import AppKit
 @testable import DashboardFeature
-import Foundation
 import SanductorData
 import SanductorDomain
+import SwiftUI
 import Testing
 
 @MainActor
 extension SessionNavigationTests {
+    @Test(arguments: [false, true])
+    func `a saved out of office period can be switched off and on in Settings`(workingHours: Bool) async throws {
+        let saved = AppSettings.workMode
+        defer { AppSettings.workMode = saved }
+        var mode = WorkMode()
+        mode.isEnabled = workingHours
+        mode.outOfOfficeUntil = Date().addingTimeInterval(3_600)
+        AppSettings.workMode = mode
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let host = NSHostingView(rootView: WorkModeSettingsPane(dashboard: fixture.model))
+        let window = Fixture.window(hosting: host)
+        defer { window.close() }
+        func switches(in view: NSView) -> [NSSwitch] {
+            if let control = view as? NSSwitch {
+                return [control]
+            }
+            return view.subviews.flatMap { switches(in: $0) }
+        }
+        for enabled in [false, true, false] {
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+            let controls = switches(in: host)
+            if enabled {
+                #expect(controls.count == (workingHours ? 3 : 2))
+            } else {
+                #expect(controls.count == 1)
+            }
+            let control = try #require(controls.first)
+            #expect(control.state == (enabled ? .off : .on))
+            control.state = enabled ? .on : .off
+            #expect(control.sendAction(control.action, to: control.target))
+            host.layoutSubtreeIfNeeded()
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+            #expect(AppSettings.workMode.isOutOfOffice(at: Date()) == enabled)
+            #expect(AppSettings.workMode.isEnabled == workingHours)
+        }
+    }
+
     @Test
     func `work organisations exclude users and retain selected outside organisations`() async {
         let fixture = Fixture(runner: WorkOrganisationRunner())

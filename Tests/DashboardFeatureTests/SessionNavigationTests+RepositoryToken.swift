@@ -7,6 +7,41 @@ import Testing
 
 extension SessionNavigationTests {
     @Test(arguments: [false, true])
+    func `resume last session uses the form's current repository access`(hasToken: Bool) async throws {
+        let fixture = Fixture(runner: TokenFormRunner())
+        defer { fixture.close() }
+        var service = fixture.model.service
+        service.readRepositoryToken = { _ in
+            hasToken ? KeychainPassword(value: "github_pat_fixture", expiresAt: nil) : nil
+        }
+        service.storeRepositoryToken = { key, _, _ in #expect(key == "U_test/R_test") }
+        let model = DashboardModel(service: service, store: fixture.model.store, github: fixture.model.github)
+        let item = try #require(fixture.model.groups.first?.items.first)
+        var resumed = [String?]()
+        let host = NSHostingView(rootView: CreateSessionPane(
+            worktree: item.worktree,
+            model: model,
+            canResume: true,
+            onResume: { resumed.append($0) },
+            onStarted: { Issue.record("Resume must continue the existing conversation") },
+        ))
+        let window = Fixture.window(hosting: host)
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        let resumeHelp = "Continue this worktree"
+        try clickRepositoryAccess(in: host, window: window)
+        try await Task.sleep(for: .milliseconds(100))
+        try clickRepositoryAccess(in: host, window: window, help: resumeHelp)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(resumed == (hasToken ? ["U_test/R_test"] : []))
+        try clickRepositoryAccess(in: host, window: window)
+        try await Task.sleep(for: .milliseconds(100))
+        try clickRepositoryAccess(in: host, window: window, help: resumeHelp)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(resumed == (hasToken ? ["U_test/R_test", nil] : [nil]))
+    }
+
+    @Test(arguments: [false, true])
     func `requesting repository access holds the draft until cleared`(inWorktree: Bool) async throws {
         let fixture = Fixture()
         defer { fixture.close() }
@@ -15,8 +50,10 @@ extension SessionNavigationTests {
             AgentSessionForm.promptKey: draft, "agentKind": "claude", "agentModel": "sonnet", "agentEffort": "high",
         ])
         defer { restore() }
+        @Bindable var state = TokenFormState()
         var submitted: String?
         let host = NSHostingView(rootView: AgentSessionForm(
+            tokenRequest: $state.request,
             model: fixture.model,
             repository: fixture.repository,
             worktreePath: inWorktree ? fixture.repository.path : nil,

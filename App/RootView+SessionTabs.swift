@@ -106,7 +106,7 @@ extension RootView {
     /// never resumes over a session that is already live (herdr would
     /// try to attach without a terminal). Failures surface in the
     /// error log, so a resume that cannot launch says why.
-    func resumeLatest(in item: WorktreeItem) async {
+    func resumeLatest(in item: WorktreeItem, repositoryTokenID: String? = nil) async {
         resumingWorktree = item.worktree.path
         defer {
             resumingWorktree = nil
@@ -128,12 +128,14 @@ extension RootView {
         _ = await ErrorLog.shared.attemptingTwice("Resuming " + item.worktree.branch) {
             try await PerformanceLog.time(.process, "resume: launch", context: context) {
                 if let past = item.pastSessions.first {
-                    let name = try await dependencies.service.resumePast(past, worktree: item.worktree)
+                    let name = try await dependencies.service.resumePast(
+                        past, worktree: item.worktree, repositoryTokenID: repositoryTokenID,
+                    )
                     // herdr says when the resumed agent settles, so
                     // the listing loop after finds it first time.
                     await dependencies.service.waitForAgentReady(sessionName: name)
                 } else {
-                    try await dependencies.service.resumeWorktree(item.worktree)
+                    try await dependencies.service.resumeWorktree(item.worktree, repositoryTokenID: repositoryTokenID)
                 }
             }
         }

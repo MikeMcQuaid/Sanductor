@@ -25,7 +25,7 @@ struct OfflineGateTests {
     }
 
     @Test
-    func `a network git command is refused and a local one is not`() async throws {
+    func `a network git command is refused and a local one is not`() async {
         let runner = RecordingRunner()
         let git = GitClient(runner: runner) { false }
 

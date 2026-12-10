@@ -9,6 +9,14 @@ struct RepositoryTokenRequest {
     var isRequested = false
     var approved: (path: String, id: String)?
 
+    var repositoryTokenID: String? {
+        if isRequested {
+            approved?.id
+        } else {
+            nil
+        }
+    }
+
     func blocksLaunch(at path: String?) -> Bool {
         isRequested && (approved == nil || approved?.path != path)
     }

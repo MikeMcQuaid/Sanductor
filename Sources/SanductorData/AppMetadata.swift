@@ -56,16 +56,15 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         stackExclusions = try container
             .decodeIfPresent([String: [String]].self, forKey: .stackExclusions) ?? [:]
         workBlocks = try container.decodeIfPresent([WorkBlock].self, forKey: .workBlocks) ?? []
+        keptMerges = try container.decodeIfPresent([SidebarTarget: Int].self, forKey: .keptMerges) ?? [:]
         fetchedAt = try container.decodeIfPresent([String: Date].self, forKey: .fetchedAt) ?? [:]
         queuedCache = try container.decodeIfPresent([String: [Int]].self, forKey: .queuedCache) ?? [:]
         mergeQueueCapability = try container
             .decodeIfPresent([String: Bool].self, forKey: .mergeQueueCapability) ?? [:]
         directPushCapability = try container
             .decodeIfPresent([String: Bool].self, forKey: .directPushCapability) ?? [:]
-        // The newer ledgers decode as one value from the same
-        // decoder, which keeps this initialiser within its length.
-        let ledgers = try Ledgers(from: decoder)
-        adopt(ledgers)
+        // Read the newer ledgers from the same top-level container.
+        try adopt(Ledgers(from: decoder))
     }
 
     // MARK: Public
@@ -168,6 +167,8 @@ public struct AppMetadata: Codable, Equatable, Sendable {
 
     /// Manual and dependency blocks, shared by both devices through the host.
     public var workBlocks: [WorkBlock] = []
+    /// The merged PR each worktree and branch was explicitly kept for.
+    public var keptMerges: [SidebarTarget: Int] = [:]
 
     /// When each worktree's conversation was last copied out of the
     /// sandbox, so a long-running session is copied on a schedule

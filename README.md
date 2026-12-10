@@ -2,7 +2,7 @@
 
 Sanductor (formerly AgentIDE) is a free, native macOS app for running parallel coding agents and maintaining GitHub projects.
 [`sandvault`][sv] runs agents as a non-admin macOS user without permission prompts or access to your home, credentials or environment.
-Give agents 30-day read-only access to selected GitHub repositories.
+Give new or resumed agents 30-day read access to selected GitHub repos.
 Go from a GitHub issue or advisory to a merged PR with clicks alone.
 
 ## 💡 Motivation
@@ -20,7 +20,7 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 - Finds issues inside and outside the diff with fresh agent reviews, [CodeRabbit](https://www.coderabbit.ai) or [Copilot](https://docs.github.com/copilot/code-review).
 - Syncs single-commit PR text, resolves marked reviews on push, copies past merge queue failures and stack feedback and reruns CI.
 - Opt-in autofix handles reviews, PR and merge queue CI failures and conflicts, resumes after relaunch and never signs or pushes.
-- Rebases, signs and pushes stacks, advances after merges and supports labels, queues, automerge and manual worktree cleanup.
+- Rebases, signs and pushes stacks, advances after merges, supports labels, queues and automerge and lets you keep merged worktrees.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.
 - Saves prompts, attaches files and schedules recurring tasks per repo.
 - Groups work by repository or latest event, with unpushed commits, queue removals, CI, reviews, dated blockers, bulk actions and alerts.
@@ -67,7 +67,7 @@ Upgrading from the former app preserves settings and conversations; keep old ses
 Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
 - **General**: Review restored host settings and choose external apps, signing and PR comment order.
-- **Work hours**: Set working hours, holidays and a 15-minute snooze.
+- **Work hours**: Hide work after hours and pause its jobs while away.
 - **Prompts**: Edit prompts, see scheduled models and back up to iCloud.
 - **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.
 - **Sessions**: Set launch defaults and manage agents and browser pages.

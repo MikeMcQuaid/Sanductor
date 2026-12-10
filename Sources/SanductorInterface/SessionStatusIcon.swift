@@ -13,24 +13,6 @@ public struct SessionStatusIcon: View {
     // MARK: Public
 
     public var body: some View {
-        Image(systemName: appearance.symbol)
-            .foregroundStyle(StatusIconStyle(colour: appearance.colour))
-            .accessibilityLabel(appearance.help)
-            .help(appearance.help)
-    }
-
-    // MARK: Private
-
-    private struct Appearance {
-        let symbol: String
-        let colour: Color
-        let help: String
-    }
-
-    private let status: SessionStatus
-    private let activity: AgentActivity?
-
-    private var appearance: Appearance {
         switch status {
         case .finished:
             Appearance(
@@ -52,11 +34,7 @@ public struct SessionStatusIcon: View {
                 Appearance(symbol: "play.circle.fill", colour: .blue, help: "The agent is working on its turn")
 
             case .done:
-                Appearance(
-                    symbol: "stop.circle.fill",
-                    colour: .green,
-                    help: "The turn is done; the answer is waiting",
-                )
+                Self.done(completedTurn: true)
 
             case .idle:
                 Appearance(
@@ -74,4 +52,30 @@ public struct SessionStatusIcon: View {
             }
         }
     }
+
+    public static func done(completedTurn: Bool) -> some View {
+        Appearance(
+            symbol: "stop.circle.fill",
+            colour: .green,
+            help: completedTurn ? "The turn is done; the answer is waiting" : "Worktree marked as Done",
+        )
+    }
+
+    // MARK: Private
+
+    private struct Appearance: View {
+        let symbol: String
+        let colour: Color
+        let help: String
+
+        var body: some View {
+            Image(systemName: symbol)
+                .foregroundStyle(StatusIconStyle(colour: colour))
+                .accessibilityLabel(help)
+                .help(help)
+        }
+    }
+
+    private let status: SessionStatus
+    private let activity: AgentActivity?
 }

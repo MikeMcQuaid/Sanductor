@@ -21,7 +21,11 @@ extension SessionNavigationTests {
                 draft: LaunchDraft(text: "Context", source: source, agent: .claudeCode, options: AgentLaunchOptions()),
             )
             let form = AgentSessionForm(
-                model: fixture.model, repository: fixture.repository, submitTitle: "Start", submitHelp: "Start",
+                tokenRequest: .constant(.init()),
+                model: fixture.model,
+                repository: fixture.repository,
+                submitTitle: "Start",
+                submitHelp: "Start",
             ) { _ in Issue.record("An empty source must not launch an agent") }
             let host = NSHostingView(rootView: form.frame(width: 600).fixedSize(horizontal: false, vertical: true))
             let window = Fixture.window(hosting: host)

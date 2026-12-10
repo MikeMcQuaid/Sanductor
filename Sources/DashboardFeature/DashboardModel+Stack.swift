@@ -157,11 +157,12 @@ extension DashboardModel {
     }
 
     func unfinishedMergeBranches(for item: WorktreeItem) -> [String] {
-        guard pullRequest(for: item)?.state == "MERGED" else {
+        let branches = knownStackBranches(for: item)
+        guard branches.count > 1, pullRequest(for: item)?.state == "MERGED" || keptMerge(for: item) != nil else {
             return []
         }
 
-        return knownStackBranches(for: item).filter { $0 != item.worktree.branch }
+        return branches.filter { $0 != item.worktree.branch }
     }
 
     /// The stack git says this worktree holds, when it holds one.

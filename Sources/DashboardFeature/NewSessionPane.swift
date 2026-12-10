@@ -26,6 +26,7 @@ public struct NewSessionPane: View {
             Text("New agent session").interfaceFont(.subheadline, weight: .semibold)
             pickers
             AgentSessionForm(
+                tokenRequest: $tokenRequest,
                 model: model,
                 repository: repository,
                 picksSeveral: true,
@@ -68,6 +69,9 @@ public struct NewSessionPane: View {
     private static let spacing: CGFloat = 10
     private static let topPadding: CGFloat = 3
     private static let maximumWidth: CGFloat = 640
+
+    // periphery:ignore - AgentSessionForm reads and writes the projected binding.
+    @State private var tokenRequest: RepositoryTokenRequest = .init()
 
     @State private var repository: Repository?
     /// Mirrors the form's source, since a pull request ignores the base.
