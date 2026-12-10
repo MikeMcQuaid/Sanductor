@@ -4,8 +4,8 @@ import SwiftUI
 // MARK: - AgentOutputLink
 
 public enum AgentOutputLink: Equatable {
-    case destination(URL)
-    case label(String, externalBrowser: Bool)
+    case destination(URL, openExternally: Bool)
+    case label(String, openExternally: Bool)
 }
 
 public extension EnvironmentValues {

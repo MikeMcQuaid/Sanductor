@@ -15,7 +15,7 @@ public struct WorkspaceEditorFile: Sendable {
 
     public func save(_ text: String) throws {
         try access { file, parent in
-            try SandboxFile.withRegularFile(file, byteLimit: Self.byteLimit, relativeTo: parent) { original in
+            try SandboxFile.withRegularFile(file, byteLimit: Self.byteLimit, relativeTo: parent) { original, _ in
                 try SandboxFile.replace(
                     file, in: parent, with: Data(text.utf8), mode: 0o600, metadataFrom: original.fileDescriptor,
                 )

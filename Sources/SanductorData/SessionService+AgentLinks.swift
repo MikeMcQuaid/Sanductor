@@ -17,9 +17,10 @@ private struct MatchingLinks: MarkupWalker {
 
 // MARK: - AgentFileDestination
 
-/// A file clicked in agent output, relative to its worktree or copied for Quick Look.
+/// Where to open a validated file clicked in agent output.
 public enum AgentFileDestination: Equatable, Sendable {
     case editor(file: String, line: Int?)
+    case defaultApp(URL)
     case preview(URL)
 }
 
@@ -54,10 +55,10 @@ public extension SessionService {
         return URL(string: destination)
     }
 
-    /// Resolves an untrusted local link before routing it to the editor or Quick Look.
+    /// Resolves an untrusted local link before opening it.
     @concurrent
     func agentFileDestination(
-        _ link: URL, in worktreePath: String, relativeTo directory: String? = nil,
+        _ link: URL, in worktreePath: String, relativeTo directory: String? = nil, openExternally: Bool = false,
     ) async throws -> AgentFileDestination {
         guard link.scheme == nil || link.isFileURL, (link.host ?? "").isEmpty || link.host == "localhost",
               link.query == nil, link.path.isEmpty == false, link.path.utf8.contains(0) == false
@@ -85,17 +86,23 @@ public extension SessionService {
 
         let root = try SandboxFile.canonicalURL(at: worktreePath).path + "/"
         return try SandboxFile.inParent(of: file) { parent in
-            if file.path.hasPrefix(root) {
-                guard try SandboxFile.withRegularFile(
+            if openExternally || file.path.hasPrefix(root) {
+                guard let destination: AgentFileDestination = try SandboxFile.withRegularFile(
                     file.lastPathComponent,
                     byteLimit: WorkspaceEditorFile.byteLimit,
                     relativeTo: parent,
-                    perform: { _ in true },
-                ) == true else {
+                    perform: { _, attributes in
+                        if openExternally {
+                            // The agent can replace the path before Launch Services opens the file.
+                            return .defaultApp(URL(filePath: "/.vol/\(attributes.st_dev)/\(attributes.st_ino)"))
+                        }
+                        return .editor(file: String(file.path.dropFirst(root.count)), line: line)
+                    },
+                ) else {
                     throw SessionServiceError("The linked file is missing: " + file.path)
                 }
 
-                return .editor(file: String(file.path.dropFirst(root.count)), line: line)
+                return destination
             }
             guard let data = try SandboxFile.read(
                 file.lastPathComponent, byteLimit: WorkspaceEditorFile.byteLimit, relativeTo: parent,

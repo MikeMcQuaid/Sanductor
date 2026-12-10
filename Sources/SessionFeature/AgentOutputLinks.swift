@@ -5,7 +5,7 @@ import SwiftUI
 import TerminalUI
 
 public extension View {
-    /// Routes files in agent output to the editor or to a private preview.
+    /// Routes file clicks in agent output after resolving their destinations.
     func agentOutputLinks(
         service: SessionService, path: String, agent: AgentKind? = nil, active: Bool = true, relativeTo: String? = nil,
     ) -> some View {
@@ -30,7 +30,7 @@ private struct AgentOutputLinks: ViewModifier {
             .environment(\.agentOutputLink, $requested)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == nil || url.isFileURL {
-                    requested = .destination(url)
+                    requested = .destination(url, openExternally: NSEvent.modifierFlags.contains(.command))
                 } else {
                     openURL(url)
                 }
@@ -79,11 +79,13 @@ private struct AgentOutputLinks: ViewModifier {
             }
         }
         let url: URL
+        let openExternally: Bool
         switch requested {
-        case let .destination(destination):
+        case let .destination(destination, external):
             url = destination
+            openExternally = external
 
-        case let .label(label, externalBrowser):
+        case let .label(label, external):
             guard let transcript = await service.liveTranscript(agent: agent, in: path),
                   let destination = await service.linkDestination(
                       label: label, transcript: URL(filePath: transcript.path),
@@ -94,15 +96,18 @@ private struct AgentOutputLinks: ViewModifier {
             }
 
             if destination.scheme != nil, destination.isFileURL == false {
-                if LinkOpener.openWeb(destination.absoluteString, inExternalBrowser: externalBrowser) == false {
+                if LinkOpener.openWeb(destination.absoluteString, inExternalBrowser: external) == false {
                     ErrorLog.shared.report("Not a web link, so not opened: " + destination.absoluteString)
                 }
                 return
             }
             url = destination
+            openExternally = external
         }
         do {
-            let destination = try await service.agentFileDestination(url, in: path, relativeTo: relativeTo)
+            let destination = try await service.agentFileDestination(
+                url, in: path, relativeTo: relativeTo, openExternally: openExternally,
+            )
             show(destination, isCurrent: isCurrent)
         } catch {
             if isCurrent {
@@ -116,13 +121,17 @@ private struct AgentOutputLinks: ViewModifier {
         case let .editor(file, line) where isCurrent:
             FileOpener.open(relativePath: file, line: line, worktreePath: path, inExternalEditor: false)
 
+        case let .defaultApp(file) where isCurrent:
+            FileOpener.openAgentFileInDefaultApp(file)
+
         case let .preview(copy) where isCurrent:
             preview = copy
 
         case let .preview(stale):
             try? FileManager.default.removeItem(at: stale.deletingLastPathComponent())
 
-        case .editor:
+        case .defaultApp,
+             .editor:
             break
         }
     }

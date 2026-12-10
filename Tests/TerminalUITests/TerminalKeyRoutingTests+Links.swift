@@ -18,8 +18,8 @@ extension TerminalKeyRoutingTests {
         #expect(pane.capture.links == [address])
     }
 
-    @Test
-    func `an underlined file label looks up the transcript only on a click`() throws {
+    @Test(arguments: [NSEvent.ModifierFlags(), .command])
+    func `an underlined file label looks up the transcript only on a click`(modifiers: NSEvent.ModifierFlags) throws {
         let pane = try Self.focusedPane(herdrBacked: true)
         defer { pane.window.close() }
         let coordinator = TerminalRepresentable.Coordinator(onProcessTerminated: nil)
@@ -37,12 +37,13 @@ extension TerminalKeyRoutingTests {
         try TerminalMouse.select(in: pane.view, row: 0, from: 16.95, to: 17.05)
         #expect(opened.isEmpty)
         let onePoint = 1 / PaneTerminalView.cellSize(of: pane.view).width
-        try TerminalMouse.select(in: pane.view, row: 0, from: 17.25, to: 17.25 + onePoint)
-        #expect(opened == [.label(label, externalBrowser: false)])
+        try TerminalMouse.select(in: pane.view, row: 0, from: 17.25, to: 17.25 + onePoint, modifiers: modifiers)
+        let labelRequest = AgentOutputLink.label(label, openExternally: modifiers.contains(.command))
+        #expect(opened == [labelRequest])
         let file = try #require(URL(string: "file:///worktree/poses.jpg"))
         pane.view.feed(text: "\r\n\u{1B}[4m\u{1B}]8;;" + file.absoluteString + "\u{7}poses\u{1B}]8;;\u{7}\u{1B}[0m")
-        try TerminalMouse.select(in: pane.view, row: 1, from: 2, to: 2)
-        #expect(opened == [.label(label, externalBrowser: false), .destination(file)])
+        try TerminalMouse.select(in: pane.view, row: 1, from: 2, to: 2, modifiers: modifiers)
+        #expect(opened == [labelRequest, .destination(file, openExternally: modifiers.contains(.command))])
     }
 
     @Test

@@ -11,7 +11,7 @@ enum SandboxFile {
     /// The file's bytes, nil when there is none; anything but a bounded
     /// regular file with a single name throws.
     static func read(_ path: String, byteLimit: Int, relativeTo directory: Int32 = AT_FDCWD) throws -> Data? {
-        try withRegularFile(path, byteLimit: byteLimit, relativeTo: directory) { handle in
+        try withRegularFile(path, byteLimit: byteLimit, relativeTo: directory) { handle, _ in
             let data = try handle.read(upToCount: byteLimit + 1) ?? Data()
             guard data.count <= byteLimit else {
                 throw SessionServiceError(path + " is not a bounded regular file")
@@ -22,7 +22,7 @@ enum SandboxFile {
     }
 
     static func withRegularFile<T>(
-        _ path: String, byteLimit: Int, relativeTo directory: Int32, perform: (FileHandle) throws -> T,
+        _ path: String, byteLimit: Int, relativeTo directory: Int32, perform: (FileHandle, stat) throws -> T,
     ) throws -> T? {
         let descriptor = unsafe openat(directory, path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
@@ -41,7 +41,7 @@ enum SandboxFile {
             throw SessionServiceError(path + " is not a bounded regular file")
         }
 
-        return try perform(handle)
+        return try perform(handle, attributes)
     }
 
     /// Rewrites one file in a directory the sandbox can write, unless

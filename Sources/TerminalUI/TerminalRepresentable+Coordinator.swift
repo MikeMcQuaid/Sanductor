@@ -227,10 +227,10 @@ extension TerminalRepresentable {
             let pane = source as? PaneTerminalView
             if request.isExplicit {
                 pane?.activatedLink = true
-                if let selected = pane?.agentOutputLink, let url = URL(string: request.link),
+                if let pane, let selected = pane.agentOutputLink, let url = URL(string: request.link),
                    url.scheme == nil || url.isFileURL
                 {
-                    selected.wrappedValue = .destination(url)
+                    selected.wrappedValue = .destination(url, openExternally: pane.commandClick)
                     return
                 }
             }
