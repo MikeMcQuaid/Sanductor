@@ -643,12 +643,16 @@ external browser. Clicking an underlined label without a destination
 looks up its Markdown link in the agent’s transcript. Only an
 unambiguous destination opens. Local links in the terminal, Reader and
 saved conversations open files inside the current worktree in the
-Editor tab, at the linked line when supplied. Images display there
-without entering a text buffer. The editor checks the worktree
-boundary again on read and save. Elsewhere in the shared workspace,
-Quick Look opens a private copy. Both routes resolve symlinks and
-accept regular files up to 64 MiB. Dragging selects text and bare file
-paths remain selectable.
+Editor tab, at the linked line when supplied. Elsewhere in the shared
+workspace, a plain click opens a private copy in Quick Look.
+Cmd-click opens the original workspace file in its default Mac app.
+The link request captures the modifier before any transcript or file
+lookup. SwiftTerm receives a URL for the validated inode and checks
+for runnable content before handing the document to Launch Services.
+Images display in the editor without entering a text buffer. The editor
+checks the worktree boundary again on read and save. All routes resolve
+symlinks and accept regular files up to 64 MiB. Dragging selects text
+and bare file paths remain selectable.
 The iPhone opens web links in its browser.
 
 ### The AgentRunner seam
@@ -1745,10 +1749,10 @@ Settings → General → External apps holds the browser for Cmd-clicked web
 links and the **external editor** command. Sanductor splits the command
 on spaces and runs it through `ProcessRunner` with absolute paths
 appended. `FileOpener.openInExternalEditor` serves both its callers: a
-Cmd-clicked file, and `ExternalEditorButton`'s worktree or directory
-root, on a sidebar row's menu and the review toolbar. A Cmd-clicked
-file follows its worktree's root, so an editor that takes a folder
-opens the file in that worktree's window rather than one of its own. A
+Cmd-clicked file outside agent output, and `ExternalEditorButton`'s
+worktree or directory root, on a sidebar row's menu and the review
+toolbar. The file path follows the worktree root, so an editor that
+takes a folder opens the file in that worktree's window. A
 command that exits non-zero, such as one missing from the path,
 reaches the Messages pane. With no command, a Cmd-clicked file goes to
 its default app, while the root button is disabled: a directory's

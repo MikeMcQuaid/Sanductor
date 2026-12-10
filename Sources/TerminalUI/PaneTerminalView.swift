@@ -115,7 +115,7 @@ final class PaneTerminalView: TerminalView {
                   let press = selectionPress, isClick(event, from: press),
                   let agentOutputLink, let label = underlinedLabel(at: convert(event.locationInWindow, from: nil))
         {
-            agentOutputLink.wrappedValue = .label(label, externalBrowser: commandClick)
+            agentOutputLink.wrappedValue = .label(label, openExternally: commandClick)
         }
     }
 

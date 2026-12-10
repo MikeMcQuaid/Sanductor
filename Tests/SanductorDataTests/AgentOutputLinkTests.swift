@@ -83,7 +83,29 @@ struct AgentOutputLinkTests {
     }
 
     @Test
-    func `neighbouring files preview privately and links outside the workspace are refused`() async throws {
+    func `a command click opens the original worktree document even if its path is replaced`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let file = URL(filePath: world.repository.path).appending(path: "My Notes.pdf")
+        try Data("original".utf8).write(to: file)
+        let link = try #require(URL(string: "My%20Notes.pdf#L12"))
+        guard case let .defaultApp(target) = try await world.service.agentFileDestination(
+            link, in: world.repository.path, openExternally: true,
+        ) else {
+            Issue.record("Cmd-click should open the PDF in its default app")
+            return
+        }
+
+        #expect(try target.resourceValues(forKeys: [.nameKey]).name == file.lastPathComponent)
+        try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: "Moved.pdf"))
+        try Data("replacement".utf8).write(to: file)
+        #expect(try Data(contentsOf: target) == Data("original".utf8))
+    }
+
+    @Test(arguments: [false, true])
+    func `neighbouring files follow the click and links outside the workspace are refused`(
+        openExternally: Bool,
+    ) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
         let image = URL(filePath: world.repository.path).appending(path: "four poses.jpg")
@@ -93,17 +115,24 @@ struct AgentOutputLinkTests {
         try Data("fixture".utf8).write(to: otherFile)
         let aliasToNeighbour = image.deletingLastPathComponent().appending(path: "elsewhere")
         try FileManager.default.createSymbolicLink(at: aliasToNeighbour, withDestinationURL: otherFile)
-        guard case let .preview(preview) = try await world.service.agentFileDestination(
-            aliasToNeighbour, in: world.repository.path,
-        ) else {
-            Issue.record("Files in a neighbouring checkout should open a private preview")
-            return
-        }
+        switch try await world.service.agentFileDestination(
+            aliasToNeighbour, in: world.repository.path, openExternally: openExternally,
+        ) {
+        case let .preview(preview):
+            defer { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
+            #expect(openExternally == false)
+            #expect(preview.lastPathComponent == image.lastPathComponent)
+            #expect(preview != otherFile)
+            #expect(try Data(contentsOf: preview) == Data("fixture".utf8))
 
-        defer { try? FileManager.default.removeItem(at: preview.deletingLastPathComponent()) }
-        #expect(preview.lastPathComponent == image.lastPathComponent)
-        #expect(preview != image)
-        #expect(try Data(contentsOf: preview) == Data("fixture".utf8))
+        case let .defaultApp(target):
+            #expect(openExternally)
+            try Data("edited".utf8).write(to: target)
+            #expect(try Data(contentsOf: otherFile) == Data("edited".utf8))
+
+        case .editor:
+            Issue.record("The editor should only open files in its own worktree")
+        }
         let outside = URL(filePath: world.root).appending(path: "outside")
         try Data().write(to: outside)
         let alias = URL(filePath: world.repository.path).appending(path: "outside.jpg")
@@ -111,7 +140,9 @@ struct AgentOutputLinkTests {
         let remote = try #require(URL(string: "file://other/file"))
         for rejected in [outside, alias, URL(filePath: world.repository.path), remote] {
             await #expect(throws: (any Error).self) {
-                _ = try await world.service.agentFileDestination(rejected, in: world.repository.path)
+                _ = try await world.service.agentFileDestination(
+                    rejected, in: world.repository.path, openExternally: openExternally,
+                )
             }
         }
     }

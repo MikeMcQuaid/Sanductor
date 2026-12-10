@@ -24,7 +24,7 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.
 - Saves prompts, attaches files and schedules recurring tasks per repo.
 - Groups work by repository or latest event, with unpushed commits, queue removals, CI, reviews, dated blockers, bulk actions and alerts.
-- Opens worktree links in the editor, with live search and shell tabs.
+- Opens worktree links in the editor with live search and shell tabs, and workspace files in their default app on Cmd-click in agent output.
 - Starts tasks and checks blockers through Shortcuts and Siri, with an [iPhone companion](#-iphone-companion-app) and agent shortcut keys.
 
 ## 📋 Requirements
@@ -66,7 +66,7 @@ Upgrading from the former app preserves settings and conversations; keep old ses
 
 Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
-- **General**: Review restored host settings and choose external apps, signing and PR comment order.
+- **General**: Review host settings, apps, signing and PR comment order.
 - **Work hours**: Hide work after hours and pause its jobs while away.
 - **Prompts**: Edit prompts, see scheduled models and back up to iCloud.
 - **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.

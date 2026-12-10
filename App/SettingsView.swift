@@ -177,7 +177,8 @@ private struct GeneralSettingsPane: View {
                 .interfaceFont(.caption)
                 .foregroundStyle(.secondary)
             TextField("Editor command", text: $externalEditor, prompt: Text("e.g. zed --wait"))
-            Text("Cmd-click a file to open it in this editor, or its default app if the command is empty. "
+            Text("Cmd-click a workspace file in agent output to open it in its default app. "
+                + "Elsewhere, Cmd-click uses this editor, or the file’s default app if the command is empty. "
                 + "A plain click opens the file in Sanductor. Sanductor splits the command on spaces and appends "
                 + "the worktree path followed by the file path. Open in external editor passes just the directory.")
                 .interfaceFont(.caption)

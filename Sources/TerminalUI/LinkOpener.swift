@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SanductorData
+import SwiftTerm
 import SwiftUI
 
 // MARK: - UtilityTabTarget
@@ -310,6 +311,13 @@ public enum FileOpener {
         if openInExternalEditor(worktreePath, absolute) == false {
             NSWorkspace.shared.open(URL(filePath: absolute))
         }
+    }
+
+    /// Uses SwiftTerm’s untrusted-link checks before opening an agent’s file in its default Mac app.
+    @preconcurrency
+    @MainActor
+    public static func openAgentFileInDefaultApp(_ file: URL) {
+        TerminalLinkRequest(link: file.absoluteString, params: [:], isExplicit: true).openDefault()
     }
 
     // MARK: Internal
