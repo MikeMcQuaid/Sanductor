@@ -35,7 +35,7 @@ struct ReviewFileListView: View {
                                     await model.resolveReviews?(copied, review)
                                     localReview.refreshAutomation()
                                 },
-                                pendingResolution: pendingResolution,
+                                pendingResolution: { resolutionStatus($0) != nil },
                             )
                         }
                     }
@@ -120,14 +120,14 @@ struct ReviewFileListView: View {
             onEdit: { FileOpener.open(relativePath: thread.path, line: thread.line, worktreePath: worktreePath) },
             onToggleResolved: { await model.toggleResolved(thread) },
             onToggleResolveOnPush: { await model.toggleResolveOnPush(thread) },
-            isPendingResolution: pendingResolution(thread),
+            resolutionStatus: resolutionStatus(thread),
         )
     }
 
-    private func pendingResolution(_ thread: ReviewThread) -> Bool {
+    private func resolutionStatus(_ thread: ReviewThread) -> String? {
         _ = automationGeneration
         _ = resolutionGeneration
-        return model.pendingResolution(thread)
+        return model.resolutionStatus(thread)
     }
 
     private func isCollapsed(_ file: DiffFile) -> Bool {

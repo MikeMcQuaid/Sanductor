@@ -97,7 +97,7 @@ final class ReviewModel {
 
     var resolveOnPush: ((ReviewThread) async throws -> Void)?
     var resolveReviews: (([ReviewThread], LocalReview?) async -> Void)?
-    var pendingResolution: (ReviewThread) -> Bool = { _ in false }
+    var resolutionStatus: (ReviewThread) -> String? = { _ in nil }
 
     /// Test seam: whether the worktree's directory still exists,
     /// which decides if a reload failure is worth reporting; the

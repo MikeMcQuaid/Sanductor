@@ -4100,7 +4100,11 @@ can match the result. One durably claimed commit-only follow-up handles
 uncommitted fixes after the app observes the fixing turn or its result,
 including partially committed work. Completion is tied to the claimed
 attempt, so late results cannot finish a stopped or restarted loop.
-Transient GitHub reads retry before discarding thread resolution marks.
+Only finding IDs supplied for that attempt count, even if the agent
+also reports findings from an earlier fix.
+When GitHub returns partial thread status, Autofix saves the fixes it can
+verify and retries outstanding marks on the next refresh. Cancelling a
+missing mark lets the attempt finish.
 Existing dirty work can be reconciled on explicit restart without
 repeating claimed feedback. Local findings are resolved only when their
 saved review run still matches, independently of remote read failures;
@@ -4108,8 +4112,8 @@ the saved collection reflects those resolutions too. The result names
 all supplied findings verified fixed locally, including existing fixes
 on an unchanged local commit. Delivered remote threads are marked
 Resolve on push and remain unresolved until the user pushes and GitHub
-confirms a new head containing the fix, or an identical tree after
-signing. Summary findings have no thread resolution action.
+confirms a head containing the fix, or an identical tree after signing.
+Summary findings have no thread resolution action.
 
 The dashboard's coalesced refresh drives observation through
 `PullRequestStore`, `GitHubClient` and `SessionService` beside ordinary
@@ -4140,7 +4144,16 @@ Resolve on push records clicks, published heads and resolution outcomes
 in `messages.log`, even with performance logging off. When a branch's
 unpushed commit count drops to zero, Sanductor refreshes the PR head.
 An in-app push waits for GitHub to observe the pushed head and finish
-the applicable resolutions. Unconfirmed resolutions stay visible for retry.
+the applicable resolutions, even after the user leaves the pushing tab.
+The resolver checks the owning PR, resolution state and latest comment
+ID for the marked threads in batches, then updates both panes from the
+cache with one notification when either marks or cached threads change.
+The conversation pane lays out review rows as they scroll into view.
+If a push overtakes Autofix completion, the resolver can verify the
+reported fix against the published tree even after the session closes.
+A fix already verified on the published head needs no further push.
+Pending rows distinguish Autofix, marked conversations and unconfirmed
+GitHub requests. Unconfirmed resolutions stay visible for retry.
 A pending row offers Resolve in its header for an immediate retry.
 After GitHub confirms the change, both panes refresh the conversation
 even if clearing the local mark fails. The Messages pane reports the

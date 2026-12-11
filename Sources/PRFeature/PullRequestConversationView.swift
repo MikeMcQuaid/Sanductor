@@ -150,7 +150,7 @@ struct PullRequestConversationView: View {
             Divider()
             ZStack {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: PullRequestTimeline.spacing) {
+                    LazyVStack(alignment: .leading, spacing: PullRequestTimeline.spacing) {
                         if isLoading, events.isEmpty, description.isEmpty, removals.isEmpty,
                            localReview?.threads.isEmpty != false
                         {
@@ -191,7 +191,7 @@ struct PullRequestConversationView: View {
         }
         .onChange(of: events) { onReviewEventsChanged() }
         .onChange(of: resolutionGeneration) {
-            threads = model.pullRequests.applyingOutsideDiffResolutions(
+            threads = model.pullRequests.applyingCachedResolutions(
                 to: threads, repositoryPath: repositoryPath, number: number,
             )
         }
@@ -261,7 +261,7 @@ struct PullRequestConversationView: View {
                             local: localWorktreePath.flatMap { path in localReview.map { (path, $0) } },
                         )
                     },
-                    pendingResolution: pendingResolution,
+                    pendingResolution: { resolutionStatus($0) != nil },
                 )
             }
         }
@@ -291,7 +291,7 @@ struct PullRequestConversationView: View {
                 },
                 onToggleResolved: { await toggleResolved(thread) },
                 onToggleResolveOnPush: { await toggleResolveOnPush(thread) },
-                isPendingResolution: pendingResolution(thread),
+                resolutionStatus: resolutionStatus(thread),
             )
         }
         ForEach(localReview?.threads ?? []) { thread in
@@ -345,10 +345,10 @@ struct PullRequestConversationView: View {
         }
     }
 
-    private func pendingResolution(_ thread: ReviewThread) -> Bool {
+    private func resolutionStatus(_ thread: ReviewThread) -> String? {
         _ = automationGeneration
         _ = resolutionGeneration
-        return model.pullRequests.pendingResolution(pullRequestURL: summary.url, threadID: thread.resolveID)
+        return model.pullRequests.resolutionStatus(pullRequestURL: summary.url, threadID: thread.resolveID)
     }
 
     private func toggleResolveOnPush(_ thread: ReviewThread) async {

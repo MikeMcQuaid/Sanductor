@@ -2,29 +2,44 @@ import Foundation
 import SanductorDomain
 
 extension AutofixCoordinator {
+    struct ResolutionCheck {
+        // MARK: Lifecycle
+
+        init?(head: String, marks: [String: PendingThreadResolution], threads: [String: ReviewThreadStatus]) {
+            guard marks.count == threads.count, threads.values.allSatisfy(\.isComplete) else {
+                return nil
+            }
+
+            self.head = head
+            self.marks = marks
+        }
+
+        // MARK: Internal
+
+        let head: String
+        let marks: [String: PendingThreadResolution]
+        let date: Date = .init()
+    }
+
     func resolveMarked(
         state: PullRequestAutomation,
         head: String,
         context: AutofixContext,
     ) async throws {
-        let driver = context.driver
         guard state.resolutions.isEmpty == false else {
             return
         }
 
-        if state.resolutions.values.contains(where: { $0.requested == false && $0.head != head }) {
-            try await resolveAfterPush(state: state, context: context)
+        // GitHub can change while the PR is offscreen. Recheck at the normal read cadence
+        // unless a new head or mark already makes the last answer stale.
+        if let last = resolutionChecks[context.key], last.head == head, last.marks == state.resolutions,
+           Date().timeIntervalSince(last.date) < RefreshCadence.slowed(
+               PullRequestStore.minimumInterval, onBattery: PowerSource.isOnBattery,
+           )
+        {
             return
         }
-        let cached = try await driver.threads(state, false)
-        let changed = cached.contains { thread in
-            state.resolutions[thread.resolveID].map { mark in
-                thread.isResolved || thread.comments.last?.id != mark.commentID
-            } ?? false
-        }
-        if changed {
-            try await resolveAfterPush(state: state, context: context)
-        }
+        try await resolveAfterPush(state: state, context: context, cachedHead: head)
     }
 
     func confirmResolutions(
@@ -53,7 +68,11 @@ extension AutofixCoordinator {
     }
 
     func resolveAfterPush(
-        state: PullRequestAutomation, context: AutofixContext, branches: Set<String> = [], confirming: Bool = false,
+        state: PullRequestAutomation,
+        context: AutofixContext,
+        branches: Set<String> = [],
+        confirming: Bool = false,
+        cachedHead: String? = nil,
     ) async throws {
         guard let live = context.store.load().pullRequestAutomation[context.key],
               state.resolutions.keys.contains(where: { live.resolutions[$0] != nil })
@@ -90,22 +109,31 @@ extension AutofixCoordinator {
                 enabled: true,
             )
         }
+        try await acceptPublishedResult(state, branch: fresh.headBranch, head: head, context: context)
         var captured = state
-        if context.pushedHeads[fresh.headBranch] == head {
-            // Marks made after this commit arrived belong to a later push.
-            captured.resolutions = captured.resolutions.filter { $0.value.head != head || $0.value.requested }
+        captured.resolutions = captured.resolutions.filter { _, mark in
+            if mark.head != head || mark.requested {
+                return true
+            }
+            // A manual mark on this push waits for the next one. A verified fix can
+            // already be published, unless a conflict rebase must carry it forward.
+            return mark.fixCommit == nil
+                ? context.pushedHeads[fresh.headBranch] != head : fresh.mergeable != "CONFLICTING"
         }
         guard captured.resolutions.isEmpty == false else {
             return
         }
 
-        let threads = try await driver.threads(state, true)
+        let threads = try await driver.resolutionThreads(state, Set(captured.resolutions.keys))
         try await reconcileMarks(captured, threads: threads, head: head, context: context, confirming: confirming)
+        resolutionChecks[context.key] = ResolutionCheck(
+            head: cachedHead ?? head, marks: captured.resolutions, threads: threads,
+        )
     }
 
     private func reconcileMarks(
         _ state: PullRequestAutomation,
-        threads: [ReviewThread],
+        threads: [String: ReviewThreadStatus],
         head: String,
         context: AutofixContext,
         confirming: Bool,
@@ -118,17 +146,17 @@ extension AutofixCoordinator {
             else {
                 continue
             }
-            guard let thread = threads.first(where: { $0.resolveID == id }) else {
+            guard let thread = threads[id] else {
                 unconfirmed.append(id)
                 continue
             }
 
             if thread.isResolved == false, current.autofixAttemptID != nil, current.fixCommit == nil,
-               current.commentID == thread.comments.last?.id
+               current.commentID == thread.latestCommentID
             {
                 continue
             }
-            if let fix = current.fixCommit, thread.isResolved == false, thread.comments.last?.id == current.commentID {
+            if let fix = current.fixCommit, thread.isResolved == false, thread.latestCommentID == current.commentID {
                 if publishedFixes[fix] == nil {
                     publishedFixes[fix] = await context.driver.containsFix(state, fix, head)
                 }
@@ -154,17 +182,17 @@ extension AutofixCoordinator {
     }
 
     private func shouldResolve(
-        _ thread: ReviewThread,
+        _ thread: ReviewThreadStatus,
         mark: PendingThreadResolution,
         head: String,
         state: PullRequestAutomation,
         context: AutofixContext,
-    ) async throws -> Bool {
-        let id = thread.resolveID
+    ) throws -> Bool {
+        let id = thread.id
         let key = context.key
         let store = context.store
-        let latest = thread.comments.last?.id
-        guard thread.isResolved || latest?.isEmpty == false else {
+        let latest = thread.latestCommentID
+        guard thread.isComplete else {
             return false
         }
 
@@ -186,20 +214,19 @@ extension AutofixCoordinator {
                 url: state.url,
                 thread: id,
             )
-            await context.resolutionChanged?()
             return false
         }
-        return mark.requested == false && head != mark.head
+        return mark.requested == false && (head != mark.head || mark.fixCommit != nil)
     }
 
     private func resolve(
-        _ thread: ReviewThread,
+        _ thread: ReviewThreadStatus,
         mark: PendingThreadResolution,
         head: String,
         state: PullRequestAutomation,
         context: AutofixContext,
     ) async throws {
-        let id = thread.resolveID
+        let id = thread.id
         let store = context.store
         let key = context.key
         var claimed = false
@@ -230,7 +257,6 @@ extension AutofixCoordinator {
                 }
             }
             PendingThreadResolution.log("Resolved on GitHub", url: state.url, thread: id)
-            await context.resolutionChanged?()
         } catch {
             PendingThreadResolution.log(
                 "Resolution unconfirmed: " + error.localizedDescription, url: state.url, thread: id,
@@ -243,18 +269,10 @@ extension AutofixCoordinator {
     }
 
     private static func rememberResolved(
-        _ thread: ReviewThread, for state: PullRequestAutomation, in value: inout AppMetadata,
+        _ thread: ReviewThreadStatus, for state: PullRequestAutomation, in value: inout AppMetadata,
     ) {
         let cacheKey = AppMetadata.threadsKey(repositoryPath: state.repositoryPath, number: state.number)
-        var threads = value.threadsCache[cacheKey]?.threads ?? []
-        if let index = threads.firstIndex(where: { $0.resolveID == thread.resolveID }) {
-            threads[index].isResolved = true
-        } else {
-            var resolved = thread
-            resolved.isResolved = true
-            threads.append(resolved)
-        }
-        value.threadsCache[cacheKey] = CachedThreads(threads: threads)
+        value.threadsCache[cacheKey, default: CachedThreads(threads: [])].markResolved(thread.id)
     }
 
     private struct UnpublishedHead: LocalizedError {

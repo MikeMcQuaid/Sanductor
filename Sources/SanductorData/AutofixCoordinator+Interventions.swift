@@ -6,13 +6,14 @@ extension AutofixCoordinator {
         let store = context.store
         let driver = context.driver
         var result = try await driver.result(attempt)
-        if let result, result.attemptID != attempt.id || result.head != attempt.head
-            || result.addressedThreadIDs.isSubset(of: Set(attempt.threads.keys)) == false
-        {
-            store.update { $0.pullRequestAutomation[key]?.lastResult = "Autofix result does not match the worktree" }
-            return nil
-        }
         if let reported = result {
+            guard reported.attemptID == attempt.id, reported.head == attempt.head else {
+                store.update { value in
+                    value.pullRequestAutomation[key]?.lastResult = "Autofix result does not match the worktree"
+                }
+                return nil
+            }
+
             if attempt.commitRequestedHead == reported.commit,
                await driver.head(target) != reported.commit
             {
@@ -29,7 +30,7 @@ extension AutofixCoordinator {
                 attemptID: reported.attemptID,
                 head: reported.head,
                 commit: commit,
-                addressedThreadIDs: reported.addressedThreadIDs,
+                addressedThreadIDs: reported.addressedThreadIDs.intersection(attempt.threads.keys),
             )
         }
         if await driver.isDirty(target), result != nil || attempt.hasObservedTurn == true {
@@ -73,7 +74,7 @@ extension AutofixCoordinator {
         if head == expected {
             return head
         }
-        if await context.driver.sameTree(target, expected, head) {
+        if await context.driver.sameTree(target.worktree.path, expected, head) {
             return head
         }
         try reconsiderChanges(state, context: context)

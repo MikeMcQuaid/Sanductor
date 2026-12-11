@@ -18,7 +18,7 @@ public struct ReviewThreadRow: View {
         onMakeFix: (@MainActor () async -> Void)? = nil,
         onToggleResolved: (@MainActor () async -> Void)? = nil,
         onToggleResolveOnPush: (@MainActor () async -> Void)? = nil,
-        isPendingResolution: Bool = false,
+        resolutionStatus: String? = nil,
         allowsActions: Bool = true,
         allowsFix: Bool = true,
         showsCodeContext: Bool = true,
@@ -31,7 +31,7 @@ public struct ReviewThreadRow: View {
         self.allowsFix = allowsFix
         self.onToggleResolved = onToggleResolved
         self.onToggleResolveOnPush = onToggleResolveOnPush
-        self.isPendingResolution = isPendingResolution
+        self.resolutionStatus = resolutionStatus
         self.showsCodeContext = showsCodeContext
     }
 
@@ -108,8 +108,13 @@ public struct ReviewThreadRow: View {
     private let allowsFix: Bool
     private let showsCodeContext: Bool
     private let onToggleResolveOnPush: (@MainActor () async -> Void)?
-    private let isPendingResolution: Bool
+    private let resolutionStatus: String?
+
     private let onToggleResolved: (@MainActor () async -> Void)?
+
+    private var isPendingResolution: Bool {
+        resolutionStatus != nil
+    }
 
     private var isExpanded: Bool {
         expandOverrides.last ?? (thread.isResolved == false && isPendingResolution == false)
@@ -128,8 +133,8 @@ public struct ReviewThreadRow: View {
             }
         } else if thread.isResolved {
             "Resolved"
-        } else if isPendingResolution {
-            "On next push"
+        } else if let resolutionStatus {
+            resolutionStatus
         } else {
             if localReviewer == nil {
                 "GitHub"
@@ -166,11 +171,11 @@ public struct ReviewThreadRow: View {
                 .foregroundStyle(thread.isResolved ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
                 .accessibilityLabel("Outside diff finding")
                 .hoverHelp("CodeRabbit finding outside the diff; resolution is saved locally")
-        } else if isPendingResolution, thread.isResolved == false {
+        } else if let resolutionStatus, thread.isResolved == false {
             Image(systemName: "clock.arrow.circlepath")
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Will resolve after the next confirmed push")
-                .hoverHelp("Pending resolution on the next push; new comments cancel it")
+                .accessibilityLabel(resolutionStatus)
+                .hoverHelp("New comments cancel the pending resolution")
         } else {
             Image(systemName: thread.isResolved ? "checkmark.bubble" : "bubble.left")
                 .foregroundStyle(thread.isResolved ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
@@ -202,13 +207,13 @@ public struct ReviewThreadRow: View {
     @ViewBuilder private var resolveOnPushButton: some View {
         if thread.isResolved == false, thread.resolveID.isEmpty == false, let onToggleResolveOnPush {
             BusyButton(
-                isPendingResolution ? "Cancel" : "Resolve on push",
+                isPendingResolution ? "Cancel" : "Mark for resolution",
                 busy: isPendingResolution ? "Cancelling" : "Marking",
                 action: onToggleResolveOnPush,
             )
             .controlSize(.small)
             .hoverHelp(isPendingResolution
-                ? "Cancel resolution on the next push"
+                ? "Cancel the pending resolution"
                 : "Resolve this conversation after GitHub confirms the next push")
         }
     }

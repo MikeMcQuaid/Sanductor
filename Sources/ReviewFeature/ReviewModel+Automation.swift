@@ -84,9 +84,10 @@ extension ReviewModel {
                 thread: thread,
             )
         }
-        pendingResolution = { thread in
-            currentSummary().map { pullRequests.pendingResolution(pullRequestURL: $0.url, threadID: thread.resolveID) }
-                ?? false
+        resolutionStatus = { thread in
+            currentSummary().flatMap { summary in
+                pullRequests.resolutionStatus(pullRequestURL: summary.url, threadID: thread.resolveID)
+            }
         }
         resolveReviews = { [weak self] threads, review in
             for failure in await pullRequests.resolveReviews(

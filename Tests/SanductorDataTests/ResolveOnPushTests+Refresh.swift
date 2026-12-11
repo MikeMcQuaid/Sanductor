@@ -79,6 +79,77 @@ extension ResolveOnPushTests {
         #expect(store.load().localReviews["/worktree"]?.remaining == (bulk ? 0 : 1))
     }
 
+    @Test(arguments: [false, true])
+    func `a background push checks two marks once beside a thousand resolved threads`(inApp: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let runner = ResolutionRefreshRunner(fails: false)
+        let service = world.service(
+            herdr: world.herdr, git: GitClient(runner: runner), github: GitHubClient(runner: runner) { true },
+        )
+        let path = world.repository.path
+        let summary = reopeningSummary(number: 7, state: "OPEN")
+        let key = AppMetadata.threadsKey(repositoryPath: path, number: summary.number)
+        let history = (0 ..< 1_000).map { index in
+            var thread = AutofixFixture.thread(String(index))
+            thread.isResolved = true
+            return thread
+        }
+        let marked = ["first", "second"].map { AutofixFixture.thread($0) }
+        service.pullRequests.rememberSummary(repositoryPath: path, summary: summary)
+        service.store.update { metadata in
+            metadata.fetchedAt[PullRequestStore.summaryKey(repositoryPath: path, number: summary.number)] = Date()
+            metadata.threadsCache[key] = CachedThreads(threads: history + marked)
+        }
+        for thread in marked {
+            try await service.pullRequests.markResolveOnPush(repositoryPath: path, summary: summary, thread: thread)
+        }
+        if inApp {
+            let repaints = Mutex(0)
+            try await service.resolveMarkedReviews(
+                repositoryPath: path, branches: ["feature"], number: nil, confirmingPush: true,
+            ) {
+                repaints.withLock { $0 += 1 }
+            }
+            #expect(repaints.withLock { $0 } == 1)
+        } else {
+            await service.autofixCoordinator.refresh(store: service.store, driver: service.automationDriver(groups: []))
+        }
+        #expect(runner.threadReads.withLock { $0 } == [["ids[]=first", "ids[]=second"]])
+        #expect(runner.resolved.withLock { $0.sorted() } == ["id=first", "id=second"])
+        #expect(service.store.load().threadsCache[key]?.threads.allSatisfy(\.isResolved) == true)
+    }
+
+    @Test
+    func `refresh notifies both panes when a claimed mark is cancelled and recreated`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let summary = reopeningSummary(number: 7, state: "OPEN")
+        let thread = AutofixFixture.thread("first")
+        let requests = PullRequestStore(
+            github: GitHubClient(runner: RecordingRunner()) { true }, store: world.service.store,
+        )
+        requests.rememberSummary(repositoryPath: path, summary: summary)
+        try await requests.markResolveOnPush(repositoryPath: path, summary: summary, thread: thread)
+        let key = PullRequestAutomation.key(for: summary.url)
+        let initial = try #require(world.service.store.load().pullRequestAutomation[key]?.resolutions)
+        let runner = ResolutionRefreshRunner(fails: false) {
+            #expect(world.service.store.load().pullRequestAutomation[key]?.resolutions[thread.id]?.requested == true)
+            try await requests.toggleResolveOnPush(repositoryPath: path, summary: summary, thread: thread)
+            try await requests.toggleResolveOnPush(repositoryPath: path, summary: summary, thread: thread)
+        }
+        let service = world.service(herdr: world.herdr, github: GitHubClient(runner: runner) { true })
+        let repaints = Mutex(0)
+        try await service.resolveMarkedReviews(repositoryPath: path, branches: [], number: 7, confirmingPush: false) {
+            repaints.withLock { $0 += 1 }
+        }
+        #expect(service.store.load().pullRequestAutomation[key]?.resolutions == initial)
+        let cached = requests.applyingCachedResolutions(to: [thread], repositoryPath: path, number: 7)
+        #expect(cached.first?.isResolved == true)
+        #expect(repaints.withLock { $0 } == 1)
+    }
+
     private func reopeningSummary(number: Int, state: String) -> PullRequestSummary {
         PullRequestSummary(
             number: number,
@@ -100,7 +171,10 @@ extension ResolveOnPushTests {
 private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
     // MARK: Lifecycle
 
-    init(fails: Bool, empty: Bool = false, state: String = "OPEN") {
+    init(
+        fails: Bool, empty: Bool = false, state: String = "OPEN", onResolve: (@Sendable () async throws -> Void)? = nil,
+    ) {
+        self.onResolve = onResolve
         self.fails = fails
         self.empty = empty
         self.state = state
@@ -112,14 +186,36 @@ private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
 
     // MARK: Internal
 
+    let threadReads: Mutex = .init([[String]]())
+    let resolved: Mutex = .init([String]())
     let calls: Mutex = .init(0)
     let fails: Bool
     let empty: Bool
     let state: String
+    let onResolve: (@Sendable () async throws -> Void)?
 
     func run(
         _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
-    ) -> ProcessResult {
+    ) async throws -> ProcessResult {
+        if arguments.contains("feature@{upstream}") {
+            return ProcessResult(status: 0, standardOutput: "fresh-head", standardError: "")
+        }
+        if arguments.contains(where: { $0.contains("nodes(ids:") }) {
+            threadReads.withLock { $0.append(arguments.filter { $0.hasPrefix("ids[]=") }) }
+            let response = """
+            {"data":{"nodes":[
+              {"id":"first","isResolved":false,"comments":{"nodes":[{"id":"comment"}]},
+               "pullRequest":{"url":"https://github.com/o/r/pull/7"}},
+              {"id":"second","isResolved":false,"comments":{"nodes":[{"id":"comment"}]},
+               "pullRequest":{"url":"https://github.com/o/r/pull/7"}}]}}
+            """
+            return ProcessResult(status: 0, standardOutput: response, standardError: "")
+        }
+        if let id = arguments.first(where: { $0.hasPrefix("id=") }) {
+            try await onResolve?()
+            resolved.withLock { $0.append(id) }
+            return ProcessResult(status: 0, standardOutput: "{}", standardError: "")
+        }
         guard arguments.contains("view") else {
             return ProcessResult(status: 0, standardOutput: "git@github.com:o/r.git\n", standardError: "")
         }

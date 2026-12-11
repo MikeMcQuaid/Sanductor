@@ -47,7 +47,7 @@ extension AutofixCoordinator {
         }
         if state.autofixReviews || state.autofixBots {
             let events = try await driver.reviewComments(state, fresh)
-            let threads = try await driver.threads(state, fresh)
+            let threads = try await driver.threads(state, fresh).filter { $0.isResolved == false }
             let authors = Set(threads.flatMap(\.comments).filter { $0.authorType == "User" }.map(\.author))
                 .union(events.filter { $0.authorType == "User" }.map(\.author))
             let writers = state.autofixReviews ? await driver.writers(state, authors, fresh) : []

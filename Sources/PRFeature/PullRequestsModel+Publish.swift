@@ -13,7 +13,7 @@ extension PullRequestsModel {
                 number: number,
                 confirmingPush: confirming,
             ) {
-                await UtilityTabTarget.pullRequestCacheChanged()
+                await UtilityTabTarget.resolutionMarksChanged()
             }
         }
     }

@@ -15,7 +15,7 @@ struct ReviewThreadRowTests {
             thread: ReviewThread(id: "thread", path: "file.swift", line: 1, isResolved: false, comments: []),
             onToggleResolved: { resolved = true },
             onToggleResolveOnPush: { Issue.record("The mark should not be cancelled") },
-            isPendingResolution: true,
+            resolutionStatus: "Resolution unconfirmed",
         ))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 500, height: 80), styleMask: [], backing: .buffered, defer: false,
@@ -174,7 +174,7 @@ struct ReviewThreadRowTests {
             thread: ReviewThread(id: "thread", path: "file.swift", line: 1, isResolved: resolved, comments: [
                 ReviewThreadComment(author: "reviewer", body: "A finding to read and copy.\n\nMore context."),
             ]),
-            isPendingResolution: pending,
+            resolutionStatus: pending ? "Marked for resolution" : nil,
         )
         .frame(width: 480)
     }
