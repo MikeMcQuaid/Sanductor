@@ -104,6 +104,17 @@ actor AutofixFixture {
         AutofixDriver(
             summary: { _, fresh in await self.summary(fresh: fresh) },
             threads: { _, fresh in await self.threads(fresh: fresh) },
+            resolutionThreads: { _, ids in
+                await self.threads(fresh: true).reduce(into: [:]) { result, thread in
+                    if ids.contains(thread.resolveID) {
+                        result[thread.resolveID] = ReviewThreadStatus(
+                            id: thread.resolveID,
+                            isResolved: thread.isResolved,
+                            latestCommentID: thread.comments.last?.id,
+                        )
+                    }
+                }
+            },
             writers: { _, authors, fresh in await self.writers(fresh: fresh).intersection(authors) },
             localReview: { _ in await self.state.localReview },
             target: { state, _ in await self.target(allowsUncommitted: state.attempt == nil) },

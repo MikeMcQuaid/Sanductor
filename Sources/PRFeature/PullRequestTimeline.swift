@@ -30,7 +30,7 @@ struct PullRequestTimeline: View {
     let events: [ReviewComment]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
+        LazyVStack(alignment: .leading, spacing: Self.spacing) {
             ForEach(ordered(newestFirst: newestFirst)) { event in
                 Self.entry {
                     header(for: event)

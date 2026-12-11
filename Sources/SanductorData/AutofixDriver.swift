@@ -24,11 +24,12 @@ struct AutofixDriver {
 
     let summary: @Sendable (PullRequestAutomation, Bool) async throws -> PullRequestSummary?
     let threads: @Sendable (PullRequestAutomation, Bool) async throws -> [ReviewThread]
+    let resolutionThreads: @Sendable (PullRequestAutomation, Set<String>) async throws -> [String: ReviewThreadStatus]
     let writers: @Sendable (PullRequestAutomation, Set<String>, Bool) async -> Set<String>
     var localReview: @Sendable (PullRequestAutomation) async throws -> LocalReview? = { _ in nil }
     let target: @Sendable (PullRequestAutomation, PullRequestSummary) async -> Target?
     var head: @Sendable (Target) async -> String? = { _ in nil }
-    var sameTree: @Sendable (Target, String, String) async -> Bool = { _, lhs, rhs in lhs == rhs }
+    var sameTree: @Sendable (String, String, String) async -> Bool = { _, lhs, rhs in lhs == rhs }
     var revision: @Sendable (Target) async throws -> String = { _ in "" }
     var isDirty: @Sendable (Target) async -> Bool = { _ in false }
     var collect: Collection = { _, _, _ in nil }
@@ -58,6 +59,5 @@ struct AutofixContext {
     let key: String
     let store: MetadataStore
     let driver: AutofixDriver
-    var resolutionChanged: (@Sendable () async -> Void)?
     var pushedHeads: [String: String] = [:]
 }

@@ -174,6 +174,7 @@ struct AutofixRecoveryTests {
                 return try await original.summary(state, fresh)
             },
             threads: original.threads,
+            resolutionThreads: original.resolutionThreads,
             writers: original.writers,
             target: original.target,
             head: original.head,

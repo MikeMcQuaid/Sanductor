@@ -8,7 +8,7 @@ extension SessionService {
         branches: Set<String>,
         number: Int?,
         confirmingPush: Bool,
-        changed: @escaping @Sendable () async -> Void,
+        changed: @Sendable () async -> Void,
     ) async throws {
         let driver = automationDriver(groups: [])
         guard number != nil || branches.isEmpty == false else {
@@ -23,6 +23,7 @@ extension SessionService {
             return
         }
 
+        let previousThreads = store.load().threadsCache
         var heads = [String: String]()
         for branch in branches where confirmingPush {
             heads[branch] = await git.commitHash(of: branch + "@{upstream}", worktreePath: repositoryPath)
@@ -30,7 +31,7 @@ extension SessionService {
         let failures = await withTaskGroup(of: String?.self) { group in
             for (key, state) in marked {
                 let context = AutofixContext(
-                    key: key, store: store, driver: driver, resolutionChanged: changed, pushedHeads: heads,
+                    key: key, store: store, driver: driver, pushedHeads: heads,
                 )
                 group.addTask {
                     do {
@@ -44,12 +45,18 @@ extension SessionService {
                 }
             }
             var failures = [String]()
-            for await failure in group {
-                if let failure {
-                    failures.append(failure)
-                }
+            for await case let failure? in group {
+                failures.append(failure)
             }
             return failures
+        }
+        let current = store.load()
+        if marked.contains(where: { key, state in
+            let threadsKey = AppMetadata.threadsKey(repositoryPath: repositoryPath, number: state.number)
+            return current.pullRequestAutomation[key]?.resolutions != state.resolutions
+                || current.threadsCache[threadsKey] != previousThreads[threadsKey]
+        }) {
+            await changed()
         }
         if failures.isEmpty == false {
             let outcome = (confirmingPush ? "Git push succeeded. " : "") + "Review resolution incomplete. "

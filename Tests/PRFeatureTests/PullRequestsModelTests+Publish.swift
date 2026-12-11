@@ -6,7 +6,7 @@ import Testing
 
 extension PullRequestsModelTests {
     @Test
-    func `push stays busy until marked reviews finish`() async {
+    func `leaving the pushing tab still finishes its marked reviews`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         var tip = "published"
         model.fetchTipCommit = { _ in tip }
@@ -14,10 +14,12 @@ extension PullRequestsModelTests {
         model.recordFinished(.pushed, branch: "feature")
         let (started, signal) = AsyncStream<Void>.makeStream()
         let (release, finish) = AsyncStream<Void>.makeStream()
-        model.resolveMarkedReviews = { _, _, _ in
+        model.resolveMarkedReviews = { branches, _, confirming in
+            #expect(branches == ["feature"] && confirming)
             signal.finish()
             var iterator = release.makeAsyncIterator()
             _ = await iterator.next()
+            try Task.checkCancellation()
         }
         let pushing = Task {
             await model.publish()
@@ -26,6 +28,8 @@ extension PullRequestsModelTests {
         _ = await iterator.next()
         #expect(model.isBranchActionRunning)
         #expect(model.pushDoneTitle != "Pushed")
+        model.selected = summary(23, head: "another")
+        pushing.cancel()
         tip = "next-local-commit"
         finish.finish()
         #expect(await pushing.value)

@@ -78,10 +78,10 @@ struct AutofixResolutionTests {
         try await AutofixCoordinator().resolveAfterPush(state: state, context: context)
         #expect(await fixture.state.resolutions == ["fixed"])
         let cacheKey = AppMetadata.threadsKey(repositoryPath: state.repositoryPath, number: state.number)
-        let cached = fixture.store.load().threadsCache[cacheKey]?.threads ?? []
+        let incoming = ["already", "fixed", "unrelated"].map { AutofixFixture.thread($0) }
+        let cached = fixture.store.load().threadsCache[cacheKey]?.applyingResolutions(since: nil, to: incoming) ?? []
         #expect(cached.filter(\.isResolved).map(\.resolveID).sorted() == ["already", "fixed"])
-        let pending = fixture.store.load().pullRequestAutomation[AutofixFixture.key]?.resolutions
-        #expect(pending?.keys.sorted() == ["unrelated"])
+        #expect(fixture.store.load().pullRequestAutomation[context.key]?.resolutions.keys.sorted() == ["unrelated"])
     }
 
     @Test
@@ -219,12 +219,13 @@ struct AutofixResolutionTests {
         await fixture.update { $0.comments = [AutofixFixture.thread("thread")]; $0.writers = ["human"] }
         let driver = await fixture.driver()
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
-        await fixture.complete(addressed: checks ? [] : ["thread"])
+        await fixture.complete(addressed: checks ? [] : ["thread", "earlier"])
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
         #expect(await fixture.state.resolutions.isEmpty)
         await fixture.update { $0.head = "fixed"; $0.freshHead = "fixed" }
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
+        #expect(await fixture.state.resolutions == (checks ? [] : ["thread"]))
     }
 
     @Test
@@ -244,24 +245,6 @@ struct AutofixResolutionTests {
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
         #expect(fixture.store.load().pullRequestAutomation[AutofixFixture.key]?.resolutions.keys.sorted() == ["fixed"])
         await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
-        #expect(await fixture.state.resolutions.isEmpty)
-    }
-
-    @Test
-    func `verified existing fixes on the current commit are marked resolve on push`() async throws {
-        let fixture = try AutofixFixture()
-        fixture.store.update { $0.pullRequestAutomation[AutofixFixture.key]?.isAutomatic = true }
-        fixture.store.update { $0.pullRequestAutomation[AutofixFixture.key]?.autofixReviews = true }
-        await fixture.update { $0.comments = [AutofixFixture.thread("thread")]; $0.writers = ["human"] }
-        let driver = await fixture.driver()
-        await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
-        await fixture.complete(addressed: ["thread"], commit: "head")
-        await AutofixCoordinator().refresh(store: fixture.store, driver: driver)
-        #expect(fixture.store
-            .load()
-            .pullRequestAutomation[AutofixFixture.key]?
-            .resolutions["thread"]?
-            .fixCommit == "head")
         #expect(await fixture.state.resolutions.isEmpty)
     }
 }

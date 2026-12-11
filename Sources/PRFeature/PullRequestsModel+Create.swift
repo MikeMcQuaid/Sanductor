@@ -34,7 +34,10 @@ extension PullRequestsModel {
         // The rows read the caches just painted: now, not after the
         // reading the push also asks for.
         UtilityTabTarget.pullRequestCacheChanged()
-        try await resolveMarkedReviews(pushed, nil, true)
+        // The remote has changed even if the user leaves the tab and its task is cancelled.
+        try await Task {
+            try await resolveMarkedReviews(pushed, nil, true)
+        }.value
     }
 
     /// Pushes through the listed entry and reports the branches sent.

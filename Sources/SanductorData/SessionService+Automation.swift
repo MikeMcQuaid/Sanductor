@@ -24,6 +24,7 @@ public extension SessionService {
         AutofixDriver(
             summary: { state, fresh in try await automationSummary(state, fresh: fresh) },
             threads: { state, fresh in try await automationThreads(state, fresh: fresh) },
+            resolutionThreads: github.resolutionThreads,
             writers: { state, authors, fresh in await automationWriters(state, authors: authors, fresh: fresh) },
             localReview: { state in
                 guard let path = state.localWorktreePath ?? state.feedbackWorktreePath,
@@ -38,8 +39,8 @@ public extension SessionService {
             },
             target: { state, summary in Self.automationTarget(state, summary: summary, groups: groups) },
             head: { target in await git.commitHash(of: "HEAD", worktreePath: target.worktree.path) },
-            sameTree: { target, original, current in
-                await git.sameTree(original, current, worktreePath: target.worktree.path)
+            sameTree: { path, original, current in
+                await git.sameTree(original, current, worktreePath: path)
             },
             revision: { target in try await localReviewRevision(worktreePath: target.worktree.path) },
             isDirty: { target in await git.isDirty(worktreePath: target.worktree.path) },

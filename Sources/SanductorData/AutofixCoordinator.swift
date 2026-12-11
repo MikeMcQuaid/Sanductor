@@ -3,6 +3,7 @@ import SanductorDomain
 
 actor AutofixCoordinator {
     let resolutionWrites: SharedReads<Void, any Error> = .init()
+    var resolutionChecks: [String: ResolutionCheck] = [:]
     var observedResolutionHeads: [String: String] = [:]
     var isRefreshing = false
     var lastReported: [String: PullRequestAutomation] = [:]
@@ -22,6 +23,7 @@ actor AutofixCoordinator {
         defer { isRefreshing = false }
         let states = store.load().pullRequestAutomation
         observedResolutionHeads = observedResolutionHeads.filter { states[$0.key]?.resolutions.isEmpty == false }
+        resolutionChecks = resolutionChecks.filter { states[$0.key]?.resolutions.isEmpty == false }
         for (key, state) in states where state.needsRefresh {
             do {
                 let context = AutofixContext(key: key, store: store, driver: driver)

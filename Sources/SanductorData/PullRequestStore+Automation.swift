@@ -79,7 +79,18 @@ public extension PullRequestStore {
 
     /// Whether this thread has a cancellable mark, including a claimed request.
     func pendingResolution(pullRequestURL: String, threadID: String) -> Bool {
+        resolutionStatus(pullRequestURL: pullRequestURL, threadID: threadID) != nil
+    }
+
+    /// The current mark or claim shown beside an open conversation in both review panes.
+    func resolutionStatus(pullRequestURL: String, threadID: String) -> String? {
         let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: pullRequestURL)]
-        return state?.resolutions[threadID] != nil || state?.preparingThreadIDs?.contains(threadID) == true
+        if let mark = state?.resolutions[threadID] {
+            if mark.requested {
+                return "Resolution unconfirmed"
+            }
+            return mark.autofixAttemptID == nil || mark.fixCommit != nil ? "Marked for resolution" : "Awaiting Autofix"
+        }
+        return state?.preparingThreadIDs?.contains(threadID) == true ? "Awaiting Autofix" : nil
     }
 }

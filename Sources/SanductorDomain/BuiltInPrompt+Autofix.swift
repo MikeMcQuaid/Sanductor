@@ -88,8 +88,7 @@ public extension BuiltInPrompt {
         {"attemptID":"{{attempt_id}}","head":"{{head}}","commit":"<full resulting HEAD>","addressedThreadIDs":[]}
         Do not resolve GitHub conversations directly. Sanductor marks addressed threads Resolve on push
         and resolves them only after GitHub confirms the fix was pushed. Local findings are marked resolved locally.
-        Include every supplied thread ID verified fixed locally, including already committed fixes.
-        This replaces earlier autofix result instructions; include addressed findings from previous prompts too.
+        Use only the thread IDs listed below, including any listed findings fixed in earlier turns.
         Thread identifiers for this attempt: {{thread_ids}}.
         Leave unfixed findings out.
         Write the result even when HEAD is unchanged, listing any findings verified fixed in the existing code.

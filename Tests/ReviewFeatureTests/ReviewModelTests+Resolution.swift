@@ -55,7 +55,7 @@ extension ReviewModelTests {
         } else {
             await model.toggleResolveOnPush(thread)
         }
-        #expect(model.pendingResolution(thread))
+        #expect(model.resolutionStatus(thread) == "Marked for resolution")
         #expect(store.load()
             .pullRequestAutomation[PullRequestAutomation.key(for: reopened.url)]?
             .resolutions[thread.id]?
@@ -161,9 +161,9 @@ extension ReviewModelTests {
         }
         let cacheGeneration = UserDefaults.standard.integer(forKey: UtilityTabTarget.pullRequestCacheKey)
         await model.toggleResolveOnPush(thread)
-        #expect(model.pendingResolution(thread))
+        #expect(model.resolutionStatus(thread) == "Marked for resolution")
         await model.toggleResolveOnPush(thread)
-        #expect(model.pendingResolution(thread) == false)
+        #expect(model.resolutionStatus(thread) == nil)
         #expect(UserDefaults.standard.integer(forKey: UtilityTabTarget.pullRequestCacheKey) == cacheGeneration)
     }
 

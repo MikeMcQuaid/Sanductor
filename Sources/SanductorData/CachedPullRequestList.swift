@@ -99,22 +99,48 @@ public struct CachedThreads: Codable, Equatable, Sendable {
     // MARK: Public
 
     /// The conversation threads.
-    public let threads: [ReviewThread]
+    public private(set) var threads: [ReviewThread]
 
     /// When the threads were cached.
-    public let savedAt: Date
+    public private(set) var savedAt: Date
 
     // MARK: Internal
 
+    mutating func markResolved(_ id: String) {
+        if let index = threads.firstIndex(where: { $0.resolveID == id }) {
+            threads[index].isResolved = true
+        } else {
+            resolvedBeforeLoad = (resolvedBeforeLoad ?? []).union([id])
+        }
+        savedAt = Date()
+    }
+
     /// A conversation read can finish after GitHub has confirmed a resolution.
     func applyingResolutions(since previous: Self?, to incoming: [ReviewThread]) -> [ReviewThread] {
-        let alreadyResolved = Set(previous?.threads.filter(\.isResolved).map(\.resolveID) ?? [])
-        let changed = Set(threads.filter(\.isResolved).map(\.resolveID)).subtracting(alreadyResolved)
+        guard previous != self else {
+            return incoming
+        }
+
+        let changed = resolvedIDs.subtracting(previous?.resolvedIDs ?? [])
+        guard changed.isEmpty == false else {
+            return incoming
+        }
+
         var merged = incoming
         for index in merged.indices where changed.contains(merged[index].resolveID) {
             merged[index].isResolved = true
         }
         return merged
+    }
+
+    // MARK: Private
+
+    // A push can finish before the first full conversation read.
+    // swiftlint:disable:next discouraged_optional_collection
+    private var resolvedBeforeLoad: Set<String>?
+
+    private var resolvedIDs: Set<String> {
+        Set(threads.lazy.filter(\.isResolved).map(\.resolveID)).union(resolvedBeforeLoad ?? [])
     }
 }
 

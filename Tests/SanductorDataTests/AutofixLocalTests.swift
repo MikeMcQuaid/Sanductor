@@ -30,12 +30,12 @@ struct AutofixLocalTests {
         let driver = await fixture.driver()
         let coordinator = AutofixCoordinator()
         await coordinator.refresh(store: fixture.store, driver: driver)
-        await fixture.complete(addressed: ["local", "remote"], commit: commit)
+        fixture.store.update { $0.localReviews["/worktree"]?.threads.append(AutofixFixture.thread("earlier")) }
+        await fixture.complete(addressed: ["local", "remote", "earlier"], commit: commit)
         await fixture.update { $0.freshSummaryAvailable = false }
         await coordinator.refresh(store: fixture.store, driver: driver)
         let metadata = fixture.store.load()
-        #expect(metadata.localReviews["/worktree"]?.threads.first?.isResolved == true)
-        #expect(metadata.localReviews["/worktree"]?.threads.last?.isResolved == false)
+        #expect(metadata.localReviews["/worktree"]?.threads.filter(\.isResolved).map(\.id) == ["local"])
         let pending = try #require(metadata.pullRequestAutomation[AutofixFixture.key])
         #expect(pending.collection?.review?.threads.first?.isResolved == true)
         #expect(pending.attempt != nil)
