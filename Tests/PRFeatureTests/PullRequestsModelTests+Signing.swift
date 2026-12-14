@@ -9,6 +9,18 @@ import Testing
 /// anything.
 extension PullRequestsModelTests {
     @Test
+    func `a local rebase clears Pushed as soon as its new tip is verified`() async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        await model.reload()
+        #expect(await model.push())
+        #expect(model.pushDoneTitle == "Pushed")
+        model.fetchTipCommit = { _ in "rebased" }
+        #expect(await model.rebaseSigned())
+        #expect(model.pushDoneTitle == nil)
+        #expect(model.canPush)
+    }
+
+    @Test
     func `a failed rebase retry invalidates an earlier signed tip`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         await model.reload()

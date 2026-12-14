@@ -15,28 +15,14 @@ extension PullRequestsModel {
             && (isFullyPushed || canPublish)
     }
 
-    /// Paints the pushed branches' pull requests as awaiting their
-    /// checks, in the caches every row and pane read and in what
-    /// this tab already holds, so the state shows the moment the
-    /// push lands rather than the last run's verdict for the minute
-    /// GitHub takes to see the new commits.
-    func markChecksPending(for branches: [String]) async throws {
-        pullRequests.markChecksPending(repositoryPath: repository.path, branches: branches)
-        let pushed = Set(branches)
-        if let branch = finished?.branch, pushed.contains(branch) {
-            finished?.outcomes.remove(.pushed)
-        }
-        stacking.unpushedBranches.removeAll(where: pushed.contains)
-        summaries = summaries.map { pushed.contains($0.headBranch) && $0.state == "OPEN" ? $0.awaitingChecks() : $0 }
-        if let selected, pushed.contains(selected.headBranch), selected.state == "OPEN" {
-            self.selected = selected.awaitingChecks()
-        }
-        // The rows read the caches just painted: now, not after the
-        // reading the push also asks for.
+    /// Git has already published the tips and pending checks in the shared store.
+    func didPush(_ branches: [String]) async throws {
+        status = nil
+        repaintFromCache()
         UtilityTabTarget.pullRequestCacheChanged()
         // The remote has changed even if the user leaves the tab and its task is cancelled.
         try await Task {
-            try await resolveMarkedReviews(pushed, nil, true)
+            try await resolveMarkedReviews(Set(branches), nil, true)
         }.value
     }
 
@@ -49,16 +35,7 @@ extension PullRequestsModel {
 
         do {
             let pushed = try await stacking.push(worktree)
-            pullRequests.invalidateListings(repositoryPath: repository.path)
-            if let tip = await fetchTipCommit(worktree) {
-                pushedTip = PushedTip(branch: worktree.branch, commit: tip)
-            }
-            defer {
-                UtilityTabTarget.requestSidebarRefresh()
-                refreshAfterPush()
-            }
-            try await markChecksPending(for: pushed)
-            recordFinished(.pushed, branch: worktree.branch)
+            try await didPush(pushed)
             note("Pushed " + Self.named(pushed) + ".")
             return true
         } catch {
@@ -147,7 +124,10 @@ extension PullRequestsModel {
         UtilityTabTarget.requestSidebarRefresh()
         clearDraft(for: submittedDraft)
         if let created {
-            cacheCreated(created, branch: worktree.branch)
+            pullRequests.rememberBranchSummary(
+                created, repositoryPath: repository.path, branch: worktree.branch, created: true,
+            )
+            UtilityTabTarget.pullRequestCacheChanged()
             guard submittedDraft == draftKey else {
                 return
             }
@@ -223,16 +203,7 @@ extension PullRequestsModel {
             }
 
             let destination = try await performPush(worktree)
-            pullRequests.invalidateListings(repositoryPath: repository.path)
-            if let tip = await fetchTipCommit(worktree) {
-                pushedTip = PushedTip(branch: worktree.branch, commit: tip)
-            }
-            defer {
-                UtilityTabTarget.requestSidebarRefresh()
-                refreshAfterPush()
-            }
-            try await markChecksPending(for: [worktree.branch])
-            recordFinished(.pushed, branch: worktree.branch)
+            try await didPush([worktree.branch])
             note(Self.describe(push: destination))
             return true
         } catch {
@@ -271,12 +242,5 @@ extension PullRequestsModel {
             state: "OPEN",
             isDraft: isDraft,
         )
-    }
-
-    /// Records a new pull request where both surfaces read it, and
-    /// asks the sidebar to repaint from it at once.
-    func cacheCreated(_ summary: PullRequestSummary, branch: String) {
-        pullRequests.rememberBranchSummary(summary, repositoryPath: repository.path, branch: branch)
-        UtilityTabTarget.pullRequestCacheChanged()
     }
 }

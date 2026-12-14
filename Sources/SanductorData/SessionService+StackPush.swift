@@ -13,7 +13,9 @@ extension SessionService {
         }
 
         let path = worktree.path
-        let remote = await forkRemote(worktreePath: path, branch: first)?.remote ?? "origin"
+        let fork = await forkRemote(worktreePath: path, branch: first)
+        let destination = fork.map { PushDestination.contributorFork(owner: $0.owner, remote: $0.remote) } ?? .origin
+        let remote = destination.remote
         var fixedParent: (branch: String, previousTip: String)?
         if let below = stack.parent(of: first), queued.contains(below),
            let tip = await git.commitHash(of: below, worktreePath: path)
@@ -21,7 +23,7 @@ extension SessionService {
             fixedParent = await (remoteBranchRef(worktreePath: path, branch: below), tip)
         }
 
-        let pushed = try await git.withRemoteOperation(worktreePath: path) { [fixedParent] in
+        return try await git.withRemoteOperation(worktreePath: path) { [fixedParent] in
             try await git.git(["fetch", "--prune", remote], in: path, remote: remote)
             let refs = try await prepareStackPush(
                 branches: (branches, Set(stack.branches.dropFirst(index + 1))),
@@ -32,23 +34,25 @@ extension SessionService {
             )
             let pushed = refs.map(\.branch)
             if pushed.isEmpty == false {
-                let needsUpstream = try await git.branchesNeedingUpstream(pushed, remote: remote, in: path)
                 await progress("Pushing " + pushed.joined(separator: ", "))
                 try await git.git(
                     ["push", "--atomic"] + refs.map { "--force-with-lease=refs/heads/" + $0.branch + ":" + $0.lease }
-                        + [remote] + refs.map { $0.tip + ":refs/heads/" + $0.branch },
+                        + [remote] + refs.map { $0.tip + "^{commit}:refs/heads/" + $0.branch },
                     in: path,
                     remote: remote,
                 )
-                for branch in needsUpstream {
-                    let upstream = "refs/remotes/" + remote + "/" + branch
-                    try await git.git(["branch", "--set-upstream-to=" + upstream, branch], in: path)
+                let leases = Dictionary(uniqueKeysWithValues: refs.map { ($0.branch, $0.lease) })
+                try await git.setUpstreams(leases: leases, remote: remote, in: path) { stale in
+                    pullRequests.recordPush(
+                        in: worktree,
+                        tips: Dictionary(uniqueKeysWithValues: refs.map { ($0.branch, $0.tip) }),
+                        destination: destination,
+                        staleTrackingHeads: stale,
+                    )
                 }
             }
             return pushed
         }
-        pullRequests.markChecksPending(repositoryPath: worktree.repositoryPath, branches: pushed)
-        return pushed
     }
 
     private struct StackPushRef {

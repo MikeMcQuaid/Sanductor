@@ -35,7 +35,7 @@ final class PullRequestsModel {
         self.github = github
         self.store = store
         preparePrompt = { try service.promptForPasting(BuiltInPrompt.copiedFeedback($0)) }
-        let gate = PullRequestStore(github: github, store: store)
+        let gate = service.pullRequestReads
         pullRequests = gate
         fetchList = { scope, limit in
             // The tab in front of you refreshes at the floor; a tab
@@ -190,11 +190,6 @@ final class PullRequestsModel {
     /// The branch actually checked out in the worktree, refreshed on
     /// reload; agents sometimes switch branches inside a worktree.
     var currentBranch: String?
-
-    var pushedTip: PushedTip?
-
-    /// The last branch action's outcome, shown on its disabled button.
-    var finished: (outcomes: Set<BranchOutcome>, branch: String)?
 
     /// What a signed rebase would change, refreshed by the actions extension.
     var rebaseNeed: SessionService.RebaseNeed = .nothing

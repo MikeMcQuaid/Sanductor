@@ -38,13 +38,20 @@ public enum PushDestination: Hashable, Sendable {
     /// which in a stack of branches in one worktree is rarely the
     /// branch being looked at.
     public func head(branch: String) -> String {
+        forkOwner.map { $0 + ":" + branch } ?? branch
+    }
+
+    // MARK: Internal
+
+    /// Identifies the head repository in PR listings that include other forks.
+    var forkOwner: String? {
         switch self {
         case .origin:
-            branch
+            nil
 
         case let .contributorFork(owner, _),
              let .fork(owner):
-            owner + ":" + branch
+            owner
         }
     }
 }

@@ -6,8 +6,8 @@ import SanductorDomain
 import Testing
 
 extension SessionNavigationTests {
-    @Test(arguments: [0, 1, nil] as [Int?])
-    func `a marked branch refreshes its published head when no outgoing commits remain`(ahead: Int?) throws {
+    @Test(arguments: [0, 1, nil] as [Int?], [false, true])
+    func `only an external push needs a fresh published head for marked reviews`(ahead: Int?, inApp: Bool) throws {
         let fixture = Fixture()
         defer { fixture.close() }
         let model = fixture.model
@@ -28,12 +28,15 @@ extension SessionNavigationTests {
         }
         let key = PullRequestStore.summaryKey(repositoryPath: path, number: summary.number)
         model.store.update { $0.fetchedAt[key] = Date() }
+        if inApp {
+            model.pullRequests.recordPush(in: worktree, tips: [worktree.branch: "tip"])
+        }
         func groups(_ commits: Int?) -> [RepositoryGroup] {
             let item = WorktreeItem(worktree: worktree, session: nil, isDirty: false, aheadOfUpstream: commits)
             return [RepositoryGroup(repository: fixture.repository, items: [item])]
         }
         model.notifyChanges(from: groups(2), to: groups(ahead))
-        #expect((model.store.load().fetchedAt[key] == nil) == (ahead == 0))
+        #expect((model.store.load().fetchedAt[key] == nil) == (ahead == 0 && inApp == false))
         #expect(model.pullRequests.pendingResolution(pullRequestURL: summary.url, threadID: "thread"))
     }
 

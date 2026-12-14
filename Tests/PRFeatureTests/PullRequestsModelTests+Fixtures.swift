@@ -39,7 +39,10 @@ extension PullRequestsModelTests {
         model.performMergeChange = { _ in nil }
         model.fetchCurrentBranch = { _ in nil }
         model.fetchRebaseNeed = { _ in .nothing }
-        model.performPush = { _ in .origin }
+        model.performPush = { [pullRequests = model.pullRequests] worktree in
+            pullRequests.recordPush(in: worktree, tips: [worktree.branch: "tip"])
+            return .origin
+        }
         model.performRebase = { _ in "origin/main" }
         model.checkSignature = { _, _ in true }
         model.fetchTipCommit = { _ in "tip" }

@@ -15,17 +15,18 @@ extension DashboardModel {
         // Read so a bump repaints every row: the pane that fetched a
         // fresher summary bumps it through the storage bus.
         _ = pullRequestCacheGeneration
-        let known = pullRequests.branchSummary(
-            repositoryPath: item.worktree.repositoryPath,
-            branch: item.worktree.branch,
-        )
-        let cached = known
-            .map { pullRequests.cachedSummary(repositoryPath: item.worktree.repositoryPath, number: $0.number) ?? $0 }
+        let cached = pullRequests.summary(for: item.worktree)
         // Through the same choice the fetch makes, so a cache
         // holding a long-finished pull request stops speaking for
         // the branch the moment it is read, not at the next poll.
         let summary = cached.flatMap { Self.displayed([$0]) }
         return summary.map { stamped($0, repositoryPath: item.worktree.repositoryPath) }
+    }
+
+    /// A push can overtake a count already on its way to the sidebar and Review.
+    public func publishedItem(_ item: WorktreeItem) -> WorktreeItem {
+        _ = pullRequestCacheGeneration
+        return pullRequests.pushedTip(for: item.worktree) == nil ? item : item.afterPush()
     }
 
     /// Refreshes which pull requests are in each repository's merge
@@ -82,11 +83,8 @@ extension DashboardModel {
     /// approved for its current commit is final and never refetched.
     func refreshStalePullRequests(forcing repositoryPaths: Set<String>) async {
         await refreshMergeQueues()
-        let collapsed = Set(
-            (UserDefaults.standard.string(forKey: "collapsedRepositories") ?? "")
-                .split(separator: "\n")
-                .map(String.init),
-        )
+        let saved = UserDefaults.standard.string(forKey: "collapsedRepositories") ?? ""
+        let collapsed = Set(saved.split(separator: "\n").map(String.init))
         for group in groups {
             let path = group.repository.path
             // An outage answers every branch identically, so one
@@ -142,6 +140,29 @@ extension DashboardModel {
                         break
                     }
                 }
+            }
+            if ridesOutOutage == false {
+                await refreshStackChecks(in: path, excluding: Set(rows.map(\.worktree.branch)), collapsed: collapsed)
+            }
+        }
+    }
+
+    private func refreshStackChecks(
+        in repositoryPath: String, excluding branches: Set<String>, collapsed: Set<String>,
+    ) async {
+        let pending = pullRequests.pushedChecksDue(repositoryPath: repositoryPath, excluding: branches) { summary in
+            isInFlight(summary, in: repositoryPath) ? Self.inFlightInterval
+                : interval(for: repositoryPath, collapsed: collapsed)
+        }
+        for previous in pending {
+            do {
+                if let fresh = try await pullRequests.summary(
+                    repositoryPath: repositoryPath, number: previous.number, interval: Self.inFlightInterval,
+                ), fresh != previous {
+                    UtilityTabTarget.pullRequestCacheChanged()
+                }
+            } catch {
+                pullRequests.deferStackChecks(repositoryPath: repositoryPath, number: previous.number)
             }
         }
     }
@@ -345,13 +366,17 @@ extension DashboardModel {
         if let pullRequest, pullRequest.state == "OPEN", isInFlight(pullRequest, in: item.worktree.repositoryPath) {
             return Self.inFlightInterval
         }
-        if collapsed.contains(item.worktree.repositoryPath) {
+        return interval(for: item.worktree.repositoryPath, collapsed: collapsed, selected: selection?.id == item.id)
+    }
+
+    private func interval(for path: String, collapsed: Set<String>, selected: Bool = false) -> TimeInterval {
+        if collapsed.contains(path) {
             return Self.collapsedInterval
         }
-        if selection?.id == item.id {
+        if selected {
             return Self.selectedInterval
         }
-        if selection?.worktree.repositoryPath == item.worktree.repositoryPath {
+        if selection?.worktree.repositoryPath == path {
             return Self.selectedRepositoryInterval
         }
         return Self.expandedInterval

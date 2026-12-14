@@ -121,7 +121,7 @@ extension RootView {
         return ZStack(alignment: .top) {
             ReviewView(
                 worktree: target.worktree,
-                branchStatus: target.branchStatus,
+                branchStatus: dependencies.dashboard.publishedItem(target).branchStatus,
                 git: dependencies.git,
                 github: dependencies.github,
                 service: dependencies.service,

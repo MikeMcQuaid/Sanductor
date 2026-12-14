@@ -1,5 +1,3 @@
-import Foundation
-
 // MARK: - WorktreeItem
 
 /// One worktree with everything the dashboard shows about it.
@@ -58,7 +56,7 @@ public struct WorktreeItem: Identifiable, Hashable, Sendable {
     public let configurationError: String?
 
     /// Commits not yet pushed to the upstream, nil without one.
-    public let aheadOfUpstream: Int?
+    public private(set) var aheadOfUpstream: Int?
 
     /// Commits on this branch missing from the default branch.
     public let aheadOfDefault: Int?
@@ -69,7 +67,7 @@ public struct WorktreeItem: Identifiable, Hashable, Sendable {
     /// Commits on the upstream missing from this branch, nil without
     /// one: with `aheadOfUpstream`, how far the branch and what was
     /// pushed have drifted apart.
-    public let behindUpstream: Int?
+    public private(set) var behindUpstream: Int?
 
     /// Whether Git confirmed that apparent local commits are already published.
     public let onlyPublishedChanges: Bool
@@ -111,10 +109,7 @@ public struct WorktreeItem: Identifiable, Hashable, Sendable {
     }
 
     /// A newly created branch has no upstream until its first push.
-    public func needsPush(hasPullRequest: Bool, lastPush: Date?) -> Bool {
-        if let lastPush, lastPush.timeIntervalSince1970 >= Double(lastActivityAt) {
-            return false
-        }
+    public func needsPush(hasPullRequest: Bool) -> Bool {
         if onlyPublishedChanges {
             return false
         }
@@ -122,6 +117,13 @@ public struct WorktreeItem: Identifiable, Hashable, Sendable {
             return aheadOfUpstream > 0
         }
         return hasPullRequest == false && (aheadOfDefault ?? 0) > 0
+    }
+
+    public func afterPush() -> Self {
+        var item = self
+        item.aheadOfUpstream = 0
+        item.behindUpstream = 0
+        return item
     }
 
     /// The same row with its session re-read: what runs where is a

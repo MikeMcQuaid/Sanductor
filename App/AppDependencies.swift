@@ -13,7 +13,11 @@ final class AppDependencies {
 
     init() throws {
         let paths = WorkspacePaths.current()
-        let metadataStore = MetadataStore(file: paths.metadataFile)
+        let metadataStore = MetadataStore(file: paths.metadataFile) { message in
+            Task { @MainActor in
+                ErrorLog.shared.report(message)
+            }
+        }
         try PortableSettings.backfill()
         settings = try PortableSettings()
         try settings.restorePrompts(in: metadataStore)

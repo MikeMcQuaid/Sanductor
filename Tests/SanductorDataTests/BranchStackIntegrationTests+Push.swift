@@ -2,8 +2,8 @@
 import Testing
 
 extension BranchStackIntegrationTests {
-    @Test(arguments: [false, true])
-    func `a stack publishes all its refs in one remote transaction`(rejectTip: Bool) async throws {
+    @Test(arguments: [(false, false), (true, false), (false, true)])
+    func `a stack publishes all its refs in one remote transaction`(rejectTip: Bool, narrow: Bool) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
         let path = world.repository.path
@@ -11,6 +11,9 @@ extension BranchStackIntegrationTests {
         try await Self.signable(path)
         try await TestSupport.runGit(["clone", "--bare", path, origin], in: path)
         try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        if narrow {
+            try await TestSupport.runGit(["remote", "set-branches", "origin", "main"], in: path)
+        }
         try await TestSupport.runGit(["fetch", "origin"], in: path)
         try await TestSupport.runGit(["remote", "set-head", "origin", "main"], in: path)
         let branches = ["lower", "middle", "upper"]
@@ -27,14 +30,20 @@ extension BranchStackIntegrationTests {
             await #expect(throws: (any Error).self) {
                 try await world.service.pushStack(worktree: worktree)
             }
+            #expect(world.service.pullRequests.pushedTip(for: worktree) == nil)
             #expect(try await Self.tip(of: "upper", in: origin) == original)
             for branch in branches.dropLast() {
                 #expect(await world.service.git.refExists(worktreePath: origin, ref: "refs/heads/" + branch) == false)
             }
         } else {
+            let tip = try #require(await world.service.git.tip(of: "upper", worktreePath: path))
+            try await TestSupport.runGit(["branch", tip, "main"], in: path)
             #expect(try await world.service.pushStack(worktree: worktree) == branches)
             for branch in branches {
-                #expect(try await Self.tip(of: branch, in: origin) == Self.tip(of: branch, in: path))
+                let entry = StackedSessionIntegrationTests.worktree(branch, at: path, in: world.repository)
+                let published = try await Self.tip(of: branch, in: origin)
+                #expect(try await Self.tip(of: branch, in: path) == published)
+                #expect(world.service.pullRequests.pushedTip(for: entry) == published.trimmingCharacters(in: .newlines))
             }
         }
     }

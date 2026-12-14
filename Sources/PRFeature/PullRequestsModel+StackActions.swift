@@ -41,12 +41,7 @@ extension PullRequestsModel {
                 return true
             }
 
-            let acted = actedBranch ?? worktree.branch
-            var outcomes: Set<BranchOutcome> = [onlySigns ? .signed : .rebased]
-            if pushed.contains(acted) {
-                outcomes.insert(.pushed)
-            }
-            recordFinished(outcomes, branch: acted)
+            status = nil
             note(verb + " " + Self.named(moved) + (pushed.isEmpty ? "." : "; pushed " + Self.named(pushed) + "."))
             UtilityTabTarget.requestSidebarRefresh()
             return true
@@ -93,7 +88,7 @@ extension PullRequestsModel {
         }
 
         let pushed = try await stacking.push(worktree)
-        try await markChecksPending(for: pushed)
+        try await didPush(pushed)
         return (moved, pushed)
     }
 

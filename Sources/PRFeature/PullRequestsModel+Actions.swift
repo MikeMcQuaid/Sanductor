@@ -34,41 +34,15 @@ extension PullRequestsModel {
         note(detail ?? message)
     }
 
-    /// How long a push waits before looking again. Asking at once
-    /// answers with the checks as they were before it: GitHub takes
-    /// a moment to see the new commits, and the store would then
-    /// hold that stale answer for a minute more. A minute later the
-    /// run has been created and the row goes yellow.
-    static let checksDelay: Duration = .seconds(PullRequestStore.minimumInterval)
-
-    /// Looks at the branch's pull request again a minute after a
-    /// push, from the store's own timers outwards, so the row and
-    /// the header catch the checks the push started.
-    func refreshAfterPush() {
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.checksDelay)
-            guard let self, Task.isCancelled == false else {
-                return
-            }
-
-            pullRequests.invalidateListings(repositoryPath: repository.path)
-            if let number = selected?.number {
-                pullRequests.invalidate(repositoryPath: repository.path, number: number)
-            }
-            UtilityTabTarget.requestSidebarRefresh()
-            await reload(keepingSelection: true)
-        }
-    }
-
     /// A note about this branch's work, named as the sidebar names
     /// it: the repository, then the branch, then what happened.
     func note(_ message: String) {
-        ErrorLog.shared.note(message, about: repository.name, branch: actedBranch)
+        ErrorLog.shared.note(message, about: repository.name, branch: listedBranch)
     }
 
     /// The same for a failure.
     func report(_ message: String) {
-        ErrorLog.shared.report(message, about: repository.name, branch: actedBranch)
+        ErrorLog.shared.report(message, about: repository.name, branch: listedBranch)
     }
 
     /// Copies unresolved conversations and findings that still need attention.
@@ -209,14 +183,8 @@ extension PullRequestsModel {
         return selected.isDraft == false
     }
 
-    /// Whether every local commit is already on the remote; Open
-    /// prepares and pushes the branch first when needed. The reading is the
-    /// listed entry's own (a stack's entries each have their own,
-    /// and the worktree's count is the checked-out branch's), or
-    /// the mark this tab's own push left, which survives a count
-    /// gathered while that push was still running.
     var isFullyPushed: Bool {
-        isPushed || hasUnpushedCommits == false
+        hasUnpushedCommits == false
     }
 
     /// Fills the form from the branch's commits: the one commit's own

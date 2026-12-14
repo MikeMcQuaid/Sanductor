@@ -384,6 +384,6 @@ public final class DashboardModel {
     /// Every pull request question the sidebar asks goes through
     /// here, which holds both the answers and when they arrived.
     var pullRequests: PullRequestStore {
-        PullRequestStore(github: github, store: store)
+        service.pullRequestReads
     }
 }

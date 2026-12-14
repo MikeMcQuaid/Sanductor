@@ -1,4 +1,5 @@
 import Foundation
+import SanductorDomain
 import Synchronization
 
 // MARK: - MetadataStore
@@ -14,8 +15,15 @@ public struct MetadataStore: Sendable {
     // MARK: Lifecycle
 
     /// Creates a store at a file path.
-    public init(file: String) {
+    @preconcurrency
+    public init(
+        file: String,
+        reportFailure: @escaping @Sendable (String) -> Void = { message in
+            PerformanceLog.recordMessage(message, isError: true, enabled: true)
+        },
+    ) {
         self.file = file
+        self.reportFailure = reportFailure
     }
 
     // MARK: Public
@@ -38,20 +46,21 @@ public struct MetadataStore: Sendable {
 
     /// A launch claim must reach disk before its side effect starts.
     public func updatePersisting(_ change: (inout AppMetadata) -> Void) throws {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-        let previous = try loadChecked()
-        var metadata = previous
-        change(&metadata)
-        for key in metadata.pullRequestAutomation.keys {
-            metadata.pullRequestAutomation[key]?.recordActivity(comparedTo: previous.pullRequestAutomation[key])
-        }
-        try write(metadata)
+        try updatePersisting(keepingOnFailure: false, change)
     }
 
     // MARK: Internal
 
     let file: String
+
+    /// A remote push has already happened. Keep its result for the next save even if the disk is unavailable.
+    func updateAfterPush(_ change: (inout AppMetadata) -> Void) {
+        do {
+            try updatePersisting(keepingOnFailure: true, change)
+        } catch {
+            reportFailure("Git push succeeded. Could not save the push state. " + error.localizedDescription)
+        }
+    }
 
     /// Restores private state before migration and leaves unreadable files available for repair.
     func loadChecked() throws -> AppMetadata {
@@ -59,7 +68,7 @@ public struct MetadataStore: Sendable {
     }
 
     func load(read: () throws -> AppMetadata) rethrows -> AppMetadata {
-        if let remembered = Self.cached.withLock({ $0[file] }) {
+        if let remembered = Self.cached.withLock({ $0[file]?.metadata }) {
             return remembered
         }
 
@@ -67,10 +76,10 @@ public struct MetadataStore: Sendable {
         return Self.cached.withLock { cache in
             // Another first load may have landed while this one read
             // the file; the copy already there is at least as new.
-            if let remembered = cache[file] {
+            if let remembered = cache[file]?.metadata {
                 return remembered
             }
-            cache[file] = loaded
+            cache[file] = (loaded, false)
             return loaded
         }
     }
@@ -83,7 +92,30 @@ public struct MetadataStore: Sendable {
 
     /// The decoded copy per file path, shared by every store on the
     /// same file.
-    private static let cached: Mutex<[String: AppMetadata]> = .init([:])
+    private static let cached: Mutex<[String: (metadata: AppMetadata, dirty: Bool)]> = .init([:])
+
+    private let reportFailure: @Sendable (String) -> Void
+
+    private func updatePersisting(keepingOnFailure: Bool, _ change: (inout AppMetadata) -> Void) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        let previous = try loadChecked()
+        var metadata = previous
+        change(&metadata)
+        for key in metadata.pullRequestAutomation.keys {
+            metadata.pullRequestAutomation[key]?.recordActivity(comparedTo: previous.pullRequestAutomation[key])
+        }
+        do {
+            try write(metadata)
+        } catch where keepingOnFailure {
+            do {
+                try write(metadata)
+            } catch {
+                Self.cached.withLock { $0[file] = (metadata, true) }
+                throw error
+            }
+        }
+    }
 
     private func loadFromDisk() throws -> AppMetadata {
         do {
@@ -99,13 +131,12 @@ public struct MetadataStore: Sendable {
     }
 
     /// Caps, remembers and persists one metadata value, under the
-    /// lock. A value equal to the copy in memory is not encoded or
-    /// written at all: the poll saves its snapshot every tick, and
-    /// most ticks change nothing.
+    /// lock. Most poll ticks can skip the write. An unsaved push
+    /// still needs to reach disk even when nothing else changed.
     private func write(_ metadata: AppMetadata) throws {
         var metadata = metadata
         metadata.enforceCacheCaps()
-        let unchanged = Self.cached.withLock { $0[file] == metadata }
+        let unchanged = Self.cached.withLock { $0[file]?.dirty == false && $0[file]?.metadata == metadata }
         guard unchanged == false else {
             return
         }
@@ -123,6 +154,6 @@ public struct MetadataStore: Sendable {
             withIntermediateDirectories: true,
         )
         try data.write(to: url, options: .atomic)
-        Self.cached.withLock { $0[file] = metadata }
+        Self.cached.withLock { $0[file] = (metadata, false) }
     }
 }

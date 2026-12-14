@@ -5,12 +5,6 @@ import SanductorDomain
 /// Pushing branches, drafting and opening pull requests, and
 /// tidying up after a merge.
 public extension SessionService {
-    /// Every pull request question goes through here, which holds
-    /// the answers and when each was last asked for.
-    internal var pullRequests: PullRequestStore {
-        PullRequestStore(github: github, store: store)
-    }
-
     /// The same store, for the feature modules: a view asking about
     /// a pull request must go through the app's one gate, not build
     /// a query of its own.
@@ -44,10 +38,18 @@ public extension SessionService {
             worktreePath: worktree.path,
             branch: worktree.branch,
             remote: destination.remote,
+            onPushed: { commit, stale in
+                overwriteTips.forget(worktreePath: worktree.path, branch: worktree.branch)
+                pullRequests.recordPush(
+                    in: worktree,
+                    tips: [worktree.branch: commit],
+                    destination: destination,
+                    staleTrackingHeads: stale.map { [worktree.branch: $0] } ?? [:],
+                )
+            },
             // Explicit Rebase may have set a conflicting remote tip aside.
             expectedTip: overwriteTips.tip(worktreePath: worktree.path, branch: worktree.branch),
         )
-        overwriteTips.forget(worktreePath: worktree.path, branch: worktree.branch)
         return destination
     }
 

@@ -51,6 +51,7 @@ public extension PullRequestStore {
         _ summary: PullRequestSummary?,
         repositoryPath: String,
         branch: String,
+        created: Bool = false,
     ) {
         let key = Self.branchKey(repositoryPath: repositoryPath, branch: branch)
         store.update { metadata in
@@ -59,6 +60,13 @@ public extension PullRequestStore {
                     target.repositoryPath != repositoryPath || target.branch != branch || number == summary.number
                 }
                 metadata.pullRequestCache[key] = Self.painted(summary, repositoryPath: repositoryPath, in: &metadata)
+                if created {
+                    // The branch can be pinned before GitHub's listing includes the new PR.
+                    let listing = Self.listingKey(repositoryPath: repositoryPath, scope: .branch(branch))
+                    let rows = metadata.pullRequestListsCache[listing]?.summaries ?? []
+                    let updated = [summary] + rows.filter { $0.number != summary.number }
+                    metadata.pullRequestListsCache[listing] = CachedPullRequestList(summaries: updated)
+                }
                 if summary.state != "OPEN" {
                     metadata.fetchedAt.removeValue(
                         forKey: Self.mergeRequestKey(repositoryPath: repositoryPath, branch: branch),

@@ -100,7 +100,10 @@ struct PullRequestEventTests {
             )
             #expect(conversation.queueRemovals.map(\.id) == ["second", "first"])
             #expect(conversation.queueRemovals.map(\.reason) == ["failed_checks", "manual"])
-            store.markChecksPending(repositoryPath: "/repo", branches: ["work"])
+            store.recordPush(
+                in: Worktree(repositoryName: "repo", repositoryPath: "/repo", branch: "work", path: "/tree"),
+                tips: ["work": "new"],
+            )
             store.invalidate(repositoryPath: "/repo", number: 7)
         }
         let relaunched = directory + "/relaunch.json"

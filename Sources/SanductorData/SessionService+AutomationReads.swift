@@ -26,7 +26,7 @@ extension SessionService {
         let previousThreads = store.load().threadsCache
         var heads = [String: String]()
         for branch in branches where confirmingPush {
-            heads[branch] = await git.commitHash(of: branch + "@{upstream}", worktreePath: repositoryPath)
+            heads[branch] = pullRequests.pushedHead(repositoryPath: repositoryPath, branch: branch)
         }
         let failures = await withTaskGroup(of: String?.self) { group in
             for (key, state) in marked {

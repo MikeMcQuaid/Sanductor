@@ -10,16 +10,17 @@ struct MetadataStoreTests {
         var metadata = AppMetadata()
         var repo = CachedRepository()
         repo.path = "/repo"
+        repo.localBranches = ["live"]
         metadata.cachedSidebar = [repo]
         metadata.openIssuesCache = ["/repo": [], "/gone": []]
-        metadata.pendingChecks = ["live": "sha", "old": "sha"]
-        metadata.fetchedAt[PullRequestStore.pendingKey("live")] = .now
+        let push = WorktreePush(path: "/repo", commit: "sha")
+        metadata.worktreePushes = ["/repo#live": push, "/repo#old": push]
         metadata.conversationBackupAt = ["old": .distantPast]
         metadata.prompts["session"] = "saved work"
         metadata.resumeIDs["session"] = "resume"
         metadata.discardUnusedCaches()
         #expect(metadata.openIssuesCache.keys.sorted() == ["/repo"])
-        #expect(metadata.pendingChecks == ["live": "sha"])
+        #expect(metadata.worktreePushes == ["/repo#live": push])
         #expect(metadata.conversationBackupAt.isEmpty)
         #expect(metadata.prompts["session"] == "saved work")
         #expect(metadata.resumeIDs["session"] == "resume")
@@ -130,6 +131,30 @@ struct MetadataStoreTests {
         try FileManager.default.removeItem(atPath: file)
 
         #expect(store.load().prompts["session"] == "prompt")
+    }
+
+    @Test
+    func `an unchanged save retries an unsaved push once storage recovers`() throws {
+        let root = try TestSupport.temporaryDirectory("store-unsaved-push")
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let file = root + "/state.json"
+        let store = MetadataStore(file: file) { message in #expect(message.contains("Git push succeeded")) }
+        try store.updatePersisting { $0.prompts["task"] = "saved" }
+        try FileManager.default.removeItem(atPath: file)
+        try FileManager.default.createDirectory(atPath: file, withIntermediateDirectories: false)
+        store.updateAfterPush { $0.worktreePushes["/repo#feature"] = WorktreePush(path: "/repo", commit: "sent") }
+
+        let other = MetadataStore(file: file)
+        #expect(other.load().worktreePushes["/repo#feature"]?.commit == "sent")
+        #expect(throws: (any Error).self) { try other.updatePersisting { $0.prompts["task"] = "saved" } }
+        try FileManager.default.removeItem(atPath: file)
+        try other.updatePersisting { $0.prompts["task"] = "saved" }
+        let saved = try JSONDecoder().decode(AppMetadata.self, from: Data(contentsOf: URL(filePath: file)))
+        #expect(saved.worktreePushes["/repo#feature"]?.commit == "sent")
+        #expect(saved.prompts["task"] == "saved")
+        try FileManager.default.removeItem(atPath: file)
+        try store.updatePersisting { $0.prompts["task"] = "saved" }
+        #expect(FileManager.default.fileExists(atPath: file) == false)
     }
 
     @Test

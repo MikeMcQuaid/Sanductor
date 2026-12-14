@@ -50,7 +50,7 @@ extension DashboardView {
     func rowLabel(for item: WorktreeItem) -> some View {
         let feedback = model.feedbackLoop(for: item)
         return WorktreeRowView(
-            item: item,
+            item: model.publishedItem(item),
             status: model.sidebarStatus(for: item),
             pullRequest: model.pullRequest(for: item),
             standing: model.stackStanding(for: item),

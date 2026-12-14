@@ -11,7 +11,10 @@ extension PullRequestsModelTests {
         var tip = "published"
         model.fetchTipCommit = { _ in tip }
         await model.reload()
-        model.recordFinished(.pushed, branch: "feature")
+        model.performPush = { [pullRequests = model.pullRequests] worktree in
+            pullRequests.recordPush(in: worktree, tips: [worktree.branch: tip])
+            return .origin
+        }
         let (started, signal) = AsyncStream<Void>.makeStream()
         let (release, finish) = AsyncStream<Void>.makeStream()
         model.resolveMarkedReviews = { branches, _, confirming in
@@ -33,7 +36,7 @@ extension PullRequestsModelTests {
         tip = "next-local-commit"
         finish.finish()
         #expect(await pushing.value)
-        #expect(model.pushedTip?.commit == "published")
+        #expect(model.listedWorktree.flatMap(model.pullRequests.pushedTip) == "published")
         #expect(model.pushDoneTitle == "Pushed")
     }
 
@@ -72,7 +75,8 @@ extension PullRequestsModelTests {
             signed = true
             return "origin/main"
         }
-        model.performPush = { _ in
+        model.performPush = { worktree in
+            model.pullRequests.recordPush(in: worktree, tips: [worktree.branch: "tip"])
             #expect(model.isBranchActionRunning)
             actions.append("push")
             return .origin
@@ -179,7 +183,7 @@ extension PullRequestsModelTests {
             return ["feature"]
         }
         await model.reload()
-        model.pushedTip = PullRequestsModel.PushedTip(branch: "feature", commit: "tip")
+        try model.pullRequests.recordPush(in: #require(model.listedWorktree), tips: ["feature": "tip"])
         #expect(model.canPublish == false)
 
         moved = true

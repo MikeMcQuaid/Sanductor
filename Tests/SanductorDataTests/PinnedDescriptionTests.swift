@@ -55,6 +55,40 @@ struct PinnedDescriptionTests {
         #expect(edits == (commits == 1 && editedDuringCheck == false ? [edit] : []))
     }
 
+    @Test(arguments: [false, true])
+    func `a pin without a known head waits for a future push including a lower stack entry`(
+        stacked: Bool,
+    ) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let head = try await Self.prepareFeature(in: world, commits: 1)
+        let url = "https://github.com/example/repository/pull/1"
+        let runner = RecordingRunner()
+        runner.standardOutput = """
+        {"number":1,"title":"Original","url":"\(url)","headRefName":"feature","headRefOid":"\(head)",
+        "baseRefName":"main","state":"OPEN","body":"Original\\n\\n## Testing\\nNotes","statusCheckRollup":[]}
+        """
+        let service = world.service(herdr: world.herdr, github: GitHubClient(runner: runner) { true })
+        let summary = try #require(try await service.github.pullRequestSummary(repositoryPath: path, number: 1))
+        service.pullRequests.rememberListing(repositoryPath: path, scope: .branch("feature"), summaries: [summary])
+        try service.pullRequests.updateAutomation(repositoryPath: path, summary: summary) { state in
+            state.pinnedDescription = PinnedDescription(worktreePath: path, head: nil, template: "## Testing")
+        }
+        let key = PullRequestAutomation.key(for: url)
+        if stacked {
+            try await TestSupport.runGit(["switch", "-c", "upper"], in: path)
+            try await TestSupport.runGit(["commit", "--allow-empty", "-m", "Upper work"], in: path)
+            let tree = StackedSessionIntegrationTests.worktree("upper", at: path, in: world.repository)
+            service.pullRequests.recordPush(in: tree, tips: ["feature": head])
+        }
+        await service.refreshPinnedDescriptions(repositoryPath: path, branches: stacked ? ["feature"] : [])
+        await service.feedbackCollector.wait("description#" + key)
+        #expect(service.store.load().pullRequestAutomation[key]?.pinnedDescription?.head == head)
+        let edits = runner.commands.filter { $0.starts(with: ["gh", "pr", "edit"]) }
+        #expect(edits.count == (stacked ? 1 : 0))
+    }
+
     // MARK: Private
 
     private static func prepareFeature(in world: World, commits: Int) async throws -> String {

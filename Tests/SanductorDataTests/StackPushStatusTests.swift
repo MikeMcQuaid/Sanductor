@@ -37,7 +37,7 @@ struct StackPushStatusTests {
             try await git("checkout", branch)
             let items = await world.service.overview().groups.flatMap(\.items)
             let item = try #require(items.first { $0.worktree.branch == branch })
-            return item.needsPush(hasPullRequest: false, lastPush: nil)
+            return item.needsPush(hasPullRequest: false)
         }
         #expect(try await needsPush("lower") == false)
         #expect(try await needsPush("upper") == false)

@@ -14,7 +14,7 @@ public extension PullRequestStore {
     /// and nothing known is a no.
     func acceptsDefaultPushes(repositoryPath: String, branch: String) async -> Bool {
         let key = "push-capability#" + repositoryPath
-        return await (try? Self.capabilityReads.run(key: [store.file, key]) {
+        return await (try? Self.capabilityReads.run(key: [store.file, key]) { [self] in
             if let known = store.load().directPushCapability[repositoryPath] {
                 PerformanceLog.record(cacheHit: true, key)
                 return known
@@ -42,7 +42,7 @@ public extension PullRequestStore {
         // swiftlint:disable:next discouraged_optional_collection - Nil preserves an unreadable configuration.
     ) async -> Set<String>? {
         let key = Self.requiredChecksKey(repositoryPath: repositoryPath, branch: branch)
-        return try? await Self.requiredChecksReads.run(key: [store.file, key]) {
+        return try? await Self.requiredChecksReads.run(key: [store.file, key]) { [self] in
             let known = store.load().requiredChecksCache[key].map { Set($0) }
             guard due(key, interval: interval),
                   let rules = await github.branchRules(repositoryPath: repositoryPath, branch: branch)
@@ -63,7 +63,7 @@ public extension PullRequestStore {
     /// every visit. An answer GitHub could not give keeps the last.
     func labels(repositoryPath: String, interval: TimeInterval = capabilityInterval) async -> [String] {
         let key = "labels#" + repositoryPath
-        return await (try? Self.labelReads.run(key: [store.file, key]) {
+        return await (try? Self.labelReads.run(key: [store.file, key]) { [self] in
             let known = store.load().labelsCache[repositoryPath] ?? []
             guard due(key, interval: interval), let fetched = await github.labels(repositoryPath: repositoryPath) else {
                 return known
@@ -97,7 +97,7 @@ public extension PullRequestStore {
     /// The reader a fetch hands the client, answering from here for
     /// each base branch the rows name.
     func requiredChecksReader(repositoryPath: String) -> GitHubClient.RequiredChecksReader {
-        { branch in await requiredChecks(repositoryPath: repositoryPath, branch: branch) }
+        { branch in await self.requiredChecks(repositoryPath: repositoryPath, branch: branch) }
     }
 
     internal static func requiredChecksKey(repositoryPath: String, branch: String) -> String {

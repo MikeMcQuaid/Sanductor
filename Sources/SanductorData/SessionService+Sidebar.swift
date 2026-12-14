@@ -231,9 +231,9 @@ public extension SessionService {
         async let fullName = git.fullName(of: repository)
         async let worktrees = listedWorktrees(of: repository, metadata: reading.metadata)
         let baseRef = await git.defaultBaseRef(of: repository)
-        // One read for every branch's counts and dates, rather than
-        // three processes per worktree.
+        // One read for every branch's tip, counts and dates.
         let facts = await git.branchFacts(repositoryPath: repository.path, baseRef: baseRef)
+        pullRequests.reconcile(repositoryPath: repository.path, facts: facts, previous: reading.metadata)
         // The main checkout always appears, so repositories show
         // with no worktrees and orphaned conversations stay
         // reachable.

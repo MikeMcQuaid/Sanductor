@@ -1832,10 +1832,15 @@ steps.
   running or queued is asked every half minute, back to its tier after
   an hour (a stalled run or an outage must not be polled at that rate).
   A push marks a pull request's known checks pending in the row and
-  pane caches (`markChecksPending`). GitHub can still return the old
-  commit's results, so the mark applies until GitHub reports a new
-  `headCommit` or 15 minutes pass. The app checks again a minute
-  after the push.
+  pane caches (`recordPush`). GitHub can still return an earlier
+  commit's results, so the mark applies until GitHub reports the
+  pushed commit or 15 minutes pass. A newer remote-tracking ref
+  supersedes the pushed commit. The same refresh pass checks pending
+  stack PRs without a checkout by number after a minute, then uses
+  the usual cadence for running checks. Checks still pending after
+  an hour return to the repository's slower tier until they finish.
+  A failed read keeps the last summary and waits at least a minute
+  before retrying.
   An agent's finished turn forgets its own branch's stamps, on the
   assumption the turn committed, so the same reading's pull request
   pass re-asks at once rather than waiting out the tier.
@@ -1901,8 +1906,8 @@ steps.
   and anything else staged or uncommitted stays where it was. A
   commit already pushed needs pushing again, which the lease covers.
   A commit or amend made here rings the sidebar's refresh bus
-  (`UtilityTabTarget.requestSidebarRefresh`, the one a push and a
-  rebase ring), so the counts and Push follow the moved tip on that
+  (`UtilityTabTarget.requestSidebarRefresh`, also used by a
+  rebase), so the counts and Push follow the moved tip on that
   reading rather than on the next poll.
 - **A commit can take some of the files, not all of them.** Every
   uncommitted file's row carries a tick, all ticked to begin with, and
@@ -2119,12 +2124,21 @@ steps.
   remote unchanged. An explicit Rebase can still set a conflicting
   version aside (`OverwriteTips`), with Push leasing that exact tip.
   Never add `--force` or `--force-if-includes`.
-- **Pushed is a tip, not a flag.** A push records the branch and the
-  commit it sent, and Push stays dimmed with Open PR lit until that
-  branch's tip moves, read with the other branch facts. The mark used
-  to be a boolean any worktree refresh cleared, so counts gathered
-  before the push arrived after it and swapped the two buttons back
-  and forth until the next reading caught up.
+- **Pushed is a tip, not a flag.** The shared `PullRequestStore` keeps
+  each worktree's PR and push state available across panes. A successful
+  push records the exact commit sent for each branch, including every
+  published stack entry. The sidebar, PR controls and automation use
+  that result immediately, even while GitHub returns the previous head.
+  The branch cache, branch listing, Mine and Open identify the PR by
+  branch and push destination, even on the first read after a push.
+  Each push has its own identity so an earlier read cannot undo it.
+  A change to the local tip or the remote-tracking ref for the push
+  destination ends the local Pushed status. A restricted fetch can
+  leave the tracking ref at its pre-push commit. That value cannot
+  supersede the push until the ref moves.
+  If saving fails, the accepted commits remain available in memory
+  for review resolution and the app reports the storage failure.
+  The next save retries even if the metadata is unchanged.
 - **One action prepares and pushes a branch.** The PR footer offers
   Sign and Push, Rebase and Push or Push according to the work needed,
   for standalone branches and stacks alike. Signing and rebasing finish
@@ -2218,16 +2232,20 @@ steps.
   The saved default distinguishes automatic text from meaningful
   edits, which preserve the whole description. Older drafts without
   that default are preserved until explicitly reset. Command-clicking
-  Reset title and body pins the action when the local branch matches
-  the published head. The reset reads that exact commit and records
-  the template used to prepare the saved body.
+  Reset title and body pins future pushes without editing the PR.
+  Pinning records the last published head and the template, even when
+  local work has moved on or the branch has several commits. With no
+  known head the first reading sets the baseline. An in-app push
+  supplies its own head until GitHub catches up. Once confirmed,
+  pinning uses the PR's latest published head.
   The stack parent or the PR's remote base determines the commit range.
   A single commit updates the PR only while its observed text still
   matches. The saved template identifies completed sections across
   pushes, even if the repository changes or removes their headings.
   If the pin had no template, the published commit can supply one.
   An uncertain match defers the reset.
-  Command-click again to unpin.
+  Command-click again to unpin. When a one-off reset is unavailable,
+  the pin button toggles automatic updates directly.
   Labels come from `gh label list` once a day per repository through
   the store, forgotten by Refresh, since the form asked on every visit
   and a label-less repository on every reading; a pull request's own
@@ -2252,7 +2270,11 @@ steps.
   refs together, with a separate force-with-lease for each branch.
   A standalone push tries its known remote tip as the lease first. A
   stale lease takes the normal fetch and integration path.
-  A push sets upstream tracking only for branches that need it.
+  A push names each source as a commit and sets upstream tracking
+  only for branches that need it, respecting `branch.autoSetupRebase`
+  even in a single-branch clone. A successful send consumes its
+  overwrite lease and records the commits once tracking setup
+  finishes, including when setup fails.
   Waiting for Git leaves the main actor, local reads and operations in
   other repositories free. Conflicting writes in one repository queue.
   Queued pull requests are fixed: neither rebasing, signing nor
@@ -2834,6 +2856,9 @@ Channel closure fails pending authentication with public-key installation
 guidance even when NIOSSH consumes the inactive event, so the authentication
 timeout cannot leave the phone connecting indefinitely.
 Successful authentication and earlier host-key errors keep their result.
+The SSH client and its tests await SwiftNIO futures through a checked
+continuation. Thread Sanitizer caught a race in the unsafe continuation
+used by `EventLoopFuture.get()` during authentication teardown.
 The iPhone icon uses the Mac's terminal artwork without the desktop
 icon's outer padding, so iOS applies its own mask without an extra border.
 The shared app icon catalogue uses the supported Mac size slots and an
@@ -4151,10 +4176,11 @@ activity and the last result, and individual threads show a cancellable
 pending mark. All these ledgers survive
 restarts and are not aged out with display caches.
 Resolve on push records clicks, published heads and resolution outcomes
-in `messages.log`, even with performance logging off. When a branch's
-unpushed commit count drops to zero, Sanductor refreshes the PR head.
-An in-app push waits for GitHub to observe the pushed head and finish
-the applicable resolutions, even after the user leaves the pushing tab.
+in `messages.log`, even with performance logging off. When an external
+push drops a branch's unpushed count to zero, Sanductor refreshes the
+PR head. An in-app push already knows the commit it sent. It waits for
+GitHub to observe that commit and finish the applicable resolutions,
+even after the user leaves the pushing tab.
 The resolver checks the owning PR, resolution state and latest comment
 ID for the marked threads in batches, then updates both panes from the
 cache with one notification when either marks or cached threads change.

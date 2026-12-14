@@ -12,7 +12,7 @@ struct SSHConnectionTests {
     @Test(.timeLimit(.minutes(1)))
     func `a refused SSH connection gives Remote Login guidance`() async throws {
         let server = try await SSHTestServer.start()
-        try await server.channel.close().get()
+        try await server.channel.close().checkedValue()
         let connection = SSHConnection()
         do {
             try await connection.connect(server.configuration, key: server.key, pinned: server.hostKey)
@@ -99,7 +99,7 @@ private struct SSHTestServer {
                 }
             }
             .bind(host: "127.0.0.1", port: 0)
-            .get()
+            .checkedValue()
         var destination = SSHConfiguration()
         destination.host = "127.0.0.1"
         destination.port = try #require(listener.localAddress?.port)

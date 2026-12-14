@@ -123,11 +123,6 @@ public struct AppMetadata: Codable, Equatable, Sendable {
     /// limit, which is most polls.
     public var etags: [String: String] = [:]
 
-    /// The head GitHub last reported for each pushed branch, keyed
-    /// like `pullRequestCache`, until it reports another; see
-    /// `PullRequestStore+Pending`. Empty when none was known.
-    public var pendingChecks: [String: String] = [:]
-
     /// When each pull request's checks were first seen still running,
     /// by summary key: one that has been pending an hour is more
     /// likely a stalled check or GitHub itself than a run about to
@@ -297,6 +292,11 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         }
     }
 
+    // MARK: Internal
+
+    /// The exact commit sent for each worktree branch, including stack entries.
+    var worktreePushes: [String: WorktreePush] = [:]
+
     // MARK: Private
 
     private enum LegacyKeys: String, CodingKey {
@@ -314,7 +314,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
             discoveredModelsVersion = try container
                 .decodeIfPresent([String: String].self, forKey: .discoveredModelsVersion) ?? [:]
             etags = try container.decodeIfPresent([String: String].self, forKey: .etags) ?? [:]
-            pendingChecks = try container.decodeIfPresent([String: String].self, forKey: .pendingChecks) ?? [:]
+            worktreePushes = try container.decodeIfPresent([String: WorktreePush].self, forKey: .worktreePushes) ?? [:]
             pendingSince = try container.decodeIfPresent([String: Date].self, forKey: .pendingSince) ?? [:]
             gitFetchedAt = try container.decodeIfPresent([String: Date].self, forKey: .gitFetchedAt) ?? [:]
             requiredChecksCache = try container
@@ -339,7 +339,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         var modelCatalogues: [String: AgentModelCatalogue] = [:]
         var discoveredModelsVersion: [String: String] = [:]
         var etags: [String: String] = [:]
-        var pendingChecks: [String: String] = [:]
+        var worktreePushes: [String: WorktreePush] = [:]
         var pendingSince: [String: Date] = [:]
         var gitFetchedAt: [String: Date] = [:]
         var requiredChecksCache: [String: [String]] = [:]
@@ -385,7 +385,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         modelCatalogues = ledgers.modelCatalogues
         discoveredModelsVersion = ledgers.discoveredModelsVersion
         etags = ledgers.etags
-        pendingChecks = ledgers.pendingChecks
+        worktreePushes = ledgers.worktreePushes
         gitFetchedAt = ledgers.gitFetchedAt
         pendingSince = ledgers.pendingSince
         requiredChecksCache = ledgers.requiredChecksCache

@@ -11,7 +11,7 @@ import SanductorDomain
 /// The values live in the caches they always did; what this owns is
 /// the decision to ask at all. Acting on a pull request, rather than
 /// looking at one, clears its stamp so the next read sees the truth.
-public struct PullRequestStore: Sendable {
+public final class PullRequestStore: Sendable {
     // MARK: Lifecycle
 
     /// Creates the store over the GitHub client and the metadata
@@ -27,6 +27,10 @@ public struct PullRequestStore: Sendable {
         self.github = github
         self.store = store
         self.onBattery = onBattery
+    }
+
+    deinit {
+        // No resources outlive the service.
     }
 
     // MARK: Public
@@ -87,7 +91,7 @@ public struct PullRequestStore: Sendable {
         // swiftlint:disable:next discouraged_optional_collection
     ) async throws -> [PullRequestSummary]? {
         let key = Self.listingKey(repositoryPath: repositoryPath, scope: scope)
-        return try await Self.listingReads.run(key: [store.file, key, String(limit)]) {
+        return try await Self.listingReads.run(key: [store.file, key, String(limit)]) { [self] in
             try await readListingIfDue(repositoryPath: repositoryPath, scope: scope, limit: limit, interval: interval)
         }
     }
@@ -128,7 +132,7 @@ public struct PullRequestStore: Sendable {
         interval: TimeInterval = minimumInterval,
     ) async throws -> PullRequestSummary? {
         let key = Self.summaryKey(repositoryPath: repositoryPath, number: number)
-        return try await Self.summaryReads.run(key: [store.file, key]) {
+        return try await Self.summaryReads.run(key: [store.file, key]) { [self] in
             let cached = store.load().enrichedSummaryCache[key]?.summary
             guard due(key, interval: interval, floor: Self.inFlightFloor) || cached?.checkDetails == nil else {
                 return cached
@@ -154,15 +158,12 @@ public struct PullRequestStore: Sendable {
                 }
 
                 metadata.enrichedSummaryCache[key] = CachedSummary(summary: fetched)
+                metadata.fetchedAt.removeValue(forKey: "retry#" + key)
                 metadata.fetchedAt[key] = Date()
                 // The moment checks were first seen running, kept until they
                 // finish, so a run stuck for an hour can be told from one
                 // about to end.
-                if fetched.checks == "PENDING" {
-                    metadata.pendingSince[key] = metadata.pendingSince[key] ?? Date()
-                } else {
-                    metadata.pendingSince.removeValue(forKey: key)
-                }
+                metadata.pendingSince[key] = fetched.checks == "PENDING" ? metadata.pendingSince[key] ?? Date() : nil
             }
             return fetched
         }
@@ -184,7 +185,7 @@ public struct PullRequestStore: Sendable {
         interval: TimeInterval = capabilityInterval,
     ) async -> Bool {
         let key = "queue-capability#" + repositoryPath
-        return await (try? Self.capabilityReads.run(key: [store.file, key]) {
+        return await (try? Self.capabilityReads.run(key: [store.file, key]) { [self] in
             guard due(key, interval: interval) else {
                 return store.load().mergeQueueCapability[repositoryPath] ?? false
             }
@@ -210,7 +211,7 @@ public struct PullRequestStore: Sendable {
         })
         while remaining.isEmpty == false {
             let paths = remaining.sorted()
-            let read = await (try? Self.queueReads.run(key: [store.file]) {
+            let read = await (try? Self.queueReads.run(key: [store.file]) { [self] in
                 await readQueuedNumbers(repositoryPaths: paths, interval: interval)
                 return paths
             }) ?? paths

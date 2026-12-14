@@ -119,7 +119,7 @@ public extension SessionService {
                 } catch {
                     return false
                 }
-                let summaries = try await PullRequestStore(github: github, store: store).listing(
+                let summaries = try await pullRequests.listing(
                     repositoryPath: target.repositoryPath, scope: .branch(target.branch),
                 )
                 return summaries.first.map { summary in

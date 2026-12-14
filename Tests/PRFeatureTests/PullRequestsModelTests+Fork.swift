@@ -26,7 +26,10 @@ extension PullRequestsModelTests {
     @Test
     func `a push to a fork says whose fork it went to`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 2)])
-        model.performPush = { _ in .fork(owner: "MikeMcQuaid") }
+        model.performPush = { [pullRequests = model.pullRequests] worktree in
+            pullRequests.recordPush(in: worktree, tips: [worktree.branch: "tip"])
+            return .fork(owner: "MikeMcQuaid")
+        }
         #expect(await model.push())
         // The button itself says it pushed, and the messages pane
         // keeps where it went: pushing somewhere other than the

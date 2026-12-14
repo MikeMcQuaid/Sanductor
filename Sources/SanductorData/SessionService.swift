@@ -50,6 +50,7 @@ public struct SessionService: Sendable {
         self.git = git
         self.herdr = herdr
         self.github = github
+        pullRequests = PullRequestStore(github: github, store: store)
         self.transcripts = transcripts
         self.spool = spool
         self.store = store
@@ -149,6 +150,7 @@ public struct SessionService: Sendable {
     /// Finds Codex conversations by their embedded working
     /// directory, sharing one index across all copies of this service.
     let codexIndex: CodexTranscriptIndex
+    let pullRequests: PullRequestStore
     let refReads: SharedReads<String, Never> = .init()
     let stackReads: SharedReads<BranchStack, Never> = .init()
     let stackFactReads: SharedReads<StackFacts, Never> = .init()

@@ -48,7 +48,7 @@ public extension PullRequestStore {
         force: Bool = false,
     ) async throws -> PullRequestConversation {
         let key = Self.conversationKey(repositoryPath: repositoryPath, number: number)
-        return try await Self.conversationReads.run(key: [store.file, key, force ? "refresh" : "read"]) {
+        return try await Self.conversationReads.run(key: [store.file, key, force ? "refresh" : "read"]) { [self] in
             guard force || due(key, interval: interval) else {
                 return cachedConversation(repositoryPath: repositoryPath, number: number, seededBody: seededBody)
             }

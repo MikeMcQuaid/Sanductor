@@ -27,6 +27,7 @@ public struct BranchFacts: Sendable {
 
     var isLocal = false
     var upstream: String?
+    var tip: String?
 }
 
 /// The two facts a repository does not change while the app runs:
@@ -134,6 +135,7 @@ public extension GitClient {
                 revision: fingerprint,
                 isLocal: fields.next() == "refs/heads",
                 upstream: upstream.isEmpty ? nil : upstream,
+                tip: fields.next(),
             )
         }
         return facts
