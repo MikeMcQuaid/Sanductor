@@ -74,14 +74,7 @@ extension SessionService {
             try rememberPin(nil, replacing: pin, state: state)
             return
         }
-        guard summary.state == "OPEN", let head = summary.headCommit, pin.head != head,
-              summary.body != nil,
-              await git.currentBranch(worktreePath: pin.worktreePath) == summary.headBranch,
-              await git.commitHash(of: "refs/heads/" + summary.headBranch, worktreePath: pin.worktreePath) == head,
-              try await pullRequests.listing(repositoryPath: state.repositoryPath, scope: .branch(summary.headBranch))
-                  .contains(where: { $0.number == summary.number && $0.url == summary.url }),
-              store.load().pullRequestDrafts[draftKey] == nil
-        else {
+        guard summary.state == "OPEN", let head = summary.headCommit, pin.head != head else {
             return
         }
 
@@ -91,7 +84,19 @@ extension SessionService {
             branch: summary.headBranch,
             path: pin.worktreePath,
         )
-        guard let range = await pinnedRange(for: worktree, summary: summary, head: head) else {
+        var next = pin
+        next.head = head
+        // Discovering a previously unknown PR head is not itself a push.
+        if pin.head == nil, pullRequests.pushedTip(for: worktree) != head {
+            try rememberPin(next, replacing: pin, state: state)
+            return
+        }
+        guard summary.body != nil, store.load().pullRequestDrafts[draftKey] == nil,
+              await git.commitHash(of: "refs/heads/" + summary.headBranch, worktreePath: pin.worktreePath) == head,
+              try await pullRequests.listing(repositoryPath: state.repositoryPath, scope: .branch(summary.headBranch))
+                  .contains(where: { $0.number == summary.number && $0.url == summary.url }),
+              let range = await pinnedRange(for: worktree, summary: summary, head: head)
+        else {
             return
         }
 
@@ -100,8 +105,6 @@ extension SessionService {
             return
         }
 
-        var next = pin
-        next.head = head
         if count == 1 {
             next.template = try await templateForPin(pin, head: head)
             let commits = await commitMessages(worktree: worktree, range: range)
@@ -123,7 +126,7 @@ extension SessionService {
 
     private func pinnedRange(for worktree: Worktree, summary: PullRequestSummary, head: String) async -> String? {
         let stack = await stack(for: worktree)
-        guard stack.checkedOut == summary.headBranch, stack.branches.contains(summary.headBranch) else {
+        guard stack.branches.contains(summary.headBranch) else {
             return nil
         }
 

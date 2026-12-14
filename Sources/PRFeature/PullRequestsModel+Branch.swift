@@ -7,6 +7,25 @@ import TerminalUI
 /// and what it moves are not always the branch the worktree holds.
 /// Split from the actions for length.
 extension PullRequestsModel {
+    /// What the last read said of the tip commit's signature:
+    /// unread until the current tip has been checked. Pushing
+    /// unsigned commits is never allowed, so Push waits for proof
+    /// rather than trusting a stale answer, and dims until Rebase
+    /// on origin signs the branch.
+    enum TipSignature {
+        case unread
+        case unsigned
+        case signed
+    }
+
+    var pushDoneTitle: String? {
+        if isBranchActionRunning == false, isPushed {
+            "Pushed"
+        } else {
+            nil
+        }
+    }
+
     /// What the worktree itself says: its stack, signing, rebase
     /// need, template and checked-out branch. Skipped when moving
     /// between a stack's entries, which share all of it.
@@ -26,6 +45,7 @@ extension PullRequestsModel {
         let selection = stacking.selected
         let listed = self.worktree(on: selection ?? live ?? listedBranch) ?? worktree
         _ = await nameFork(listed)
+        let pushed = pullRequests.currentPush(for: listed)
         let tip = await fetchTipCommit(listed)
         let signature: TipSignature =
             if let tip {
@@ -44,14 +64,7 @@ extension PullRequestsModel {
             currentBranch = live
         }
         tipSignature = signature
-        // Only the tip moving unpushes a branch: new commits, an
-        // amend or a rebase, all of which give the push something
-        // to send again. A tip that could not be read has moved
-        // nowhere, and clearing the mark on it would relight Push
-        // exactly as the stale counts used to.
-        if let mark = pushedTip, let tip, mark.branch == (listedBranch ?? worktree.branch), mark.commit != tip {
-            pushedTip = nil
-        }
+        pullRequests.reconcile(listed, tip: tip, previouslyPushed: pushed)
         rebaseNeed = need
         availableLabels = labels
         hasTemplate = template != nil
@@ -103,9 +116,6 @@ extension PullRequestsModel {
 
         isBranchActionRunning = true
         defer { isBranchActionRunning = false }
-        // What it is about to do, before doing it moves the branch
-        // and leaves nothing to read it from.
-        let onlySigns = rebaseNeed == SessionService.RebaseNeed.sign
         do {
             var result = try await rebaseAndVerify(worktree)
             if result.signature == .unsigned {
@@ -122,7 +132,7 @@ extension PullRequestsModel {
                 report("Rebased twice, but the tip still reads unsigned; check the signing key")
                 return false
             }
-            recordFinished(onlySigns ? .signed : .rebased, branch: worktree.branch)
+            status = nil
             note("Rebased `" + worktree.branch + "` on `" + result.target + "` and signed it.")
             UtilityTabTarget.requestSidebarRefresh()
             return true
@@ -138,6 +148,7 @@ extension PullRequestsModel {
     }
 
     private func rebaseAndVerify(_ worktree: Worktree) async throws -> (target: String, signature: TipSignature) {
+        let pushed = pullRequests.currentPush(for: worktree)
         let target = try await performRebase(worktree)
         let need = await fetchRebaseNeed(worktree)
         guard listedWorktree == worktree else {
@@ -165,6 +176,7 @@ extension PullRequestsModel {
             }
         } while confirmationGeneration != stacking.factsGeneration
 
+        pullRequests.reconcile(worktree, tip: commit, previouslyPushed: pushed)
         let signature: TipSignature = signed ? .signed : .unsigned
         if verificationGeneration == confirmationGeneration {
             rebaseNeed = need
@@ -273,28 +285,9 @@ extension PullRequestsModel {
         }
     }
 
-    /// What an in-app push sent, dimming Push and lighting Open PR
-    /// until the branch moves on. Written only by the actions
-    /// extension.
-    struct PushedTip: Equatable {
-        /// The branch pushed, so another entry of a stack never
-        /// inherits the mark.
-        let branch: String
-        /// The commit pushed, since only the tip moving makes a
-        /// push necessary again.
-        let commit: String
-    }
-
-    /// Whether the entry in view is pushed as it stands. A count
-    /// read before the push says otherwise for as long as it takes
-    /// the next reading to land, which is what flipped Push and
-    /// Open PR back and forth after a push.
+    /// Every entry has its own pushed tip, even when a different pane pushed the stack.
     var isPushed: Bool {
-        guard let mark = pushedTip, let branch = listedBranch ?? branchItem?.worktree.branch else {
-            return false
-        }
-
-        return mark.branch == branch
+        listedWorktree.flatMap(pullRequests.pushedTip) != nil
     }
 
     /// Push makes sense with unpushed commits that this tab has not
@@ -310,7 +303,7 @@ extension PullRequestsModel {
         // One branch action at a time: a push pressed while a rebase
         // still runs failed against the branch mid-move.
         guard branchItem != nil, isBranchActionRunning == false, isGuardedDefaultBranch == false,
-              isPushed == false, tipSignature == .signed, queuedBranchBlocker == nil
+              tipSignature == .signed, queuedBranchBlocker == nil
         else {
             return false
         }
@@ -322,6 +315,9 @@ extension PullRequestsModel {
     /// stack's own reading when there is one, the worktree's
     /// upstream count otherwise.
     var hasUnpushedCommits: Bool {
+        guard isPushed == false else {
+            return false
+        }
         guard stacking.stack.isStacked, let listed = listedBranch else {
             return (branchItem?.aheadOfUpstream ?? 1) > 0
         }
@@ -343,7 +339,7 @@ extension PullRequestsModel {
             return "This repository guards its default branch: put the work on a branch of its own "
                 + "and open a pull request for it"
         }
-        guard branchItem != nil, isPushed == false, hasUnpushedCommits else {
+        guard branchItem != nil, hasUnpushedCommits else {
             return "Everything is already pushed"
         }
 

@@ -23,8 +23,12 @@ extension PullRequestsModel {
     }
 
     var canResetFromSingleCommit: Bool {
+        canPinDescription && commitsAboveBase == 1
+    }
+
+    var canPinDescription: Bool {
         guard let selected, selected.state == "OPEN", selected.headBranch == listedBranch,
-              listedWorktree != nil, commitsAboveBase == 1
+              listedWorktree != nil
         else {
             return false
         }
@@ -36,10 +40,26 @@ extension PullRequestsModel {
     }
 
     func resetFromSingleCommit(number: Int, togglePin: Bool = false) async -> Bool {
-        if togglePin, let selected, selected.number == number, isResetPinned(selected) {
-            return setDescriptionPin(nil, summary: selected)
+        guard let selected, selected.number == number else {
+            return true
         }
-        guard canResetFromSingleCommit, selected?.number == number, let worktree = listedWorktree,
+
+        if togglePin {
+            if isResetPinned(selected) {
+                return setDescriptionPin(nil, summary: selected)
+            }
+            guard canPinDescription, let worktree = listedWorktree else {
+                return true
+            }
+
+            let pin = PinnedDescription(
+                worktreePath: worktree.path,
+                head: pullRequests.pendingHead(for: worktree) ?? selected.headCommit,
+                template: originalTemplate,
+            )
+            return setDescriptionPin(pin, summary: selected)
+        }
+        guard canResetFromSingleCommit, let worktree = listedWorktree,
               isEditing == false, isOpening == false, isBranchActionRunning == false
         else {
             return true
@@ -48,18 +68,9 @@ extension PullRequestsModel {
         isOpening = true
         defer { isOpening = false }
         let range = listedRange
-        let head = togglePin ? selected?.headCommit : nil
-        if togglePin {
-            guard let head, await fetchTipCommit(worktree) == head else {
-                report("To pin the description, bring the local branch up to date with the published PR head.")
-                return false
-            }
-        }
-        let commitRange = head.map(listedRange(through:)) ?? range
-        let messages = await fetchCommitMessages(worktree, commitRange)
-        let count = head == nil ? await refreshCommitCount() : await fetchCommitCount(worktree, commitRange)
-        guard count == 1, canResetFromSingleCommit, range == listedRange,
-              let selected, selected.number == number, head == nil || selected.headCommit == head
+        let messages = await fetchCommitMessages(worktree, range)
+        guard await refreshCommitCount() == 1, canResetFromSingleCommit, range == listedRange,
+              let selected = self.selected, selected.number == number
         else {
             return true
         }
@@ -68,18 +79,11 @@ extension PullRequestsModel {
             return false
         }
 
-        let template = originalTemplate
         do {
-            let text = try PullRequestFormDraft.resetText(message: message, summary: selected, template: template)
-            guard await saveEdits(to: selected, title: text.title, body: text.body) else {
-                return false
-            }
-
-            if let head {
-                let pin = PinnedDescription(worktreePath: worktree.path, head: head, template: template)
-                return setDescriptionPin(pin, summary: selected)
-            }
-            return true
+            let text = try PullRequestFormDraft.resetText(
+                message: message, summary: selected, template: originalTemplate,
+            )
+            return await saveEdits(to: selected, title: text.title, body: text.body)
         } catch {
             report(error.localizedDescription)
             return false

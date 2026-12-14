@@ -20,7 +20,8 @@ extension DashboardModel {
             }
 
             if previous.worktree.branch == item.worktree.branch, (previous.aheadOfUpstream ?? 0) > 0,
-               item.aheadOfUpstream == 0, let summary = pullRequest(for: item),
+               item.aheadOfUpstream == 0, pullRequests.pushedTip(for: item.worktree) == nil,
+               let summary = pullRequest(for: item),
                let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: summary.url)],
                state.resolutions.isEmpty == false
             {

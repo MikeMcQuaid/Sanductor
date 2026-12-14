@@ -139,20 +139,22 @@ struct PullRequestRowView: View {
     }
 
     @ViewBuilder private var resetButton: some View {
-        if let editModel, editModel.canResetFromSingleCommit || pinned {
-            let disabled = editModel.isOpening || editModel.isBranchActionRunning
+        if let editModel, editModel.canPinDescription || pinned {
+            let canReset = editModel.canResetFromSingleCommit && editModel.isBranchActionRunning == false
+            let pinLabel = pinned ? "Unpin description" : "Pin description"
+            let disabled = editModel.isOpening
             let highlighted = isResetHovered && disabled == false
             BusyButton(
                 "",
                 busy: "",
-                systemImage: pinned ? "pin.fill" : ActionSymbol.reset,
-                accessibilityLabel: "Reset title and body",
+                systemImage: pinned ? "pin.fill" : (canReset ? ActionSymbol.reset : "pin"),
+                accessibilityLabel: canReset ? "Reset title and body" : pinLabel,
                 disabled: disabled,
                 borderless: true,
             ) { modifiers in
                 if await editModel.resetFromSingleCommit(
                     number: summary.number,
-                    togglePin: modifiers.contains(.command),
+                    togglePin: canReset == false || modifiers.contains(.command),
                 ) == false {
                     utilityTab = UtilityTabTarget.errors
                 }
@@ -166,9 +168,8 @@ struct PullRequestRowView: View {
                 }
             }
             .onHover { isResetHovered = $0 }
-            .accessibilityValue(pinned ? "Pinned" : "One-time reset")
-            .hoverHelp(pinned ? "Automatically reset after each eligible push. Command-click to unpin."
-                : "Reset the PR title and body to the branch’s single commit. Command-click to repeat after each push.")
+            .accessibilityValue(pinned ? "Pinned" : "Unpinned")
+            .hoverHelp(resetHelp(canReset: canReset))
         }
     }
 
@@ -277,5 +278,11 @@ struct PullRequestRowView: View {
             }
         }
         .controlSize(.small)
+    }
+
+    private func resetHelp(canReset: Bool) -> String {
+        let action = pinned ? "stop syncing" : "sync"
+        let prefix = canReset ? "Reset the PR title and body now. Command-click" : "Click"
+        return prefix + " to " + action + " the title and body on future single-commit pushes."
     }
 }

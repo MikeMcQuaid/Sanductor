@@ -14,11 +14,7 @@ extension AppMetadata {
             }
         }
         pullRequestCache = pullRequestCache.filter { branches.contains($0.key) }
-        pendingChecks = pendingChecks.filter { entry in
-            fetchedAt[PullRequestStore.pendingKey(entry.key)].map { pushed in
-                now.timeIntervalSince(pushed) <= PullRequestStore.pendingPatience
-            } == true
-        }
+        worktreePushes = worktreePushes.filter { branches.contains($0.key) && paths.contains($0.value.path) }
         pendingSince = pendingSince.filter { enrichedSummaryCache[$0.key] != nil }
         requiredChecksCache = requiredChecksCache.filter { fetchedAt[$0.key] != nil }
         labelsCache = labelsCache.filter { repositories.contains($0.key) }

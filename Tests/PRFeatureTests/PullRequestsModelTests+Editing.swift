@@ -35,48 +35,59 @@ extension PullRequestsModelTests {
         #expect(model.isEditing == false)
     }
 
-    @Test
-    func `command click pins the saved commit and template until unpinned`() async throws {
-        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
-        let summary = summary(9, head: "feature", body: "Original\n\n## Testing\nNotes", headCommit: "tip")
+    @Test(arguments: ["tip", "published", nil] as [String?], [1, 2])
+    func `command click pins only future pushes without reading or editing the local commit`(
+        head: String?, count: Int,
+    ) async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        let summary = summary(9, head: "feature", body: "Original", headCommit: head)
         model.fetchList = { _, _ in [summary] }
         model.fetchTemplate = { _ in "## Testing" }
-        model.fetchCommitCount = { _, _ in 1 }
-        var edits = [String]()
-        model.performEdit = { _, title, body in
-            edits.append(title + "\n" + body)
-            model.originalTemplate = "## Checklist"
-        }
+        model.fetchCommitCount = { _, _ in count }
         await model.reload()
-        model.fetchCommitCount = { _, range in range == "origin/HEAD..tip" ? 1 : 2 }
-        model.fetchCommitMessages = { _, range in
-            range == "origin/HEAD..tip" ? ["Published title\n\nNew body"] : ["Moved branch"]
-        }
+        model.fetchTipCommit = { _ in Issue.record("Pinning read the local tip"); return nil }
+        model.fetchCommitMessages = { _, _ in Issue.record("Pinning read the commit message"); return [] }
+        model.performEdit = { _, _, _ in Issue.record("Pinning edited the PR") }
+
         #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
         let key = PullRequestAutomation.key(for: summary.url)
         let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
-        #expect(pin.head == "tip")
+        #expect(pin.head == head)
         #expect(pin.template == "## Testing")
-        #expect(edits == ["Published title\nNew body\n\n## Testing\nNotes"])
-        model.fetchCommitCount = { _, _ in 2 }
-        _ = await model.refreshCommitCount()
-        #expect(model.canResetFromSingleCommit == false)
+        #expect(model.selected?.body == "Original")
         #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
         #expect(model.isResetPinned(summary) == false)
-        #expect(edits.count == 1)
     }
 
-    @Test(arguments: ["published", nil] as [String?])
-    func `pinning waits for a known matching published head`(head: String?) async {
-        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
-        let summary = summary(9, head: "feature", body: "Original", headCommit: head)
-        model.fetchList = { _, _ in [summary] }
+    @Test(arguments: [false, true])
+    func `pinning follows the published head once GitHub confirms a push`(confirmed: Bool) async {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        let stale = summary(9, head: "feature", checks: "SUCCESS", body: "Original", headCommit: "previous")
+        model.fetchList = { _, _ in [stale] }
         model.fetchCommitCount = { _, _ in 1 }
-        model.fetchCommitMessages = { _, _ in ["Older local commit"] }
-        model.performEdit = { _, _, _ in Issue.record("A stale description was saved") }
+        model.performEdit = { _, _, _ in Issue.record("Pinning edited the PR") }
         await model.reload()
-        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true) == false)
-        #expect(model.isResetPinned(summary) == false)
+        #expect(await model.push())
+        #expect(model.pushDoneTitle == "Pushed")
+        #expect(model.selected?.headCommit == "tip")
+        model.pullRequests.rememberSummary(repositoryPath: model.repository.path, summary: stale)
+        model.repaintFromCache()
+        #expect(model.selected?.headCommit == "tip")
+        #expect(model.selected?.checks == "PENDING")
+        if confirmed {
+            for head in ["tip", "collaborator"] {
+                model.pullRequests.rememberSummary(
+                    repositoryPath: model.repository.path,
+                    summary: summary(9, head: "feature", headCommit: head),
+                )
+            }
+            model.repaintFromCache()
+            #expect(model.selected?.headCommit == "collaborator")
+        }
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
+        let key = PullRequestAutomation.key(for: stale.url)
+        let pin = model.store.load().pullRequestAutomation[key]?.pinnedDescription
+        #expect(pin?.head == (confirmed ? "collaborator" : "tip"))
     }
 
     @Test(arguments: ["- [x] Tested", "- [X] Tested", "Different checklist", "No template"])

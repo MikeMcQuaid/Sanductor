@@ -2,9 +2,86 @@
 import Foundation
 @testable import SanductorData
 import SanductorDomain
+import Synchronization
 import Testing
 
 extension SessionNavigationTests {
+    @Test
+    func `a hidden stack entry refreshes its checks after the push settles`() async throws {
+        let attempts = Mutex(0)
+        let fixture = Fixture(runner: MergePollRunner(queued: false) {
+            attempts.withLock { count in
+                count += 1
+                return count == 1
+            }
+        })
+        defer { fixture.close() }
+        let model = fixture.model
+        let path = fixture.repository.path
+        let upper = try #require(model.groups.first?.items.first).renamed(branch: "upper")
+        model.groups = [RepositoryGroup(repository: fixture.repository, items: [upper], defaultBranch: "main")]
+        model.pullRequests.rememberBranchSummary(lowerPullRequest("OPEN"), repositoryPath: path, branch: "lower")
+        model.pullRequests.recordPush(in: upper.worktree, tips: ["lower": "sent"])
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(model.pullRequests.cachedSummary(repositoryPath: path, number: 1) == nil)
+        model.store.update { metadata in
+            metadata.worktreePushes[path + "#lower"]?.pendingSince = .now.addingTimeInterval(
+                -PullRequestStore.minimumInterval,
+            )
+            metadata.fetchedAt[PullRequestStore.summaryKey(repositoryPath: path, number: 1)] = .distantPast
+        }
+        let previous = model.pullRequests.branchSummary(repositoryPath: path, branch: "lower")
+        await model.refreshStalePullRequests(forcing: [])
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(attempts.withLock { $0 } == 1)
+        #expect(model.pullRequests.branchSummary(repositoryPath: path, branch: "lower") == previous)
+        let retry = "retry#" + PullRequestStore.summaryKey(repositoryPath: path, number: 1)
+        model.store.update { $0.fetchedAt[retry] = .distantPast }
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(attempts.withLock { $0 } == 2)
+        #expect(model.store.load().fetchedAt[retry] == nil)
+        let fresh = try #require(model.pullRequests.cachedSummary(repositoryPath: path, number: 1))
+        #expect(fresh.pendingPushAt == nil)
+        #expect(fresh.checks == "SUCCESS")
+        #expect(fresh.headCommit == "sent")
+    }
+
+    @Test
+    func `hidden stack checks slow down after an hour and still finish`() async throws {
+        let fixture = Fixture(runner: MergePollRunner(queued: false))
+        defer { fixture.close() }
+        let model = fixture.model
+        let path = fixture.repository.path
+        let upper = try #require(model.groups.first?.items.first).renamed(branch: "upper")
+        model.groups = [RepositoryGroup(repository: fixture.repository, items: [upper], defaultBranch: "main")]
+        model.pullRequests.rememberBranchSummary(lowerPullRequest("OPEN"), repositoryPath: path, branch: "lower")
+        model.pullRequests.recordPush(in: upper.worktree, tips: ["lower": "sent"])
+        let pending = PullRequestSummary(
+            number: 1,
+            title: "Lower",
+            url: "",
+            headBranch: "lower",
+            mergeable: "",
+            reviewDecision: "",
+            checks: "PENDING",
+            headCommit: "sent",
+        )
+        model.pullRequests.rememberSummary(repositoryPath: path, summary: pending)
+        let key = PullRequestStore.summaryKey(repositoryPath: path, number: 1)
+        model.store.update { metadata in
+            metadata.pendingSince[key] = .now.addingTimeInterval(-3_601)
+            metadata.fetchedAt[key] = .now.addingTimeInterval(
+                -RefreshCadence.slowed(90, onBattery: PowerSource.isOnBattery),
+            )
+        }
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(model.pullRequests.cachedSummary(repositoryPath: path, number: 1) == pending)
+        model.store.update { $0.fetchedAt[key] = .distantPast }
+        await model.refreshStalePullRequests(forcing: [])
+        #expect(model.pullRequests.cachedSummary(repositoryPath: path, number: 1)?.checks == "SUCCESS")
+        #expect(model.pullRequests.pendingFor(repositoryPath: path, number: 1) == nil)
+    }
+
     @Test(arguments: [false, true])
     func `a merge fetches origin and keeps the worktree and its session`(selected: Bool) async throws {
         let fixture = Fixture(runner: FoundationProcessRunner())
@@ -158,6 +235,7 @@ extension SessionNavigationTests {
 
 private struct MergePollRunner: ProcessRunner {
     let queued: Bool
+    var failSummary: @Sendable () -> Bool = { false }
 
     @concurrent
     func run(
@@ -169,6 +247,14 @@ private struct MergePollRunner: ProcessRunner {
         let output: String
         if arguments.first == "git" {
             output = "git@github.com:owner/repo.git"
+        } else if arguments.contains("view") {
+            if failSummary() {
+                return ProcessResult(status: 1, standardOutput: "", standardError: "HTTP 503")
+            }
+            output = """
+            {"number":1,"title":"Finished","url":"https://github.com/owner/repo/pull/1","headRefName":"lower",
+            "headRefOid":"sent","baseRefName":"main","state":"OPEN","statusCheckRollup":[{"state":"SUCCESS"}]}
+            """
         } else if arguments.contains("graphql") {
             let nodes = queued ? #"{"pullRequest":{"number":7}}"# : ""
             output = #"{"data":{"r0":{"mergeQueue":{"entries":{"nodes":[\#(nodes)]}}}}}"#

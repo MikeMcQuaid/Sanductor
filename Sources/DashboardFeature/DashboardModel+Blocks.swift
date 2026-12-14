@@ -85,7 +85,7 @@ extension DashboardModel {
         let push = pullRequest == nil ? pullRequests.pendingPushAt(
             repositoryPath: item.worktree.repositoryPath, branch: item.worktree.branch,
         ) : pullRequest?.pendingPushAt
-        let needsPush = item.needsPush(hasPullRequest: pullRequest != nil, lastPush: push)
+        let needsPush = publishedItem(item).needsPush(hasPullRequest: pullRequest != nil)
         let status = SidebarStatus.status(
             session: item.session,
             pullRequest: pullRequest,

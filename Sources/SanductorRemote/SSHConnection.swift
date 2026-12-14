@@ -55,14 +55,14 @@ actor SSHConnection {
             }
             .connect(host: configuration.endpointHost, port: configuration.port)
         connecting.cascadeFailure(to: authenticated)
-        let connected = try await connecting.get()
+        let connected = try await connecting.checkedValue()
         channel = connected
         let timeout = loop.scheduleTask(in: .seconds(Self.authenticationTimeout)) { connected.close(promise: nil) }
         defer { timeout.cancel() }
         do {
-            try await authenticated.futureResult.get()
+            try await authenticated.futureResult.checkedValue()
         } catch {
-            try? await connected.close().get()
+            try? await connected.close().checkedValue()
             channel = nil
             throw error
         }
@@ -89,7 +89,7 @@ actor SSHConnection {
                 promise.fail(error)
             }
         }
-        let child = try await promise.futureResult.get()
+        let child = try await promise.futureResult.checkedValue()
         continuation.onTermination = { _ in child.close(promise: nil) }
         return SSHCommand(channel: child, output: output)
     }
@@ -118,7 +118,7 @@ actor SSHConnection {
     func disconnect() async {
         let closing = channel
         channel = nil
-        try? await closing?.close().get()
+        try? await closing?.close().checkedValue()
     }
 
     // MARK: Private
@@ -167,4 +167,15 @@ public struct SSHCommand: Sendable {
     // MARK: Private
 
     private let channel: any Channel
+}
+
+// MARK: - EventLoopFuture
+
+extension EventLoopFuture where Value: Sendable {
+    /// SwiftNIO's get() uses an unsafe continuation that raced during SSH teardown under Thread Sanitizer.
+    func checkedValue() async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            whenComplete { continuation.resume(with: $0) }
+        }
+    }
 }

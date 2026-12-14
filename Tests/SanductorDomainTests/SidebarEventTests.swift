@@ -122,7 +122,7 @@ struct SidebarEventTests {
     func `unpublished work needs a first push and a confirmed push supersedes the old git counts`() {
         let tree = Worktree(repositoryName: "repo", repositoryPath: "/repo", branch: "work", path: "/tree")
         let first = WorktreeItem(worktree: tree, session: nil, isDirty: false, aheadOfUpstream: nil, aheadOfDefault: 2)
-        #expect(first.needsPush(hasPullRequest: false, lastPush: nil))
+        #expect(first.needsPush(hasPullRequest: false))
         let tracked = WorktreeItem(worktree: tree, session: nil, isDirty: false, aheadOfUpstream: 1)
         let previous = PullRequestSummary(
             number: 1,
@@ -134,9 +134,9 @@ struct SidebarEventTests {
             checks: "FAILURE",
             unresolvedComments: 1,
         )
-        #expect(tracked.needsPush(hasPullRequest: true, lastPush: previous.pendingPushAt))
+        #expect(tracked.needsPush(hasPullRequest: true))
         let pushed = previous.awaitingChecks()
-        #expect(tracked.needsPush(hasPullRequest: true, lastPush: pushed.pendingPushAt) == false)
+        #expect(tracked.afterPush().needsPush(hasPullRequest: true) == false)
         #expect(SidebarStatus.status(session: nil, pullRequest: pushed) == .waitingForCI)
     }
 

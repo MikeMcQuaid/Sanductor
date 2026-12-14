@@ -60,7 +60,7 @@ extension PullRequestsModel {
 
         let next = stack.branches.dropFirst(layer + 1).first { candidate in
             let listing = pullRequests.cachedListing(repositoryPath: repository.path, scope: .branch(candidate)) ?? []
-            return stacking.unpushedBranches.contains(candidate) || listing.contains { $0.state == "OPEN" }
+            return isUnpushed(candidate) || listing.contains { $0.state == "OPEN" }
                 || listing.max { $0.number < $1.number }?.state != "MERGED"
         }
         if let next {
@@ -152,8 +152,12 @@ extension PullRequestsModel {
         (listedBranch.map { stack.branchesToPush(through: $0) } ?? []).filter(mutableStackBranches.contains)
     }
 
+    private func isUnpushed(_ branch: String) -> Bool {
+        stacking.unpushedBranches.contains(branch) && worktree(on: branch).flatMap(pullRequests.pushedTip) == nil
+    }
+
     var unpushedStackBranches: [String] {
-        stackPushBranches.filter { stacking.unpushedBranches.contains($0) }
+        stackPushBranches.filter { isUnpushed($0) }
     }
 
     var needsRestackBeforePush: Bool {
@@ -360,18 +364,13 @@ extension PullRequestsModel {
     }
 
     var listedRange: String? {
-        listedBranch.map(listedRange(through:))
-    }
-
-    /// The listed entry's own commits up to a branch or a specific published head.
-    func listedRange(through ref: String) -> String {
         // A stack entry's span runs from the branch below it; a
         // branch on its own, the bottom of a stack included, from
         // the default branch. Either way it is the listed branch's
         // span, never the checked-out one's, which is what
         // `origin/HEAD..HEAD` would have described. The symbolic
         // form makes the service resolve the fork point.
-        (listedParent ?? "origin/HEAD") + ".." + ref
+        listedBranch.map { (listedParent ?? "origin/HEAD") + ".." + $0 }
     }
 
     /// Whether the store's cached listing shows an open pull request
@@ -384,7 +383,7 @@ extension PullRequestsModel {
     /// Unopened lower branches must be pushed first; open pull requests update together.
     var unpushedBelow: String? {
         stackThroughListed.dropLast().first { branch in
-            mutableStackBranches.contains(branch) && stacking.unpushedBranches.contains(branch)
+            mutableStackBranches.contains(branch) && isUnpushed(branch)
                 && hasOpenPullRequest(branch) == false
         }
     }

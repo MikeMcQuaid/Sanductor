@@ -17,7 +17,10 @@ extension ResolveOnPushTests {
         requests.rememberListing(
             repositoryPath: "/repo", scope: .branch("feature"), summaries: [reopeningSummary(number: 7, state: "OPEN")],
         )
-        requests.markChecksPending(repositoryPath: "/repo", branches: ["feature"])
+        requests.recordPush(
+            in: Worktree(repositoryName: "repo", repositoryPath: "/repo", branch: "feature", path: "/tree"),
+            tips: ["feature": "new"],
+        )
         #expect(try await requests.summary(repositoryPath: "/repo", number: 7) == nil)
         let cached = try #require(store.load().enrichedSummaryCache[
             PullRequestStore.summaryKey(repositoryPath: "/repo", number: 7),
@@ -79,8 +82,8 @@ extension ResolveOnPushTests {
         #expect(store.load().localReviews["/worktree"]?.remaining == (bulk ? 0 : 1))
     }
 
-    @Test(arguments: [false, true])
-    func `a background push checks two marks once beside a thousand resolved threads`(inApp: Bool) async throws {
+    @Test(arguments: ["external", "in-app", "write failure"])
+    func `a background push checks two marks once beside a thousand resolved threads`(push: String) async throws {
         let world = try await World.make()
         defer { world.tearDown() }
         let runner = ResolutionRefreshRunner(fails: false)
@@ -104,13 +107,25 @@ extension ResolveOnPushTests {
         for thread in marked {
             try await service.pullRequests.markResolveOnPush(repositoryPath: path, summary: summary, thread: thread)
         }
-        if inApp {
+        if push != "external" {
+            let tree = StackedSessionIntegrationTests.worktree("feature", at: path, in: world.repository)
+            if push == "write failure" {
+                try FileManager.default.removeItem(atPath: service.store.file)
+                try FileManager.default.createDirectory(atPath: service.store.file, withIntermediateDirectories: false)
+                let failures = Mutex([String]())
+                let store = MetadataStore(file: service.store.file) { text in failures.withLock { $0.append(text) } }
+                let requests = PullRequestStore(github: service.github, store: store)
+                requests.recordPush(in: tree, tips: ["feature": "fresh-head"])
+                #expect(failures.withLock { $0.count == 1 && $0[0].contains("Git push succeeded") })
+                try FileManager.default.removeItem(atPath: service.store.file)
+            } else {
+                service.pullRequests.recordPush(in: tree, tips: ["feature": "fresh-head"])
+            }
+            #expect(service.pullRequests.pushedTip(for: tree) == "fresh-head")
             let repaints = Mutex(0)
             try await service.resolveMarkedReviews(
                 repositoryPath: path, branches: ["feature"], number: nil, confirmingPush: true,
-            ) {
-                repaints.withLock { $0 += 1 }
-            }
+            ) { repaints.withLock { $0 += 1 } }
             #expect(repaints.withLock { $0 } == 1)
         } else {
             await service.autofixCoordinator.refresh(store: service.store, driver: service.automationDriver(groups: []))
@@ -198,7 +213,7 @@ private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
         _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
     ) async throws -> ProcessResult {
         if arguments.contains("feature@{upstream}") {
-            return ProcessResult(status: 0, standardOutput: "fresh-head", standardError: "")
+            Issue.record("An in-app push already recorded the published head")
         }
         if arguments.contains(where: { $0.contains("nodes(ids:") }) {
             threadReads.withLock { $0.append(arguments.filter { $0.hasPrefix("ids[]=") }) }

@@ -62,6 +62,33 @@ extension PullRequestsModelTests {
     }
 
     @Test
+    func `another pane sees the pushed tip before any refresh and a stale read cannot undo it`() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        defer { try? FileManager.default.removeItem(atPath: file) }
+        let items = [item(branch: "feature", ahead: 1)]
+        let model = makeModel(items: items, metadataFile: file)
+        let other = makeModel(items: items, metadataFile: file)
+        let worktree = try #require(model.listedWorktree)
+        await model.reload()
+        await other.reload()
+        #expect(other.canPush)
+        model.fetchTipCommit = { _ in Issue.record("Read the local branch after pushing"); return nil }
+        #expect(await model.push())
+        #expect(other.pushDoneTitle == "Pushed")
+        #expect(other.canPush == false)
+        #expect(other.isFullyPushed)
+
+        let previous = other.pullRequests.currentPush(for: worktree)
+        model.pullRequests.recordPush(in: worktree, tips: ["feature": "tip"])
+        other.pullRequests.reconcile(worktree, tip: "older", previouslyPushed: previous)
+        #expect(model.pullRequests.pushedTip(for: worktree) == "tip")
+        other.fetchTipCommit = { _ in "amended" }
+        await other.reload()
+        #expect(model.canPush)
+        #expect(model.pushDoneTitle == nil)
+    }
+
+    @Test
     func `a count gathered before the push cannot unpush the branch`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         await model.reload()

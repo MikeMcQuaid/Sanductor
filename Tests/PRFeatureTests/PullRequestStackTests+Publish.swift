@@ -77,6 +77,7 @@ extension PullRequestStackTests {
         model.stacking.push = { worktree in
             #expect(worktree.branch == "lower")
             actions.withLock { $0.append("push") }
+            model.pullRequests.recordPush(in: worktree, tips: ["lower": "tip"])
             return ["lower"]
         }
         await model.reload()

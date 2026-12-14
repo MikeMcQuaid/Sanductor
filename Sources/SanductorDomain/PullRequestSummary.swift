@@ -331,7 +331,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
 
     /// A push clears the previous head's results and marks known checks
     /// pending until GitHub reports the new head.
-    public func awaitingChecks(at push: Date = Date()) -> Self {
+    public func awaitingChecks(at push: Date = Date(), head: String? = nil) -> Self {
         var pending = Self(
             number: number,
             title: title,
@@ -352,7 +352,7 @@ public struct PullRequestSummary: ReferencedItem, Hashable, Sendable, Codable {
             closedAt: closedAt,
             updatedAt: updatedAt,
             stateChangedAt: stateChangedAt,
-            headCommit: headCommit,
+            headCommit: head ?? headCommit,
             awaitsCopilotReview: awaitsCopilotReview,
             requestedReviewers: requestedReviewers,
             copilotReviewedAt: copilotReviewedAt,

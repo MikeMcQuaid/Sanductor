@@ -15,7 +15,7 @@ struct SSHAuthenticationResultTests {
     @Test(.timeLimit(.minutes(1)), arguments: Outcome.allCases)
     func `closing SSH completes authentication without replacing earlier results`(outcome: Outcome) async throws {
         let loop = MultiThreadedEventLoopGroup.singleton.next()
-        let server = try await ServerBootstrap(group: loop).bind(host: "127.0.0.1", port: 0).get()
+        let server = try await ServerBootstrap(group: loop).bind(host: "127.0.0.1", port: 0).checkedValue()
         defer { server.close(promise: nil) }
         let authenticated = loop.makePromise(of: Void.self)
         let key = Curve25519.Signing.PrivateKey().rawRepresentation
@@ -34,7 +34,7 @@ struct SSHAuthenticationResultTests {
                 }
             }
             .connect(host: "127.0.0.1", port: #require(server.localAddress?.port))
-            .get()
+            .checkedValue()
         defer { client.close(promise: nil) }
         try await loop.submit {
             switch outcome {
@@ -49,9 +49,9 @@ struct SSHAuthenticationResultTests {
             }
             client.close(promise: nil)
         }
-        .get()
-        try await client.closeFuture.get()
-        let result = try await loop.submit { authenticated.futureResult.assumeIsolated().result }.get()
+        .checkedValue()
+        try await client.closeFuture.checkedValue()
+        let result = try await loop.submit { authenticated.futureResult.assumeIsolated().result }.checkedValue()
         // Settle an unfinished promise after recording the result, so a regression cannot hang the test.
         if result == nil {
             authenticated.fail(RemoteError("Test cleanup"))

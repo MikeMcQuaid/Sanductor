@@ -27,7 +27,7 @@ extension SessionNavigationTests {
         #expect(fixture.model.sidebarStatus(for: checkout).rawValue == "Default branch")
         #expect(fixture.model.sidebarStatus(for: worktree).rawValue == "Worktree")
         #expect(fixture.model.statusGroups.map(\.status.rawValue) == ["Worktree", "Blocked", "Default branch"])
-        fixture.model.pullRequests.markChecksPending(repositoryPath: fixture.repository.path, branches: [defaultBranch])
+        fixture.model.pullRequests.recordPush(in: checkout.worktree, tips: [defaultBranch: "new"])
         #expect(fixture.model.sidebarStatus(for: checkout) == .defaultBranch)
         fixture.model.groups[0].items[0] = checkout.renamed(branch: "feature")
         #expect(fixture.model.statusGroups.map(\.status.rawValue) == ["Worktree", "Branch", "Blocked"])
@@ -68,9 +68,9 @@ extension SessionNavigationTests {
         fixture.model.groups[0].items = items
         #expect(fixture.model.statusGroups.first?.status == .needsPush)
         for item in items {
-            fixture.model.pullRequests.markChecksPending(
-                repositoryPath: fixture.repository.path, branches: [item.worktree.branch],
-            )
+            fixture.model.service.pullRequestReads.recordPush(in: item.worktree, tips: [item.worktree.branch: "new"])
+            #expect(fixture.model.publishedItem(item).aheadOfUpstream == 0)
+            #expect(fixture.model.publishedItem(item).behindUpstream == 0)
         }
         #expect(fixture.model.statusGroups.first?.status == .done)
         #expect(fixture.model.statusGroups.first?.items.map(\.id) == items.reversed().map(\.id))

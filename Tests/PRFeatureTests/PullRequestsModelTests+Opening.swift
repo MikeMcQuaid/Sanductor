@@ -18,7 +18,8 @@ extension PullRequestsModelTests {
             signed = true
             return "origin/main"
         }
-        model.performPush = { _ in
+        model.performPush = { worktree in
+            model.pullRequests.recordPush(in: worktree, tips: [worktree.branch: "tip"])
             #expect(model.isOpening)
             actions.append("push")
             return .origin
@@ -43,6 +44,8 @@ extension PullRequestsModelTests {
         #expect(await model.createPullRequest())
         #expect(actions == (need == .nothing ? ["push", "open"] : ["prepare", "push", "open"]))
         #expect(model.isOpening == false)
+        model.repaintFromCache()
+        #expect(model.canPinDescription)
     }
 
     @Test(arguments: ["prepare", "push", "unsigned"], [false, true])
@@ -148,6 +151,7 @@ extension PullRequestsModelTests {
         model.stacking.push = { worktree in
             #expect(worktree.branch == "lower")
             actions.append("push")
+            model.pullRequests.recordPush(in: worktree, tips: ["lower": "tip"])
             return ["lower"]
         }
         model.performCreate = { worktree, _, _, _, _ in

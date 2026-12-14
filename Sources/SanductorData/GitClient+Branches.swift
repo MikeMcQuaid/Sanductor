@@ -109,11 +109,15 @@ public extension GitClient {
         return output.split(separator: "\n").allSatisfy { Self.signedStates.contains(String($0)) }
     }
 
+    /// The accepted commit and any old tip left in its remote-tracking ref.
+    typealias PushHandler = @Sendable (_ commit: String, _ staleTrackingHead: String?) -> Void
+
     /// Integrates remote work and pushes with a lease pinned before any rebase.
     func push(
         worktreePath: String,
         branch: String,
         remote: String = "origin",
+        onPushed: PushHandler? = nil,
         expectedTip: String? = nil,
         sourceCommit: String? = nil,
         parent: (branch: String, previousTip: String)? = nil,
@@ -121,7 +125,7 @@ public extension GitClient {
     ) async throws {
         try await withRemoteOperation(worktreePath: worktreePath) {
             if expectedTip == nil, parent == nil, sourceCommit == nil,
-               try await pushKnownTip(branch: branch, remote: remote, worktreePath: worktreePath)
+               try await pushKnownTip(branch: branch, remote: remote, worktreePath: worktreePath, onPushed: onPushed)
             {
                 return
             }
@@ -141,7 +145,11 @@ public extension GitClient {
                 parent, branch: branch, worktreePath: worktreePath, busyWorktrees: busyWorktrees,
             )
             try await sendBranch(
-                branch, sourceCommit: sourceCommit, remote: remote, lease: tip, worktreePath: worktreePath,
+                branch,
+                sourceCommit: sourceCommit,
+                destination: (remote, tip),
+                worktreePath: worktreePath,
+                onPushed: onPushed,
             )
         }
     }

@@ -48,7 +48,6 @@ extension PullRequestsModelTests {
     @Test
     func `a push paints the pull request's checks pending at once`() async {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
-        await model.reload()
         let green = PullRequestSummary(
             number: 7,
             title: "Work",
@@ -63,20 +62,23 @@ extension PullRequestsModelTests {
             headCommit: "old",
         )
         model.pullRequests.rememberBranchSummary(green, repositoryPath: model.repository.path, branch: "feature")
-        model.summaries = [green]
-        model.selected = green
         // GitHub takes a minute to see the commits, and a listing
         // fetched inside it still says what the old run did.
         model.fetchList = { _, _ in [green] }
+        await model.reload()
 
         // The row and the pane say pending now, and go on saying it
-        // through the reload the push triggers.
+        // through a stale reload.
         #expect(await model.push())
         #expect(model.selected?.checks == "PENDING")
         #expect(model.selected?.hasFailingChecks == false)
         #expect(model.summaries.first?.checks == "PENDING")
 
-        // GitHub has caught up: another head, and its verdict holds.
+        await model.reload(keepingSelection: true)
+        #expect(model.selected?.headCommit == "tip")
+        #expect(model.selected?.checks == "PENDING")
+
+        // GitHub has caught up with the exact commit sent.
         let caughtUp = PullRequestSummary(
             number: 7,
             title: "Work",
@@ -87,7 +89,7 @@ extension PullRequestsModelTests {
             checks: "SUCCESS",
             baseBranch: "main",
             state: "OPEN",
-            headCommit: "new",
+            headCommit: "tip",
         )
         model.fetchList = { _, _ in [caughtUp] }
         model.pullRequests.invalidateListings(repositoryPath: model.repository.path)

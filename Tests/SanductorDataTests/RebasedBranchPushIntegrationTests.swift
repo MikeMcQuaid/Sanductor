@@ -6,6 +6,134 @@ import Testing
 // MARK: - RebasedBranchPushIntegrationTests
 
 struct RebasedBranchPushIntegrationTests {
+    @Test(arguments: [(false, false), (true, false), (false, true)])
+    func `tracking settles before recording a push even if config is locked`(narrow: Bool, locked: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let origin = world.root + "/origin.git"
+        try await TestSupport.runGit(["clone", "--bare", path, origin], in: path)
+        try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        if narrow {
+            try await TestSupport.runGit(["remote", "set-branches", "origin", "main"], in: path)
+        }
+        try await TestSupport.runGit(["fetch", "origin"], in: path)
+        try await TestSupport.runGit(["checkout", "-b", "feature", "--track", "origin/main"], in: path)
+        try await TestSupport.runGit(["config", "branch.autoSetupRebase", narrow ? "remote" : "always"], in: path)
+        try await BranchStackIntegrationTests.commit("update", in: path)
+        let sent = try #require(await world.service.git.tip(of: "feature", worktreePath: path))
+        try await TestSupport.runGit(["branch", sent, "main"], in: path)
+        let worktree = StackedSessionIntegrationTests.worktree("feature", at: path, in: world.repository)
+        let store = world.service.pullRequests
+        if locked {
+            try "".write(toFile: path + "/.git/config.lock", atomically: false, encoding: .utf8)
+        }
+        do {
+            try await world.service.git.push(
+                worktreePath: path,
+                branch: "feature",
+                onPushed: { commit, stale in
+                    #expect(stale == nil)
+                    let config = try? String(contentsOfFile: path + "/.git/config", encoding: .utf8)
+                    #expect(config?.contains("merge = refs/heads/feature") == !locked)
+                    store.recordPush(in: worktree, tips: ["feature": commit])
+                },
+                expectedTip: nil,
+            )
+            #expect(locked == false)
+        } catch is CommandError where locked {
+            // Tracking failed after the push landed.
+        }
+        let tip = try #require(await world.service.git.tip(of: "feature", worktreePath: origin))
+        #expect(tip == sent)
+        #expect(store.pushedTip(for: worktree) == tip)
+        if locked == false {
+            let rebase = try await TestSupport.runGit(["config", "--get", "branch.feature.rebase"], in: path)
+            #expect(rebase.standardOutput == "true\n")
+        }
+        #expect(await world.service.git.branchRemote(worktreePath: path, branch: "feature") == "origin")
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func `a stale tracking ref cannot supersede a push until it moves`(stacked: Bool, narrow: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let service = world.service
+        let path = world.repository.path
+        let origin = world.root + "/origin.git"
+        let lower = StackedSessionIntegrationTests.worktree("lower", at: path, in: world.repository)
+        try await BranchStackIntegrationTests.signable(path)
+        try await TestSupport.runGit(["clone", "--bare", path, origin], in: path)
+        try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        try await TestSupport.runGit(["fetch", "origin"], in: path)
+        try await TestSupport.runGit(["remote", "set-head", "origin", "main"], in: path)
+        try await TestSupport.runGit(["checkout", "-b", "lower"], in: path)
+        try await BranchStackIntegrationTests.signedCommit("original", in: path)
+        try await TestSupport.runGit(["push", "--set-upstream", "origin", "lower"], in: path)
+        let original = try #require(await service.git.tip(of: "lower", worktreePath: path))
+        if narrow {
+            try await TestSupport.runGit(["remote", "set-branches", "origin", "main"], in: path)
+        }
+        try await BranchStackIntegrationTests.signedCommit("update", in: path)
+        let sent = try #require(await service.git.tip(of: "lower", worktreePath: path))
+        if stacked {
+            try await TestSupport.runGit(["checkout", "-b", "upper"], in: path)
+            try await BranchStackIntegrationTests.signedCommit("top", in: path)
+            let upper = StackedSessionIntegrationTests.worktree("upper", at: path, in: world.repository)
+            #expect(try await service.pushStack(worktree: upper) == ["lower", "upper"])
+        } else {
+            #expect(try await service.push(worktree: lower) == .origin)
+        }
+        #expect(await service.git.tip(of: "lower", worktreePath: origin) == sent)
+        if narrow {
+            try await TestSupport.runGit(["fetch", "origin"], in: path)
+            let stale = await service.git.branchFacts(repositoryPath: path, baseRef: nil)
+            #expect(stale["origin/lower"]?.tip == original)
+            service.pullRequests.reconcile(repositoryPath: path, facts: stale, previous: service.store.load())
+            #expect(service.pullRequests.pushedTip(for: lower) == sent)
+            #expect(service.pullRequests.pendingHead(for: lower) == sent)
+            try await TestSupport.runGit(["remote", "set-branches", "--add", "origin", "lower"], in: path)
+            try await TestSupport.runGit(["fetch", "origin"], in: path)
+            let current = await service.git.branchFacts(repositoryPath: path, baseRef: nil)
+            service.pullRequests.reconcile(repositoryPath: path, facts: current, previous: service.store.load())
+        }
+        try await TestSupport.runGit(["update-ref", "refs/heads/lower", original, sent], in: origin)
+        try await TestSupport.runGit(["fetch", "origin"], in: path)
+        let reset = await service.git.branchFacts(repositoryPath: path, baseRef: nil)
+        service.pullRequests.reconcile(repositoryPath: path, facts: reset, previous: service.store.load())
+        #expect(service.pullRequests.pushedTip(for: lower) == nil)
+        #expect(service.pullRequests.pendingHead(for: lower) == original)
+    }
+
+    @Test
+    func `only an accepted overwrite consumes its lease even when tracking fails`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let origin = world.root + "/origin.git"
+        let service = world.service
+        try await BranchStackIntegrationTests.signable(path)
+        try await TestSupport.runGit(["clone", "--bare", path, origin], in: path)
+        try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        try await TestSupport.runGit(["checkout", "-b", "feature"], in: path)
+        try await TestSupport.runGit(["push", "origin", "feature"], in: path)
+        let original = try #require(await service.git.tip(of: "feature", worktreePath: path))
+        try await BranchStackIntegrationTests.signedCommit("rewrite", in: path)
+        let tree = StackedSessionIntegrationTests.worktree("feature", at: path, in: world.repository)
+        service.overwriteTips.remember("", worktreePath: path, branch: "feature")
+        await #expect(throws: CommandError.self) { try await service.push(worktree: tree) }
+        #expect(service.overwriteTips.tip(worktreePath: path, branch: "feature")?.isEmpty == true)
+        service.overwriteTips.remember(original, worktreePath: path, branch: "feature")
+        try "".write(toFile: path + "/.git/config.lock", atomically: false, encoding: .utf8)
+        await #expect(throws: CommandError.self) { try await service.push(worktree: tree) }
+        let published = try #require(await service.git.tip(of: "feature", worktreePath: origin))
+        #expect(service.pullRequests.pushedTip(for: tree) == published)
+        #expect(service.overwriteTips.tip(worktreePath: path, branch: "feature") == nil)
+        try FileManager.default.removeItem(atPath: path + "/.git/config.lock")
+        try await BranchStackIntegrationTests.signedCommit("next", in: path)
+        #expect(try await service.push(worktree: tree) == .origin)
+    }
+
     @Test
     @MainActor
     func `a slow push allows local reads and a push in another repository`() async throws {
@@ -19,12 +147,15 @@ struct RebasedBranchPushIntegrationTests {
             try await TestSupport.runGit(["remote", "add", "origin", path + ".git"], in: path)
         }
         let git = GitClient(runner: DelayedPushRunner(path: first))
+        let original = try #require(await git.tip(of: "main", worktreePath: first))
         async let push: Void = git.push(worktreePath: first, branch: "main")
         try #require(await TestSupport.poll { FileManager.default.fileExists(atPath: first + "/waiting") })
         #expect(await git.localState(worktreePath: first).isDirty)
+        try await TestSupport.runGit(["commit", "--allow-empty", "-m", "Local change"], in: first)
         try await git.push(worktreePath: second, branch: "main")
         try "".write(toFile: first + "/release", atomically: false, encoding: .utf8)
         try await push
+        #expect(await git.tip(of: "main", worktreePath: first + ".git") == original)
     }
 
     @Test
