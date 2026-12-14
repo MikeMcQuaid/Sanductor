@@ -117,6 +117,7 @@ private struct GeneralSettingsPane: View {
             }
             signingSection
             externalAppsSection
+            agentOutputSection
             conversationsSection
         }
         .formStyle(.grouped)
@@ -145,11 +146,24 @@ private struct GeneralSettingsPane: View {
 
     @AppStorage(AppSettings.newestCommentsFirstKey)
     private var newestCommentsFirst = true
+    @AppStorage(AppSettings.opensDetectedFileLinksKey)
+    private var opensDetectedFileLinks = false
 
     private var conversationsSection: some View {
         Section("Pull request conversations") {
             Toggle("Show newest comments first", isOn: $newestCommentsFirst)
             Text("Off, a pull request's comments and reviews read oldest first; its description stays on top.")
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var agentOutputSection: some View {
+        Section("Agent output") {
+            Toggle("Open plain file paths on click", isOn: $opensDetectedFileLinks)
+            Text("Agents usually print paths without a link. On, clicking a path or file:// URL in agent output "
+                + "previews it in Quick Look and Cmd-click opens it in its default app; off, it stays selectable "
+                + "text only.")
                 .interfaceFont(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -22,6 +22,10 @@ public enum AppSettings {
     /// off is oldest first.
     public static let newestCommentsFirstKey = "newestCommentsFirst"
 
+    /// Whether a click on a plain-text file path SwiftTerm detected in
+    /// agent output opens it like a hyperlinked one; off by default.
+    public static let opensDetectedFileLinksKey = "opensDetectedFileLinks"
+
     /// The poll cadence's storage key, in seconds.
     public static let pollIntervalKey = "pollIntervalSeconds"
 

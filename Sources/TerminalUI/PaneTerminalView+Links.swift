@@ -1,3 +1,4 @@
+import SanductorData
 import SwiftTerm
 import SwiftUI
 
@@ -5,7 +6,12 @@ import SwiftUI
 
 public enum AgentOutputLink: Equatable {
     case destination(URL, openExternally: Bool)
-    case label(String, openExternally: Bool)
+    /// An underlined label; `detected` is the plain-text path under
+    /// it, opened when the transcript names no destination.
+    case label(String, openExternally: Bool, detected: URL? = nil)
+    /// A plain-text path SwiftTerm found, previewed even inside the
+    /// worktree.
+    case detected(URL, openExternally: Bool)
 }
 
 public extension EnvironmentValues {
@@ -14,6 +20,35 @@ public extension EnvironmentValues {
 }
 
 extension PaneTerminalView {
+    /// Notes a plain-text path SwiftTerm detected, when Settings opts
+    /// in; `mouseUp` opens it unless an underlined label claims the click.
+    func noteDetectedLink(_ text: String) {
+        if UserDefaults.standard.bool(forKey: AppSettings.opensDetectedFileLinksKey) {
+            detectedLink = Self.detectedFileURL(text)
+        }
+    }
+
+    /// A `file://` URL or path SwiftTerm found in plain text, shaped
+    /// for `agentFileDestination`: a relative path such as
+    /// `main.swift:12` would otherwise parse as a URL scheme.
+    static func detectedFileURL(_ text: String) -> URL? {
+        if text.lowercased().hasPrefix("file:") {
+            return URL(string: text)
+        }
+        // A scheme-shaped prefix is a URL (`tel:123`, `mailto:a/b`)
+        // unless it is a file name followed by a line and column.
+        if let colon = text.firstIndex(of: ":"),
+           text[..<colon].wholeMatch(of: /[A-Za-z][A-Za-z0-9+.-]*/) != nil,
+           text[..<colon].contains(".") == false
+           || text[text.index(after: colon)...].wholeMatch(of: /[0-9]+(?::[0-9]+)?/) == nil
+        {
+            return nil
+        }
+
+        let path = text.hasPrefix("/") ? text : "./" + text
+        return path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed).flatMap(URL.init(string:))
+    }
+
     /// Match SwiftTerm's drag threshold, including a drag into the next cell.
     func isClick(_ event: NSEvent, from press: NSEvent) -> Bool {
         let start = convert(press.locationInWindow, from: nil)

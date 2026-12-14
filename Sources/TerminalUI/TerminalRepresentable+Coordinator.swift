@@ -222,7 +222,8 @@ extension TerminalRepresentable {
             // Directories are not surfaced.
         }
 
-        /// SwiftTerm also detects bare paths. Leave those to text selection.
+        /// SwiftTerm also detects bare paths, left to text selection
+        /// unless Settings opts in to opening them.
         func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
             let pane = source as? PaneTerminalView
             if request.isExplicit {
@@ -236,6 +237,8 @@ extension TerminalRepresentable {
             }
             if LinkOpener.openWeb(request.link, inExternalBrowser: pane?.commandClick == true) {
                 pane?.activatedLink = true
+            } else if request.isExplicit == false {
+                pane?.noteDetectedLink(request.link)
             }
         }
 

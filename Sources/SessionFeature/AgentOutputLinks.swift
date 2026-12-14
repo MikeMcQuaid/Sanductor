@@ -80,18 +80,17 @@ private struct AgentOutputLinks: ViewModifier {
         }
         let url: URL
         let openExternally: Bool
+        let editsWorktreeFiles: Bool
         switch requested {
         case let .destination(destination, external):
-            url = destination
-            openExternally = external
+            (url, openExternally, editsWorktreeFiles) = (destination, external, true)
 
-        case let .label(label, external):
-            guard let transcript = await service.liveTranscript(agent: agent, in: path),
-                  let destination = await service.linkDestination(
-                      label: label, transcript: URL(filePath: transcript.path),
-                  ),
-                  isCurrent
-            else {
+        case let .detected(destination, external):
+            (url, openExternally, editsWorktreeFiles) = (destination, external, false)
+
+        case let .label(label, external, detected):
+            let found = await transcriptDestination(of: label)
+            guard isCurrent, let destination = found ?? detected else {
                 return
             }
 
@@ -101,12 +100,15 @@ private struct AgentOutputLinks: ViewModifier {
                 }
                 return
             }
-            url = destination
-            openExternally = external
+            (url, openExternally, editsWorktreeFiles) = (destination, external, found != nil)
         }
         do {
             let destination = try await service.agentFileDestination(
-                url, in: path, relativeTo: relativeTo, openExternally: openExternally,
+                url,
+                in: path,
+                relativeTo: relativeTo,
+                openExternally: openExternally,
+                editsWorktreeFiles: editsWorktreeFiles,
             )
             show(destination, isCurrent: isCurrent)
         } catch {
@@ -114,6 +116,14 @@ private struct AgentOutputLinks: ViewModifier {
                 ErrorLog.shared.report(error.localizedDescription)
             }
         }
+    }
+
+    private func transcriptDestination(of label: String) async -> URL? {
+        guard let transcript = await service.liveTranscript(agent: agent, in: path) else {
+            return nil
+        }
+
+        return await service.linkDestination(label: label, transcript: URL(filePath: transcript.path))
     }
 
     private func show(_ destination: AgentFileDestination, isCurrent: Bool) {

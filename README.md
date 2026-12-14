@@ -66,7 +66,7 @@ Upgrading from the former app preserves settings and conversations; keep old ses
 
 Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
-- **General**: Review host settings, apps, signing and PR comment order.
+- **General**: Set host settings, apps, signing, PR comments and paths.
 - **Work hours**: Hide work after hours and pause its jobs while away.
 - **Prompts**: Edit prompts, see scheduled models and back up to iCloud.
 - **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.
