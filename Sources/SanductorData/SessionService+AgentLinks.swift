@@ -55,10 +55,15 @@ public extension SessionService {
         return URL(string: destination)
     }
 
-    /// Resolves an untrusted local link before opening it.
+    /// Resolves an untrusted local link before opening it. Without
+    /// `editsWorktreeFiles`, a plain click previews worktree files too.
     @concurrent
     func agentFileDestination(
-        _ link: URL, in worktreePath: String, relativeTo directory: String? = nil, openExternally: Bool = false,
+        _ link: URL,
+        in worktreePath: String,
+        relativeTo directory: String? = nil,
+        openExternally: Bool = false,
+        editsWorktreeFiles: Bool = true,
     ) async throws -> AgentFileDestination {
         guard link.scheme == nil || link.isFileURL, (link.host ?? "").isEmpty || link.host == "localhost",
               link.query == nil, link.path.isEmpty == false, link.path.utf8.contains(0) == false
@@ -86,7 +91,7 @@ public extension SessionService {
 
         let root = try SandboxFile.canonicalURL(at: worktreePath).path + "/"
         return try SandboxFile.inParent(of: file) { parent in
-            if openExternally || file.path.hasPrefix(root) {
+            if openExternally || editsWorktreeFiles && file.path.hasPrefix(root) {
                 guard let destination: AgentFileDestination = try SandboxFile.withRegularFile(
                     file.lastPathComponent,
                     byteLimit: WorkspaceEditorFile.byteLimit,

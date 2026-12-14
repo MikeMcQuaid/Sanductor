@@ -652,7 +652,17 @@ for runnable content before handing the document to Launch Services.
 Images display in the editor without entering a text buffer. The editor
 checks the worktree boundary again on read and save. All routes resolve
 symlinks and accept regular files up to 64 MiB. Dragging selects text
-and bare file paths remain selectable.
+and bare file paths remain selectable. SwiftTerm also detects plain-text
+paths and `file://` URLs; by default those are left to selection, since
+agents print them without a hyperlink and a guessed path can be wrong.
+Settings → General can opt in: a detected path is resolved against the
+worktree with every check above, then a plain click previews it in Quick
+Look, even inside the worktree, and Cmd-click opens it in its default
+app. The pane only notes the path while SwiftTerm handles the click;
+an underlined label under it still asks the transcript first and falls
+back to the path. A scheme-shaped prefix makes a detected link a URL
+(`tel:123`, `mailto:a/b`), web or ignored, unless it is a file name
+with an extension followed by a line and column (`main.swift:12`).
 The iPhone opens web links in its browser.
 
 ### The AgentRunner seam

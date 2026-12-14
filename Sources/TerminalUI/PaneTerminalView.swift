@@ -47,6 +47,7 @@ final class PaneTerminalView: TerminalView {
 
     var agentOutputLink: Binding<AgentOutputLink?>?
     var activatedLink = false
+    var detectedLink: URL?
     var commandClick = false
 
     /// Reads the newest reply's Markdown, for agent panes: the
@@ -107,15 +108,19 @@ final class PaneTerminalView: TerminalView {
     override func mouseUp(with event: NSEvent) {
         defer { selectionPress = nil }
         activatedLink = false
+        detectedLink = nil
         commandClick = event.modifierFlags.contains(.command)
         super.mouseUp(with: event)
         if selectionActive {
             onNativeSelection?()
         } else if activatedLink == false, event.clickCount == 1,
-                  let press = selectionPress, isClick(event, from: press),
-                  let agentOutputLink, let label = underlinedLabel(at: convert(event.locationInWindow, from: nil))
+                  let press = selectionPress, isClick(event, from: press), let agentOutputLink
         {
-            agentOutputLink.wrappedValue = .label(label, openExternally: commandClick)
+            if let label = underlinedLabel(at: convert(event.locationInWindow, from: nil)) {
+                agentOutputLink.wrappedValue = .label(label, openExternally: commandClick, detected: detectedLink)
+            } else if let detectedLink {
+                agentOutputLink.wrappedValue = .detected(detectedLink, openExternally: commandClick)
+            }
         }
     }
 

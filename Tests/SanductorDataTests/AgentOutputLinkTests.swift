@@ -77,6 +77,18 @@ struct AgentOutputLinkTests {
         let numbered = URL(filePath: image.path + ":9:3")
         #expect(try await world.service.agentFileDestination(numbered, in: world.repository.path)
             == .editor(file: image.lastPathComponent, line: 9))
+        let detected = try #require(URL(string: "./four%20poses.jpg:7"))
+        #expect(try await world.service.agentFileDestination(detected, in: world.repository.path)
+            == .editor(file: image.lastPathComponent, line: 7))
+        guard case let .preview(preview) = try await world.service.agentFileDestination(
+            detected, in: world.repository.path, editsWorktreeFiles: false,
+        ) else {
+            Issue.record("A detected worktree file should preview")
+            return
+        }
+
+        #expect(preview.lastPathComponent == image.lastPathComponent)
+        try? FileManager.default.removeItem(at: preview.deletingLastPathComponent())
         try (record + "\n" + record.replacing("four%20poses.jpg", with: "other.jpg"))
             .write(to: transcript, atomically: true, encoding: .utf8)
         #expect(await world.service.linkDestination(label: label, transcript: transcript) == nil)
