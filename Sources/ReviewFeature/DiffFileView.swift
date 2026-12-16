@@ -102,51 +102,6 @@ struct DiffFileView: View {
         return String(repeating: " ", count: max(0, numberWidth - text.count)) + text
     }
 
-    /// One line's text: a whitespace tint covers tabs and the
-    /// trailing whitespace run, so whitespace-only changes stay
-    /// reviewable while copies remain character-exact (a background
-    /// rather than the substitute glyphs the editor uses).
-    func lineText(_ line: DiffLine) -> AttributedString {
-        let base: Color? =
-            switch line.kind {
-            case .addition:
-                Color.green.opacity(Self.changeOpacity)
-
-            case .deletion:
-                Color.red.opacity(Self.changeOpacity)
-
-            case .context:
-                nil
-            }
-        let trailingStart = line.content.count
-            - line.content.reversed().prefix { $0 == " " || $0 == "\t" }.count
-        var content = AttributedString()
-        var offset = 0
-        for token in CodeHighlighter.tokens(for: line.content, language: language) {
-            for run in Self.whitespaceRuns(of: token.text, from: offset, trailingStart: trailingStart) {
-                var piece = AttributedString(run.text)
-                // Both scopes: Text reads the SwiftUI attributes and
-                // the selectable hunk's conversion keeps only the
-                // AppKit ones.
-                piece.foregroundColor = HighlightedLine.colour(for: token.kind)
-                piece.appKit.foregroundColor = NSColor(HighlightedLine.colour(for: token.kind))
-                let background = run.isMarked ? CodeStyle.whitespaceColour : base
-                piece.backgroundColor = background
-                piece.appKit.backgroundColor = background.map(NSColor.init)
-                content += piece
-            }
-            offset += token.text.count
-        }
-        Self.markFound(model.findRanges(in: line.content), of: line.content, in: &content)
-        if content.characters.isEmpty {
-            var blank = AttributedString(" ")
-            blank.backgroundColor = base
-            blank.appKit.backgroundColor = base.map(NSColor.init)
-            content = blank
-        }
-        return content
-    }
-
     /// Internal, since the selectable extension file colours its
     /// gutters from it too.
     func isSelected(hunkIndex: Int, lineIndex: Int) -> Bool {
@@ -159,9 +114,6 @@ struct DiffFileView: View {
     private static let collapsedPadding: CGFloat = 1
 
     private static let lineSpacing: CGFloat = 2
-
-    /// Enough to find a match at a glance without hiding the code.
-    private static let foundOpacity = 0.45
 
     private static let filePadding: CGFloat = 8
     private static let numberWidth = 4
@@ -301,48 +253,5 @@ struct DiffFileView: View {
             }
         }
         .hoverHelp("Copy this hunk's lines without their numbers or change markers")
-    }
-
-    /// Splits a token into runs, marked when a character is a tab or
-    /// sits in the line's trailing whitespace.
-    private static func whitespaceRuns(
-        of text: String,
-        from offset: Int,
-        trailingStart: Int,
-    ) -> [(text: String, isMarked: Bool)] {
-        var runs = [(text: String, isMarked: Bool)]()
-        for (position, character) in text.enumerated() {
-            let isWhitespace = character == " " || character == "\t"
-            let marked = character == "\t" || (isWhitespace && offset + position >= trailingStart)
-            if var last = runs.last, last.isMarked == marked {
-                last.text.append(character)
-                runs[runs.count - 1] = last
-            } else {
-                runs.append((String(character), marked))
-            }
-        }
-        return runs
-    }
-
-    /// Tints what the find bar is looking for, over whatever the
-    /// syntax and whitespace colouring already put there.
-    private static func markFound(
-        _ ranges: [Range<String.Index>],
-        of line: String,
-        in content: inout AttributedString,
-    ) {
-        let characters = content.characters
-        for range in ranges {
-            let start = line.distance(from: line.startIndex, to: range.lowerBound)
-            let length = line.distance(from: range.lowerBound, to: range.upperBound)
-            guard let from = characters.index(characters.startIndex, offsetBy: start, limitedBy: characters.endIndex),
-                  let upTo = characters.index(from, offsetBy: length, limitedBy: characters.endIndex)
-            else {
-                return
-            }
-
-            content[from ..< upTo].backgroundColor = .yellow.opacity(Self.foundOpacity)
-            content[from ..< upTo].appKit.backgroundColor = NSColor(Color.yellow.opacity(Self.foundOpacity))
-        }
     }
 }

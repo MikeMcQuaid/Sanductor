@@ -1552,10 +1552,13 @@ reads additional source files.
 
 1. `GitClient` explicitly requests rename detection, including untracked
    destinations in its private index; renamed files retain both paths,
-   including pure renames with no hunks. `DiffParser` turns
-   them into files, hunks and lines. Scope is the last commit (or
-   uncommitted changes when there are any), the unpushed commits, or
-   the whole branch against its merge base, remembered per worktree
+   including pure renames with no hunks. `DiffParser` splits Git's
+   output at each LF, keeping any preceding carriage return for
+   reverse patches. Treating CRLF as a single character hid file and
+   hunk headers and made the lazy list format many files as one.
+   Scope is the last commit (or uncommitted changes when present),
+   the unpushed commits or the whole branch against its merge base,
+   remembered per worktree
    (`ReviewModel+Scope`), whose base is the open pull request's, else
    the branch below in its stack, else the default branch. Unpushed
    is what pushing would change on the remote with the base's
@@ -1581,8 +1584,11 @@ reads additional source files.
    JSON, TypeScript and JavaScript, C, C++, Go, Rust, Java, PHP, HTML,
    CSS, regex, ERB), keyword lists for YAML, Markdown, Dockerfile, git's
    own editable files and keys-and-sections formats, and a generic pass
-   for any other text. Tokens, markdown blocks and attributed strings
-   are memoised by content.
+   for any other text. Each grammar loads on first use. Review applies
+   colours directly to UTF-16 ranges in AppKit. The token cache keys
+   on the exact bytes because equivalent Unicode strings can have
+   different offsets. Markdown blocks and attributed strings are
+   memoised by content.
 4. Rejecting lines builds a reverse patch with `PatchBuilder`, validates
    with `git apply --check -R`, applies with `git apply -R --index` and
    amends. Uncommitted changes skip the amend. Untracked files join

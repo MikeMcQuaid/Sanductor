@@ -45,6 +45,14 @@ struct CodeHighlighterTests {
     }
 
     @Test
+    func `cached tokens keep the original Unicode representation for TextKit offsets`() {
+        for line in ["cafe\u{301},42", "café,42"] {
+            let tokens = CodeHighlighter.tokens(for: line, language: .generic)
+            #expect(tokens.map(\.text).joined().utf16.elementsEqual(line.utf16))
+        }
+    }
+
+    @Test
     func `unknown languages come back plain`() {
         let tokens = CodeHighlighter.tokens(for: "plain words", language: nil)
         #expect(tokens == [SyntaxToken(kind: .plain, text: "plain words")])

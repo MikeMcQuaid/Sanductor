@@ -20,6 +20,19 @@ struct DiffParserTests {
     }
 
     @Test
+    func `CRLF lines keep their own file and hunk boundaries`() throws {
+        let diff = "diff --git a/a.csv b/a.csv\n--- a/a.csv\n+++ b/a.csv\n"
+            + "@@ -1 +1 @@\n-old\r\n+new\r\n@@ -9 +9 @@\n context\r\n"
+            + "diff --git a/b.csv b/b.csv\n--- a/b.csv\n+++ b/b.csv\n@@ -1 +1 @@\n-before\n+after\r\n"
+        let files = DiffParser.parse(diff)
+        #expect(files.map(\.path) == ["a.csv", "b.csv"])
+        let file = try #require(files.first)
+        #expect(file.hunks.map(\.newStart) == [1, 9])
+        #expect(file.hunks.first?.lines.map(\.content) == ["old", "new"])
+        #expect(files.last?.hunks.first?.lines.map(\.content) == ["before", "after"])
+    }
+
+    @Test
     func `ignores headers and junk outside hunks`() {
         #expect(DiffParser.parse("not a diff at all\n").isEmpty)
     }
