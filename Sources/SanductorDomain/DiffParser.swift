@@ -36,7 +36,9 @@ public enum DiffParser {
             hunks = []
         }
 
-        for raw in diff.split(separator: "\n", omittingEmptySubsequences: false) {
+        // Git separates records at LF. Swift treats CRLF as one
+        // Character, which would swallow the next file's header.
+        for raw in diff.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(raw)
             if line.hasPrefix("diff --git ") {
                 closeFile()

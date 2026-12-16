@@ -56,22 +56,22 @@ public enum PatchBuilder {
             let selected = selection.contains(DiffSelection(hunkIndex: hunkIndex, lineIndex: lineIndex))
             switch (line.kind, selected) {
             case (.context, _):
-                body.append(" " + line.content)
+                body.append(" " + line.patchContent)
                 oldCount += 1
                 newCount += 1
 
             case (.addition, true):
-                body.append("+" + line.content)
+                body.append("+" + line.patchContent)
                 newCount += 1
                 selectedChanges += 1
 
             case (.addition, false):
-                body.append(" " + line.content)
+                body.append(" " + line.patchContent)
                 oldCount += 1
                 newCount += 1
 
             case (.deletion, true):
-                body.append("-" + line.content)
+                body.append("-" + line.patchContent)
                 oldCount += 1
                 selectedChanges += 1
 

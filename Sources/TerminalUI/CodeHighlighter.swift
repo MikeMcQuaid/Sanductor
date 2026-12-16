@@ -35,7 +35,8 @@ public enum CodeHighlighter {
             return [SyntaxToken(kind: .plain, text: line)]
         }
 
-        let key = String(describing: language) + "\u{0}" + line
+        // Equal Swift strings can have different UTF-16 offsets in TextKit.
+        let key = Data((String(describing: language) + "\u{0}" + line).utf8)
         if let cached = lineCache.withLock({ $0[key] }) {
             return cached
         }
@@ -91,7 +92,7 @@ public enum CodeHighlighter {
     ) -> [(range: NSRange, kind: SyntaxToken.Kind)]? {
         // swiftlint:enable discouraged_optional_collection
         guard text.isEmpty == false,
-              let configuration = configurations[language],
+              let configuration = configurations[language]?(),
               let query = configuration.queries[.highlights]
         else {
             return nil
@@ -123,13 +124,12 @@ public enum CodeHighlighter {
     /// Tokens by language and line, wiped wholesale when full: one
     /// diff or comment holds far fewer distinct lines than the cap,
     /// and wiping is simpler than an eviction order nothing needs.
-    private static let lineCache: Mutex<[String: [SyntaxToken]]> = .init([:])
+    private static let lineCache: Mutex<[Data: [SyntaxToken]]> = .init([:])
     private static let lineCacheCap = 8_192
 
-    /// Grammars are loaded once; a failed load leaves the language on
-    /// the fallback tokenizer.
-    private static let configurations: [SyntaxLanguage: LanguageConfiguration] = {
-        var loaded = [SyntaxLanguage: LanguageConfiguration]()
+    /// Load each grammar on demand. A CSV or Markdown diff needs none.
+    private static let configurations: [SyntaxLanguage: () -> LanguageConfiguration?] = {
+        var loaded = [SyntaxLanguage: () -> LanguageConfiguration?]()
         loaded[.swift] = unsafe configuration(tree_sitter_swift(), name: "Swift")
         loaded[.ruby] = unsafe configuration(tree_sitter_ruby(), name: "Ruby")
         loaded[.shell] = unsafe configuration(tree_sitter_bash(), name: "Bash")
@@ -194,11 +194,16 @@ public enum CodeHighlighter {
         return tokens
     }
 
+    private static func configuration(_ grammar: OpaquePointer, name: String) -> () -> LanguageConfiguration? {
+        lazy var result = unsafe loadConfiguration(grammar, name: name)
+        return { result }
+    }
+
     /// Loads a grammar and its bundled highlight queries. SwiftPM's
     /// command line builds lay resource bundles out flat while Xcode
     /// nests them under `Contents/Resources`, so both are tried
     /// before the library's own heuristics.
-    private static func configuration(_ grammar: OpaquePointer, name: String) -> LanguageConfiguration? {
+    private static func loadConfiguration(_ grammar: OpaquePointer, name: String) -> LanguageConfiguration? {
         let bundleName = "TreeSitter\(name)_TreeSitter\(name).bundle"
         for container in bundleContainers {
             let bundle = container.appendingPathComponent(bundleName)

@@ -80,7 +80,7 @@ extension DiffFileView {
                 entry,
                 selected: isSelected(hunkIndex: hunkIndex, lineIndex: lineIndex),
             ))
-            text.append(NSAttributedString(lineText(entry.line)))
+            text.append(lineText(entry.line))
         }
         let whole = NSRange(location: 0, length: text.length)
         text.addAttribute(.font, value: codeStyle.appKitFont, range: whole)
@@ -91,6 +91,49 @@ extension DiffFileView {
     }
 
     // MARK: Private
+
+    private static let foundOpacity = 0.45
+
+    /// Building a Swift attributed string token by token and converting
+    /// the whole line to AppKit stalled Review on wide CSVs.
+    private func lineText(_ line: DiffLine) -> NSAttributedString {
+        let text = NSMutableAttributedString(string: line.content.isEmpty ? " " : line.content)
+        let background = Self.background(for: line.kind, selected: false)
+        if background != .clear {
+            text.addAttribute(
+                .backgroundColor, value: NSColor(background), range: NSRange(location: 0, length: text.length),
+            )
+        }
+
+        var offset = 0
+        for token in CodeHighlighter.tokens(for: line.content, language: language) {
+            let range = NSRange(location: offset, length: token.text.utf16.count)
+            guard NSMaxRange(range) <= text.length else {
+                break
+            }
+
+            text.addAttribute(.foregroundColor, value: NSColor(HighlightedLine.colour(for: token.kind)), range: range)
+            offset += range.length
+        }
+
+        let whitespace = NSColor(CodeStyle.whitespaceColour)
+        for tab in line.content.ranges(of: "\t") {
+            text.addAttribute(.backgroundColor, value: whitespace, range: NSRange(tab, in: line.content))
+        }
+        let trailing = line.content.reversed().prefix { $0 == " " || $0 == "\t" }.count
+        if trailing > 0 {
+            let range = NSRange(location: text.length - trailing, length: trailing)
+            text.addAttribute(.backgroundColor, value: whitespace, range: range)
+        }
+        for match in model.findRanges(in: line.content) {
+            text.addAttribute(
+                .backgroundColor,
+                value: NSColor(Color.yellow.opacity(Self.foundOpacity)),
+                range: NSRange(match, in: line.content),
+            )
+        }
+        return text
+    }
 
     /// One line's gutter as drawn: the padded numbers, the change
     /// marker and the space keeping the code off it.

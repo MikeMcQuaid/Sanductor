@@ -7,7 +7,8 @@ public struct DiffLine: Hashable, Sendable {
     /// Creates a diff line.
     public init(kind: Kind, content: String) {
         self.kind = kind
-        self.content = content
+        hasCarriageReturn = content.hasSuffix("\r")
+        self.content = hasCarriageReturn ? String(content.dropLast()) : content
     }
 
     // MARK: Public
@@ -25,8 +26,23 @@ public struct DiffLine: Hashable, Sendable {
     /// The line's change kind.
     public let kind: Kind
 
-    /// The line's text without its `+`, `-` or space prefix.
+    /// The line's text without its change marker or line ending.
     public let content: String
+
+    // MARK: Internal
+
+    /// Git needs the original line ending when applying a reverse patch.
+    var patchContent: String {
+        if hasCarriageReturn {
+            content + "\r"
+        } else {
+            content
+        }
+    }
+
+    // MARK: Private
+
+    private let hasCarriageReturn: Bool
 }
 
 // MARK: - DiffHunk

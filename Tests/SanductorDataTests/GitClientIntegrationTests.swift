@@ -61,16 +61,16 @@ struct GitClientIntegrationTests {
         #expect(reattached.map(\.branch) == [branch])
     }
 
-    @Test
-    func `per-line rejection reverses only the selected change and amends`() async throws {
-        let root = try TestSupport.temporaryDirectory("reject")
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        let repoPath = root + "/repo"
+    @Test(arguments: ["\n", "\r\n"])
+    func `per-line rejection reverses only the selected change and amends`(ending: String) async throws {
+        let repoPath = try TestSupport.temporaryDirectory("reject")
+        defer { try? FileManager.default.removeItem(atPath: repoPath) }
+        let path = repoPath + "/f.txt"
         try await TestSupport.makeRepository(at: repoPath)
-        try "one\ntwo\nthree\nfour\n".write(toFile: repoPath + "/f.txt", atomically: true, encoding: .utf8)
+        try "one\(ending)two\(ending)three\(ending)four\(ending)".write(toFile: path, atomically: true, encoding: .utf8)
         try await TestSupport.runGit(["add", "-A"], in: repoPath)
         try await TestSupport.runGit(["commit", "-q", "-m", "Base"], in: repoPath)
-        try "one\nTHREE\nfour\n".write(toFile: repoPath + "/f.txt", atomically: true, encoding: .utf8)
+        try "one\(ending)THREE\(ending)four\(ending)".write(toFile: path, atomically: true, encoding: .utf8)
         try await TestSupport.runGit(["add", "-A"], in: repoPath)
         try await TestSupport.runGit(["commit", "-q", "-m", "Change"], in: repoPath)
 
@@ -85,8 +85,8 @@ struct GitClientIntegrationTests {
         try await git.applyReverse(patch: patch, worktreePath: repoPath)
         try await git.amend(worktreePath: repoPath, message: nil)
 
-        let content = try String(contentsOfFile: repoPath + "/f.txt", encoding: .utf8)
-        #expect(content == "one\ntwo\nTHREE\nfour\n")
+        let content = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(content == "one\(ending)two\(ending)THREE\(ending)four\(ending)")
         #expect(try await git.commitDiff(worktreePath: repoPath, commit: "HEAD").contains("-two") == false)
         #expect(await git.isDirty(worktreePath: repoPath) == false)
     }
