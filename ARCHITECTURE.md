@@ -2116,10 +2116,16 @@ steps.
   fetched tip so background fetches cannot weaken the lease. Push
   fetches its destination and rebases onto remote work never integrated
   locally; the branch's reflog distinguishes it from an amend's stale
-  twin. When an unknown remote tip lacks the local branch's current
-  parent, Push stops without rewriting either branch. The user must
-  integrate the remote changes or explicitly replace that history.
-  A stack uses its preceding branch as that parent.
+  twin. When an unknown remote tip lacks the local branch's parent
+  (the preceding branch in a stack), Push checks for a server-side
+  rebase. Each commit beyond the remote tip's merge base with the
+  default branch must match a distinct commit from the branch's last
+  push or local reflog by patch ID and full message. Git computes
+  stable patch IDs in batches, each commit against its own parent,
+  so even a reapplication after a revert can match. When available,
+  the last `update by push` in the remote-tracking reflog limits the
+  count to what was pushed. If any commits fail to match, Push names
+  them and stops without rewriting either branch.
   An automatic rebase conflict aborts and leaves the branch and
   remote unchanged. An explicit Rebase can still set a conflicting
   version aside (`OverwriteTips`), with Push leasing that exact tip.

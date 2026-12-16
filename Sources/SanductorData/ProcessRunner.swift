@@ -129,6 +129,15 @@ public protocol ProcessRunner: Sendable {
         environment: [String: String],
         outputLimit: Int?,
     ) async throws -> ProcessResult
+
+    /// Reads a file directly so binary input never passes through a Swift string.
+    func run(
+        _ arguments: [String],
+        workingDirectory: String?,
+        environment: [String: String],
+        outputLimit: Int?,
+        standardInput: URL?,
+    ) async throws -> ProcessResult
 }
 
 public extension ProcessRunner {
@@ -139,6 +148,23 @@ public extension ProcessRunner {
         environment: [String: String],
     ) async throws -> ProcessResult {
         try await run(arguments, workingDirectory: workingDirectory, environment: environment, outputLimit: nil)
+    }
+
+    /// Runners without file input must refuse a command that needs it.
+    func run(
+        _ arguments: [String],
+        workingDirectory: String?,
+        environment: [String: String],
+        outputLimit: Int?,
+        standardInput: URL?,
+    ) async throws -> ProcessResult {
+        guard standardInput == nil else {
+            throw POSIXError(.ENOTSUP)
+        }
+
+        return try await run(
+            arguments, workingDirectory: workingDirectory, environment: environment, outputLimit: outputLimit,
+        )
     }
 }
 
@@ -156,6 +182,18 @@ public struct FoundationProcessRunner: ProcessRunner {
 
     // MARK: Public
 
+    public func run(
+        _ arguments: [String], workingDirectory: String?, environment: [String: String], outputLimit: Int?,
+    ) async throws -> ProcessResult {
+        try await run(
+            arguments,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            outputLimit: outputLimit,
+            standardInput: nil,
+        )
+    }
+
     /// Runs the argv and captures its output. The exit arrives
     /// through the process's own termination handler: parking a
     /// global-queue thread in `waitUntilExit` per process meant a
@@ -167,6 +205,7 @@ public struct FoundationProcessRunner: ProcessRunner {
         workingDirectory: String?,
         environment: [String: String],
         outputLimit: Int?,
+        standardInput: URL?,
     ) async throws -> ProcessResult {
         // Every process the app runs passes through here, so this is
         // where each one's cost is recorded: the command's first
@@ -196,7 +235,9 @@ public struct FoundationProcessRunner: ProcessRunner {
                     try GitClient.checkConfiguration(result, in: workingDirectory)
                 }
             }
-            return try await Self.launch(arguments, workingDirectory, environment, outputLimit: outputLimit)
+            return try await Self.launch(
+                arguments, workingDirectory, environment, outputLimit: outputLimit, standardInput: standardInput,
+            )
         }
     }
 
@@ -273,6 +314,7 @@ public struct FoundationProcessRunner: ProcessRunner {
         _ workingDirectory: String?,
         _ extraEnvironment: [String: String],
         outputLimit: Int?,
+        standardInput: URL? = nil,
     ) async throws -> ProcessResult {
         // Foundation raises an Objective-C exception when Process.arguments exceeds this count.
         let maximumArguments = 4_096
@@ -286,7 +328,7 @@ public struct FoundationProcessRunner: ProcessRunner {
         process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory ?? "/")
         process.environment = ProcessEnvironment.scrubbed(merging: extraEnvironment)
         process.environment?["PWD"] = process.currentDirectoryURL?.path
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = try standardInput.map(FileHandle.init(forReadingFrom:)) ?? FileHandle.nullDevice
         if let outputLimit {
             return try await BoundedProcessOutput(limit: outputLimit).run(process)
         }

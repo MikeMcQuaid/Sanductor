@@ -176,11 +176,7 @@ public struct GitClient: Sendable {
     /// The one-based line numbers of a file changed against HEAD,
     /// staged or not, for the editor's gutter markers.
     public func changedLineNumbers(worktreePath: String, file: String) async -> Set<Int> {
-        let result = try? await git(
-            ["diff", "HEAD", "--unified=0", "--", file],
-            in: worktreePath,
-            allowFailure: true,
-        )
+        let result = try? await git(["diff", "HEAD", "--unified=0", "--", file], in: worktreePath, allowFailure: true)
         return Self.changedLines(fromUnifiedDiff: result?.standardOutput ?? "")
     }
 
@@ -330,6 +326,7 @@ public struct GitClient: Sendable {
         allowFailure: Bool = false,
         environment: [String: String] = [:],
         remote: String? = nil,
+        standardInput: URL? = nil,
     ) async throws -> ProcessResult {
         // Only the commands that reach a remote need the network;
         // reading the worktree must go on working without one,
@@ -350,7 +347,9 @@ public struct GitClient: Sendable {
         // lock an agent's own git may be holding in the same
         // worktree, and never writes a refreshed index of its own.
         let argv = ["git", "--no-optional-locks"] + Self.hardening + arguments
-        let result = try await runner.run(argv, workingDirectory: directory, environment: environment)
+        let result = try await runner.run(
+            argv, workingDirectory: directory, environment: environment, outputLimit: nil, standardInput: standardInput,
+        )
         guard result.succeeded || allowFailure else {
             throw CommandError(command: "git " + arguments.joined(separator: " "), result: result)
         }

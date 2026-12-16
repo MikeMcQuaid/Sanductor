@@ -6,6 +6,54 @@ import Testing
 // MARK: - LocalStateCostTests
 
 struct LocalStateCostTests {
+    @Test(arguments: [false, true])
+    func `a reflog reapplication matches its ancestor only once`(repeated: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let origin = world.root + "/origin.git"
+        let runner = LocalStateRunner()
+        let git = GitClient(runner: runner)
+        try await TestSupport.runGit(["clone", "--bare", path, origin], in: path)
+        try await TestSupport.runGit(["remote", "add", "origin", origin], in: path)
+        try await TestSupport.runGit(["checkout", "-b", "feature"], in: path)
+        try await TestSupport.runGit(["commit", "--allow-empty", "-m", "fix"], in: path)
+        try await BranchStackIntegrationTests.commit("fix", in: path)
+        let first = try #require(await git.tip(of: "feature", worktreePath: path))
+        if repeated {
+            try await TestSupport.runGit(["revert", "--no-edit", "feature"], in: path)
+            try await TestSupport.runGit(["cherry-pick", first], in: path)
+        }
+        try await TestSupport.runGit(["push", "origin", "feature"], in: path)
+        try await TestSupport.runGit(["revert", "--no-edit", "feature"], in: path)
+        try await TestSupport.runGit(["reflog", "expire", "--expire=now", "--all"], in: path)
+        try await TestSupport.runGit(["cherry-pick", first], in: path)
+        try await TestSupport.runGit(["checkout", "main"], in: path)
+        try await BranchStackIntegrationTests.commit("new base", in: path)
+        try await TestSupport.runGit(["push", "origin", "main"], in: path)
+        try await TestSupport.runGit(["remote", "set-head", "origin", "main"], in: path)
+        try await TestSupport.runGit(["checkout", "-B", "feature", "main"], in: path)
+        try await TestSupport.runGit(["commit", "--allow-empty", "-m", "fix"], in: path)
+        try "edited".write(toFile: path + "/README.md", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-am", "fix"], in: path)
+
+        if repeated {
+            let tip = try #require(await git.tip(of: "feature", worktreePath: origin))
+            let error = await #expect(throws: SessionServiceError.self) {
+                try await git.push(worktreePath: path, branch: "feature")
+            }
+            #expect(error?.message.contains(first) == false)
+            #expect(error?.message.contains(tip) == true)
+        } else {
+            try await git.push(worktreePath: path, branch: "feature")
+            #expect(await git.tip(of: "feature", worktreePath: origin) == git.tip(of: "feature", worktreePath: path))
+        }
+        let commands = await runner.commands
+        #expect(commands.count { $0.contains("diff-tree") && $0.contains("--patch") } == 1)
+        #expect(commands.count { $0.contains("patch-id") && $0.contains("--stable") } == 1)
+        #expect(commands.contains { $0.contains("--cherry-mark") } == false)
+    }
+
     @Test
     func `overlapping stack reads share ancestry and check a common fork once`() async throws {
         let world = try await World.make()
@@ -194,9 +242,29 @@ private actor LocalStateRunner: ProcessRunner {
     func run(
         _ arguments: [String], workingDirectory: String?, environment: [String: String], outputLimit: Int?,
     ) async throws -> ProcessResult {
+        try await run(
+            arguments,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            outputLimit: outputLimit,
+            standardInput: nil,
+        )
+    }
+
+    func run(
+        _ arguments: [String],
+        workingDirectory: String?,
+        environment: [String: String],
+        outputLimit: Int?,
+        standardInput: URL?,
+    ) async throws -> ProcessResult {
         commands.append(arguments)
         let result = try await FoundationProcessRunner().run(
-            arguments, workingDirectory: workingDirectory, environment: environment, outputLimit: outputLimit,
+            arguments,
+            workingDirectory: workingDirectory,
+            environment: environment,
+            outputLimit: outputLimit,
+            standardInput: standardInput,
         )
         if arguments.contains("--format=%(refname) %(objectname)") {
             refDirectories.append(workingDirectory)

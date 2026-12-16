@@ -120,9 +120,14 @@ extension GitClient {
            await isAncestor(currentParent, of: branch, worktreePath: worktreePath),
            await isAncestor(currentParent, of: tip, worktreePath: worktreePath) == false
         {
+            let unseen = try await unseenCommits(tip: tip, base: base, branch: branch, remote: remote, in: worktreePath)
+            if unseen.isEmpty {
+                return tip
+            }
             throw SessionServiceError(
                 "Remote branch `\(remote)/\(branch)` has unseen commits "
                     + "and does not contain `\(currentParent)`.\n"
+                    + unseen.joined(separator: "\n") + "\n"
                     + "Integrate or explicitly resolve the remote history before pushing.",
             )
         }
@@ -131,6 +136,121 @@ extension GitClient {
             worktreePath: worktreePath, branch: branch, onto: tip, from: nil, busyWorktrees: busyWorktrees,
         )
         return tip
+    }
+
+    /// A server-side restack changes every hash above the merge, including the branch's parents.
+    private func unseenCommits(
+        tip: String, base: String?, branch: String, remote: String, in path: String,
+    ) async throws -> [String] {
+        guard let base, let fork = await mergeBase(tip, base, worktreePath: path) else {
+            return [tip]
+        }
+
+        let commits = try await pushCommits(["--reverse", fork + ".." + tip], in: path)
+        guard commits.last?.hash == tip else {
+            return [tip]
+        }
+
+        let pushed = try await git(
+            [
+                "reflog", "show", "--no-show-signature", "--format=%H", "--grep-reflog=^update by push$", "-1",
+                "refs/remotes/" + remote + "/" + branch, "--",
+            ],
+            in: path,
+        )
+        .standardOutput
+        .split(separator: "\n")
+        .first
+        var known = Set<PushCommit>()
+        if let pushed {
+            known = try await Set(pushCommits(["--no-merges", fork + ".." + pushed], in: path))
+        }
+        // Several local amends must never justify more commits than we pushed.
+        if pushed == nil || commits.count <= known.count {
+            try await known.formUnion(pushCommits(
+                ["--walk-reflogs", "--no-merges", "--min-parents=1", "refs/heads/" + branch], in: path,
+            ))
+        }
+
+        let messages = Set(commits.map(\.message)).intersection(known.map(\.message))
+        let hashes = Set(known.union(commits).filter { messages.contains($0.message) }.map(\.hash))
+        let ids = try await patchIDs(for: hashes, in: path)
+        var remaining = [Data: Int]()
+        for candidate in known {
+            if let patch = candidate.patch(in: ids) {
+                remaining[patch, default: 0] += 1
+            }
+        }
+        return commits.compactMap { commit in
+            if let patch = commit.patch(in: ids), remaining[patch, default: 0] > 0 {
+                remaining[patch, default: 0] -= 1
+                return nil
+            }
+            return commit.hash + " " + commit.message.prefix { $0.isNewline == false }
+        }
+    }
+
+    private struct PushCommit: Hashable {
+        let hash: String
+        let message: Substring
+
+        /// Keep the complete message byte-for-byte, including whitespace and Unicode spelling.
+        func patch(in ids: [String: String]) -> Data? {
+            ids[hash].map { Data(($0 + "\0" + message).utf8) }
+        }
+    }
+
+    private func patchIDs(for hashes: Set<String>, in path: String) async throws -> [String: String] {
+        guard hashes.isEmpty == false else {
+            return [:]
+        }
+
+        let revisions = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let patches = revisions.appendingPathExtension("patch")
+        defer {
+            try? FileManager.default.removeItem(at: revisions)
+            try? FileManager.default.removeItem(at: patches)
+        }
+        try (hashes.joined(separator: "\n") + "\n").write(to: revisions, atomically: true, encoding: .utf8)
+        try await git(
+            [
+                "diff-tree", "--stdin", "--patch", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+                "--full-index", "--output=" + patches.path, "--",
+            ],
+            in: path,
+            standardInput: revisions,
+        )
+        let result = try await git(["patch-id", "--stable"], in: path, standardInput: patches)
+        var ids = [String: String]()
+        for line in result.standardOutput.split(separator: "\n") {
+            let fields = line.split(separator: " ")
+            if let id = fields.first, let hash = fields.dropFirst().first {
+                ids[String(hash)] = String(id)
+            }
+        }
+        // patch-id skips empty commits. Confirm that no parent differs before matching them.
+        let missing = hashes.subtracting(ids.keys)
+        if missing.isEmpty == false {
+            let changed = try await git(
+                ["diff-tree", "--stdin", "--no-patch", "--root", "-m", "--format=%H", "--"],
+                in: path,
+                standardInput: revisions,
+            )
+            for hash in missing.subtracting(changed.standardOutput.split(separator: "\n").map(String.init)) {
+                ids[hash] = "empty"
+            }
+        }
+        return ids
+    }
+
+    private func pushCommits(_ revisions: [String], in path: String) async throws -> [PushCommit] {
+        try await git(["log", "-z", "--no-show-signature", "--format=%H %B"] + revisions + ["--"], in: path)
+            .standardOutput
+            .split(separator: "\0")
+            .map { record in
+                let hash = record.prefix { $0 != " " }
+                return PushCommit(hash: String(hash), message: record.dropFirst(hash.count + 1))
+            }
     }
 
     func integratePushParent(
