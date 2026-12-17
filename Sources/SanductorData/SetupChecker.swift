@@ -37,10 +37,28 @@ public struct SetupChecker: Sendable {
             return SetupResult(issues: missing, agents: [])
         }
 
+        let configuration: [String: String]
+        do {
+            configuration = try await gitConfiguration()
+        } catch is GitClient.ConfigurationError {
+            return SetupResult(issues: [Self.incompatibleGit], agents: [])
+        } catch {
+            return SetupResult(issues: [
+                SetupIssue(
+                    step: .gitIdentity,
+                    title: "Check your Git configuration",
+                    explanation: "Sanductor couldn’t read your global Git configuration. "
+                        + "Run this command in Terminal and correct any errors Git reports.",
+                    commands: "git config --global --includes --list --name-only",
+                    alternative: "",
+                ),
+            ], agents: [])
+        }
+
         for runner in service.runners {
             _ = Quarantine.clear(for: runner.kind, binaryDirectories: agentBinaryDirectories)
         }
-        async let git = gitConfiguration(checkSigning: verifyOnline)
+        async let git = gitIdentity(configuration, checkSigning: verifyOnline)
         async let github = githubAccess(verifyOnline: verifyOnline)
         let sandbox = await sandboxAccess()
         let identity = await git
@@ -59,6 +77,15 @@ public struct SetupChecker: Sendable {
     let requiresSignedCommits: Bool
 
     // MARK: Private
+
+    private static let incompatibleGit: SetupIssue = .init(
+        step: .tools,
+        title: "Install a compatible Git",
+        explanation: "Sanductor needs a Git version that can disable all hooks in shared repositories. "
+            + "Install Homebrew Git in Terminal as your normal macOS user.",
+        commands: "brew install git",
+        alternative: "If Homebrew Git is already installed, run `brew upgrade git`.",
+    )
 
     private let isInsideSandbox: Bool
 

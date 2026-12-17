@@ -641,27 +641,21 @@ Dir.mktmpdir('release-toolchain.', '.test-scratch') do |scratch|
   SH
   File.write("#{scratch}/xcodebuild", <<~'SH')
     #!/bin/bash
-    if [[ "$1" == -version ]]; then
-      echo "Xcode ${XCODE_VERSION}"
-    else
-      [[ "$*" == '-downloadComponent MetalToolchain' ]] || exit 1
-      touch "${TOOLCHAIN_DIRECTORY}/downloaded"
-      exit "${DOWNLOAD_STATUS:-0}"
-    fi
+    [[ "$1" == -version ]] || exit 1
+    echo "Xcode ${XCODE_VERSION}"
   SH
-  File.write("#{scratch}/xcrun", "#!/bin/bash\nexit \"${METAL_STATUS}\"\n")
   FileUtils.chmod(0755, Dir["#{scratch}/*"])
   env = { 'PATH' => "#{File.expand_path(scratch)}:#{ENV.fetch('PATH')}",
           'TOOLCHAIN_DIRECTORY' => File.expand_path(scratch), 'XCODE_VERSION' => '27.10',
           'XCODE_PATHS' => "/Applications/Xcode_27.0.app\n/Applications/Xcode_27.10.app\n/Applications/Xcode_27.2.app" }
   [[workflow, %w[build testflight]], [YAML.load_file('.github/workflows/tests.yml'), %w[build-and-test analyze]]].each do |config, jobs|
     jobs.each do |name|
-      job = config.fetch('jobs').fetch(name)
-      select = job.fetch('steps').find { |step| step.fetch('name', '').start_with?('Select Xcode') }
-      metal = job.fetch('steps').find { |step| step.fetch('name', '').include?('Metal toolchain') }
-      assert(select && metal, "#{name} must select Xcode and ensure the Metal toolchain is available")
+      steps = config.fetch('jobs').fetch(name).fetch('steps')
+      select = steps.find { |step| step.fetch('name', '').start_with?('Select Xcode') }
+      assert(select, "#{name} must select Xcode")
+      assert(steps.none? { |step| step['run'].to_s.match?(/xcrun metal|MetalToolchain/) },
+             "#{name} must not require the optional Metal toolchain")
       File.write("#{scratch}/select.sh", select.fetch('run'))
-      File.write("#{scratch}/metal.sh", metal.fetch('run'))
       FileUtils.rm_f("#{scratch}/selected")
       _out, err, status = Open3.capture3(env, 'bash', '-euo', 'pipefail', "#{scratch}/select.sh")
       assert(status.success?, err)
@@ -672,15 +666,6 @@ Dir.mktmpdir('release-toolchain.', '.test-scratch') do |scratch|
         _out, err, status = Open3.capture3(env.merge('XCODE_VERSION' => version), 'bash', '-euo', 'pipefail', "#{scratch}/select.sh")
         assert(status.success? == (version == '27.2'), "Require Xcode 27.2 or later: #{err}")
       end
-      %w[0 1].each do |available|
-        FileUtils.rm_f("#{scratch}/downloaded")
-        _out, err, status = Open3.capture3(env.merge('METAL_STATUS' => available), 'bash', '-euo', 'pipefail', "#{scratch}/metal.sh")
-        assert(status.success?, err)
-        assert(File.exist?("#{scratch}/downloaded") == (available == '1'), 'Download Metal only when unavailable')
-      end
-      _out, _err, status = Open3.capture3(env.merge('METAL_STATUS' => '1', 'DOWNLOAD_STATUS' => '1'),
-                                       'bash', '-euo', 'pipefail', "#{scratch}/metal.sh")
-      assert(!status.success?, 'Failed Metal download must stop the job')
     end
   end
 end

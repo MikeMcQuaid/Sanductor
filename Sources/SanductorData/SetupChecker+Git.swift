@@ -1,8 +1,8 @@
 import Foundation
 
 extension SetupChecker {
-    func gitConfiguration(checkSigning: Bool) async -> (issues: [SetupIssue], signingConfigured: Bool) {
-        let result = try? await service.git.git(
+    func gitConfiguration() async throws -> [String: String] {
+        let result = try await service.git.git(
             [
                 "config", "--global", "--includes", "--get-regexp",
                 "^(user\\.(name|email|signingkey)|gpg\\..*|commit\\.gpgsign)$",
@@ -10,10 +10,20 @@ extension SetupChecker {
             in: nil,
             allowFailure: true,
         )
-        let values = Dictionary((result?.standardOutput.split(separator: "\n") ?? []).compactMap { line in
+        // --get-regexp exits 1 when no settings match.
+        guard result.succeeded || result.status == 1 else {
+            throw CommandError(command: "git config", result: result)
+        }
+
+        return Dictionary(result.standardOutput.split(separator: "\n").compactMap { line in
             let pair = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
             return pair.count > 1 ? (String(pair[0]), String(pair[1])) : nil
         }) { _, last in last }
+    }
+
+    func gitIdentity(
+        _ values: [String: String], checkSigning: Bool,
+    ) async -> (issues: [SetupIssue], signingConfigured: Bool) {
         var issues = [SetupIssue]()
         if ["user.name", "user.email"].contains(where: { values[$0]?.isEmpty != false }) {
             issues.append(SetupIssue(

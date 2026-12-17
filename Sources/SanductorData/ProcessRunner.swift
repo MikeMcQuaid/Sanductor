@@ -1,5 +1,6 @@
 import Foundation
 import SanductorDomain
+import Synchronization
 
 // MARK: - ProcessResult
 
@@ -253,13 +254,33 @@ public struct FoundationProcessRunner: ProcessRunner {
     /// pairs are skipped, or every git call read the same.
     private static let namedWords = 3
 
+    private static let gitProbe: Mutex<Task<String, any Error>?> = .init(nil)
+
+    /// Git and gh share one probe. Keep a successful selection, but let setup retry after installation.
+    private static var gitDirectory: Task<String, any Error> {
+        gitProbe.withLock { cached in
+            if let cached {
+                return cached
+            }
+            let probe = Task {
+                try await findGit()
+            }
+            cached = probe
+            return probe
+        }
+    }
+
     /// Git 2.54 understands named hooks but cannot turn off an entire event.
-    /// Probe once outside any checkout. gh must find the same Git as the app.
-    private static let gitDirectory = Task {
+    private static func findGit() async throws -> String {
         for directory in ["/opt/homebrew/opt/git/bin", "/usr/bin"] {
             let git = directory + "/git"
             guard FileManager.default.isExecutableFile(atPath: git),
-                  let result = try? await launch([git, "help", "--config"], nil, [:], outputLimit: nil),
+                  let result = try? await launch(
+                      [git, "help", "--config"],
+                      nil,
+                      ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"],
+                      outputLimit: nil,
+                  ),
                   result.succeeded
             else {
                 continue
@@ -272,7 +293,8 @@ public struct FoundationProcessRunner: ProcessRunner {
                 return URL(filePath: directory).resolvingSymlinksInPath().path
             }
         }
-        throw GitClient.ConfigurationError("Install a current Git with `brew install git` and reopen Sanductor.")
+        gitProbe.withLock { $0 = nil }
+        throw GitClient.ConfigurationError("Install a current Git with `brew install git` and recheck setup.")
     }
 
     private static func name(of arguments: [String]) -> String {

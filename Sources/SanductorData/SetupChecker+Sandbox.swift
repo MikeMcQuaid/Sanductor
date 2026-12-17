@@ -27,9 +27,9 @@ extension SetupChecker {
 
         let agents = service.runners.map(\.kind).filter { lines.contains("agent=" + $0.rawValue) }
         var issues = [SetupIssue]()
-        if lines.contains("legacy-locked"),
+        if let verdict = lines.first(where: { $0.hasSuffix("-locked") }),
            let advice = KeychainHealth.advice(
-               from: "legacy-locked", sandboxUser: service.launcher.sandboxUser, sandboxHome: service.paths.sandboxHome,
+               from: String(verdict), sandboxUser: service.launcher.sandboxUser, sandboxHome: service.paths.sandboxHome,
            )
         {
             issues.append(SetupIssue(
@@ -69,7 +69,7 @@ extension SetupChecker {
             .joined()
             + "command -v herdr &>/dev/null || exit 1; "
             + "keychain=$(" + KeychainHealth.probe + "); echo \"${keychain}\"; "
-            + "[[ \"${keychain}\" == legacy-locked ]] && { echo sandbox-ready; exit 0; }; "
+            + "[[ \"${keychain}\" == *-locked ]] && { echo sandbox-ready; exit 0; }; "
             + service.runners
             .compactMap { $0.authenticationCommand(paths: service.paths) }
             .map { "(" + $0 + ") & " }

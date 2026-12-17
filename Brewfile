@@ -1,5 +1,6 @@
 brew "actionlint"
 brew "gh"
+brew "git"
 brew "herdr"
 brew "periphery"
 brew "ripgrep"
