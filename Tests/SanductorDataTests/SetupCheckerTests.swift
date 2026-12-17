@@ -17,6 +17,24 @@ struct SetupCheckerTests {
         #expect(fixture.runner.commands.withLock { $0.count } == 1)
     }
 
+    @Test(arguments: ["git", "config"])
+    func `setup stops on Git failures before sign-in and retries after repair`(failure: String) async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        fixture.runner.failure.withLock { $0 = failure }
+        let result = await fixture.checker.check(verifyOnline: true)
+        if failure == "git" {
+            #expect(result.issues.map(\.step) == [.tools])
+            #expect(result.issues.first?.commands == "brew install git")
+        } else {
+            #expect(result.issues.first?.title == "Check your Git configuration")
+        }
+        #expect(result.signingConfigured)
+        #expect(fixture.runner.commands.withLock { $0.map(\.first) } == ["/bin/zsh", "git"])
+        fixture.runner.failure.withLock { $0 = "" }
+        #expect(await fixture.checker.check(verifyOnline: true).issues.isEmpty)
+    }
+
     @Test
     func `github setup needs only HTTPS web login`() async throws {
         let fixture = try Fixture()
@@ -63,6 +81,18 @@ struct SetupCheckerTests {
             #expect(result.standardOutput.contains("agent=codex") == signedIn)
             #expect(result.standardError.contains("Not logged in") == (signedIn == false))
         }
+        let keychains = fixture.paths.sandboxHome + "/Library/Keychains"
+        try FileManager.default.createDirectory(atPath: keychains, withIntermediateDirectories: true)
+        try Data().write(to: URL(filePath: keychains + "/sandvault.keychain-db"))
+        let locked = try await FoundationProcessRunner().run(
+            TestSupport.sudoLoginArguments(["/bin/zsh", "-fc", "security() { return 1; }; " + command]),
+            workingDirectory: fixture.root,
+            environment: ["HOME": fixture.paths.sandboxHome],
+        )
+        #expect(locked.standardOutput.contains("sandvault-locked"))
+        #expect(locked.standardOutput.contains("sandbox-ready"))
+        #expect(locked.standardOutput.contains("agent=") == false)
+        #expect(locked.standardError.isEmpty)
     }
 
     @Test(arguments: [false, true])
@@ -102,7 +132,7 @@ struct SetupCheckerTests {
         #expect(sandbox.last?.contains("~/configure;") == false)
     }
 
-    @Test(arguments: ["identity", "credentials", "sandbox", "agent", "keychain", "network"])
+    @Test(arguments: ["identity", "credentials", "sandbox", "agent", "legacy-locked", "sandvault-locked", "network"])
     func `unmet prerequisites block until repaired`(failure: String) async throws {
         let fixture = try Fixture()
         defer { fixture.close() }

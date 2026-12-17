@@ -117,9 +117,6 @@ jobs:
           xcodebuild -version
           xcodebuild -version | awk '/^Xcode / { split($2, v, "."); exit !(v[1] > 27 || (v[1] == 27 && v[2] >= 2)) }'
 
-      - name: Ensure Metal toolchain
-        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-
       - name: Cache Swift package dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -128,7 +125,7 @@ jobs:
           restore-keys: ${{ runner.os }}-swiftpm-repositories-
 
       - name: Bootstrap
-        run: script/bootstrap gh
+        run: script/bootstrap gh git
 
       - name: Build
         run: script/build
@@ -299,9 +296,6 @@ jobs:
           sudo xcode-select -s "${xcode}/Contents/Developer"
           xcodebuild -version
           xcodebuild -version | awk '/^Xcode / { split($2, v, "."); exit !(v[1] > 27 || (v[1] == 27 && v[2] >= 2)) }'
-
-      - name: Ensure Metal toolchain
-        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
 
       - name: Cache Swift package dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

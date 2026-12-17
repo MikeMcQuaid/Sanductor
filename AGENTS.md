@@ -332,35 +332,10 @@ Hard-won on macOS 27 beta; check before assuming they expired.
   and direct Xcode builds. Keep sanitizer tests enabled and use the
   view's copied state and public input APIs rather than mutable
   terminal or selection state.
-- `cannot execute tool 'metal' due to missing Metal Toolchain` breaks
-  every build of SwiftTerm-dependent targets, which is the app and
-  most tests. With Metal Toolchain 27A266a, install from the host:
-  `xcodebuild -downloadComponent MetalToolchain`. Its system cryptex
-  mount is readable inside the sandbox. If `xcrun metal --version`
-  still fails there, run `xcrun --kill-cache` there and retry; this
-  restored the standard build, including compiled Metal shaders.
-  Downloading from inside the sandbox instead fails with
-  `DiskArbitration is unavailable` because mounting is denied.
-
-  Older releases used a downloadable asset each user mounted under
-  its own home, but mounts were visible to everyone: when the
-  host user has it mounted, Xcode finds that mount, cannot read it
-  across the sandbox boundary and refuses rather than making its own.
-  Eject the host user's mount, as the host user, then ask for the
-  component again inside the sandbox, which mounts its own copy at
-  `<hash>_1`:
-
-  ```bash
-  cd ~/Library/Developer/DVTDownloads/MetalToolchain/mounts
-  diskutil eject <hash>
-  xcodebuild -downloadComponent MetalToolchain  # in the sandbox
-  ```
-
-  The coordinator writes its failures to stderr, not `os_log`, so
-  `log show` finds nothing however good the predicate is. Until it is
-  fixed, `swift build --target SanductorDomain`, `--target
-  SanductorData` and `--target SanductorDataTests` still typecheck,
-  since none of them reach SwiftTerm.
+- SwiftTerm 1.99 excludes `Shaders.metal` from its package and embeds
+  the source in `MetalShaderSource.swift`. The separate Metal
+  toolchain download can fail before any build starts. Check the
+  package manifest for shader inputs before adding it back to CI.
 - A binary Gatekeeper refuses dies with `zsh: killed` (rc 137) at
   exec and nothing in the sandbox explains why; `xattr -l` on it shows
   `com.apple.quarantine`, `spctl -a -t exec -vv` rejects it and the

@@ -69,7 +69,7 @@ jobs:
           cask: false
 
       - name: Install style tools
-        run: brew install actionlint shellcheck shfmt swiftformat swiftlint zizmor
+        run: brew install actionlint git shellcheck shfmt swiftformat swiftlint zizmor
 
       - name: Check style
         run: script/style
@@ -105,9 +105,6 @@ jobs:
           xcodebuild -version
           xcodebuild -version | awk '/^Xcode / { split($2, v, "."); exit !(v[1] > 27 || (v[1] == 27 && v[2] >= 2)) }'
 
-      - name: Ensure Metal toolchain
-        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-
       - name: Cache Swift package dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -116,7 +113,7 @@ jobs:
           restore-keys: ${{ runner.os }}-swiftpm-repositories-
 
       - name: Bootstrap tests
-        run: script/bootstrap gh herdr ripgrep swiftlint
+        run: script/bootstrap gh git herdr ripgrep swiftlint
 
       - name: Test with Thread Sanitizer
         if: matrix.task == 'thread'
@@ -176,9 +173,6 @@ jobs:
           xcodebuild -version
           xcodebuild -version | awk '/^Xcode / { split($2, v, "."); exit !(v[1] > 27 || (v[1] == 27 && v[2] >= 2)) }'
 
-      - name: Ensure Metal toolchain
-        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-
       - name: Cache Swift package dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -187,7 +181,7 @@ jobs:
           restore-keys: ${{ runner.os }}-swiftpm-repositories-
 
       - name: Bootstrap
-        run: script/bootstrap periphery ripgrep swiftlint
+        run: script/bootstrap git periphery ripgrep swiftlint
 
       - name: Build and analyze both apps
         env:

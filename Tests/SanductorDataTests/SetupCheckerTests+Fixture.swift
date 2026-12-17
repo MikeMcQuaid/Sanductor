@@ -64,7 +64,7 @@ extension SetupCheckerTests {
 
         func run(
             _ arguments: [String], workingDirectory _: String?, environment _: [String: String], outputLimit _: Int?,
-        ) -> ProcessResult {
+        ) throws -> ProcessResult {
             commands.withLock { $0.append(arguments) }
             let problem = failure.withLock { $0 }
             var output = ""
@@ -72,6 +72,14 @@ extension SetupCheckerTests {
             if arguments.last?.contains("for tool in") == true {
                 output = missing.withLock { $0 }
             } else if arguments.first == "git" {
+                if problem == "git" {
+                    throw GitClient.ConfigurationError("No compatible Git")
+                }
+                if problem == "config" {
+                    let fatalStatus: Int32 = 128
+                    return ProcessResult(status: fatalStatus, standardOutput: "", standardError: "bad config line")
+                }
+                status = problem == "identity" ? 1 : 0
                 output = gitConfiguration.withLock { $0 } ?? (problem == "identity" ? "" :
                     "user.name Test\nuser.email test@example.com\n"
                     + (problem == "signing" ? "" : "user.signingkey ~/.ssh/test.pub\n"))
@@ -86,7 +94,7 @@ extension SetupCheckerTests {
             } else if arguments.first == "sudo" {
                 status = problem == "sandbox" ? 1 : 0
                 output = "sandbox-ready\n" + (problem == "agent" ? "" : "agent=codex\n")
-                    + (problem == "keychain" ? "legacy-locked\n" : "no-legacy\n")
+                    + (problem.hasSuffix("-locked") ? problem + "\n" : "no-legacy\n")
             }
             return ProcessResult(status: status, standardOutput: output, standardError: "")
         }

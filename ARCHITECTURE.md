@@ -117,7 +117,10 @@ plus resume.
 Setup explains that agents use the sandbox account and shared workspace,
 while the Shell pane uses the host account for dependency installation.
 Agent sessions survive quitting through herdr; local shells do not.
-Keychain recovery names the sandbox account, never the host keychain.
+Setup unlocks sandvault's dedicated keychain with its empty password
+before checking agent sign-in, even if the old login keychain is gone.
+If either keychain needs repair, setup skips the sign-in checks and
+names the affected file in the sandbox account.
 
 After initial setup succeeds, the saved completion marker opens the
 dashboard, schedules and terminals immediately on later launches. Local
@@ -162,9 +165,14 @@ GitHub authentication and API access are verified until setup first
 succeeds, recorded in UserDefaults; later launches need no network for
 setup. GitHub's login command selects HTTPS; accepting its default Git
 authentication choice configures credentials without a separate command.
-Git identity and signing configuration are checked locally, including
-files included by the global Git configuration. Signer availability is
-probed only during first-time setup, when its result can change a default.
+Setup selects Git as the workspace does before checking GitHub or the
+sandbox. It probes hook support independently of the user's configuration
+so a broken config file gets its own repair step. If no installed Git
+can suppress hooks, the tools step offers `brew install git` and Recheck
+retries selection. Only a successful selection is cached.
+Git identity and signing checks include files referenced by the global
+Git configuration. Only first-time setup probes the signer, when its
+availability can change a default.
 The first GitHub API request verifies authentication and connectivity
 together rather than running redundant sign-in probes. Only first-time
 setup without a saved signing preference can disable the signed-commit
@@ -970,16 +978,15 @@ and their transcripts and backups can retain it.
    transcript appears. Each start first clears `com.apple.quarantine`
    from the agent's Homebrew install (`Quarantine`) and records the
    CLI's version under the session name. The first start of a run also
-   asks the sandbox, the way sandvault's `configure` does, whether the
-   legacy login keychain still opens with the empty password sandvault
-   gave it (`KeychainHealth`): since macOS 26.6 a reboot replaces that
-   with the account's password (webcoyote/sandvault#206), after which
-   `configure`'s credential lookup in it raises a keychain password
-   dialog at every launch and Claude Code's credentials cannot move to
-   sandvault's keychain. The probe only ever unlocks with a password
-   given, which never prompts, and the manual steps (rebuild, remove
-   that one file, sign in again) go once to the Messages pane; nothing
-   deletes a keychain on anyone's behalf.
+   checks the sandbox keychains with the same `KeychainHealth` probe as
+   setup. It tries the empty password on sandvault's own keychain first.
+   Since macOS 26.6 a reboot can replace the legacy login keychain's
+   empty password with the account password (webcoyote/sandvault#206).
+   Then sandvault's `configure` prompts if it looks there for Claude
+   Code credentials. The probe checks for migrated credentials only in
+   an unlocked dedicated keychain. Recovery steps go to Messages once
+   and give a command that moves the affected sandbox keychain to a
+   fresh backup name on each run, preserving earlier backups.
 
 The same funnel serves three more entrances. `sanductor new` (in
 `bin/`, aliased from the bundle for SSH logins) asks its way to a
@@ -3230,6 +3237,7 @@ after transient resizes).
    by event in command scope. This also covers hooks added after the
    configuration check. Automatic Git maintenance is disabled for these
    commands so garbage collection cannot start a recent-objects hook.
+   The cask, `Brewfile` and CI jobs install Homebrew Git.
    Sanductor prefers Homebrew Git and uses the system Git when it can
    safely suppress hooks. A refused origin
    lookup preserves the original error and leaves the remote-name cache
@@ -3284,12 +3292,9 @@ with every rule enabled (per-line disables with a reason). Scripts:
 `test`, `analyze`, `style [--fix]`, `performance-log` and `attach
 [workspace]`;
 see AGENTS.md. Sandboxed builds gate on `SV_SESSION_ID` and disable
-SwiftPM's sandbox. Metal Toolchain 27A266a must be installed from the
-host using `xcodebuild -downloadComponent MetalToolchain`; its system
-cryptex mount is readable inside the sandbox. If `xcrun metal --version`
-still reports the component missing, clear the sandbox user's tool lookup
-cache with `xcrun --kill-cache`. Mounting the component from inside the
-sandbox is blocked by its Disk Arbitration restriction.
+SwiftPM's sandbox. SwiftTerm embeds its Metal shaders in Swift and
+compiles them at runtime, so Mac and iPhone builds need no separate
+Metal toolchain.
 Scripted SwiftPM builds also omit the
 debugger-attach entitlement:
 Swift 6.4 otherwise tries to sign SwiftTerm's resource-only bundle as
@@ -3455,10 +3460,9 @@ Tests, analysis and releases cache SwiftPM's shared repository downloads
 once, rather than also archiving each build directory's copies and
 checkouts. Every build still resolves pinned versions and compiles its
 own outputs; static analysis retains clean builds and complete indexes.
-Metal is downloaded only when `xcrun metal --version` fails, and zipped
-app artefacts upload without another compression pass. Dependabot groups
-Actions and Swift updates weekly on Friday at 08:00 UTC, with a seven-day
-cooldown.
+Zipped app artefacts upload without another compression pass.
+Dependabot groups Actions and Swift updates weekly on Friday at
+08:00 UTC, with a seven-day cooldown.
 
 ### Releases
 

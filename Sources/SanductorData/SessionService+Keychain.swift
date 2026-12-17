@@ -21,9 +21,7 @@ final class KeychainCheck: Sendable {
 // MARK: - The sandbox keychain
 
 public extension SessionService {
-    /// What to run by hand when the sandbox user's login keychain no
-    /// longer opens (`KeychainHealth`); nil when it does, when it is
-    /// gone or left behind, and after the first answer of a run.
+    /// Manual recovery steps for a locked sandbox keychain, once per run.
     func sandboxKeychainAdvice() async -> String? {
         let first = keychainCheck.asked.withLock { asked in
             defer { asked = true }
@@ -33,7 +31,7 @@ public extension SessionService {
             return nil
         }
 
-        await progress("Checking that the sandbox user's login keychain still opens")
+        await progress("Checking the sandbox user’s keychains")
         let argv = launcher.command(
             payload: KeychainHealth.probe,
             initialDirectory: launcher.sharedWorkspace,
