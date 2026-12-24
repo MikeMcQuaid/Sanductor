@@ -126,8 +126,7 @@ public extension SessionService {
             return AgentLaunchOptions(repositoryTokenID: options.repositoryTokenID)
         }
         guard catalogue.supports(model: options.model, effort: options.effort) else {
-            throw SessionServiceError("The selected " + agent.displayName
-                + " model and effort are not supported together. Choose a current model and effort in Settings.")
+            throw SessionServiceError(agent.unsupportedModelMessage)
         }
 
         return options

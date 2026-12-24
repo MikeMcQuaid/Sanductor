@@ -1059,6 +1059,10 @@ created. Monthly dates absent from a month are skipped; a missing
 daylight-saving time runs at the
 next valid time, and a repeated time runs once. Schedules can be edited,
 paused or deleted, and show their next run and last launch result.
+Each row checks its saved model and effort against the agent's latest
+catalogue. An unsupported choice shows a warning and disables Start
+until the choice or catalogue changes. A scheduled launch checks again
+before creating a worktree.
 Start launches the saved job immediately, including while paused, using
 its saved prompt, agent, model and effort. Future scheduled times stay
 unchanged; starting an overdue enabled job consumes that occurrence.
@@ -1073,8 +1077,12 @@ cannot replay a claimed run; a crash between that save and launch can
 skip that run. A failed save never launches. Each run uses the existing
 session service in a fresh worktree with a deterministic schedule and
 date identifier, reused for one automatic retry. Failures after retry
-appear in Messages and beside the schedule. Launches do not change the
-current selection or foreground launch progress.
+appear in Messages. The schedule also shows the failure if the saved
+prompt and settings still match what ran. Editing either clears the
+inline error.
+Loading an older prompt drops a model warning for a different agent.
+The last run and session stay in the history. Launches do not change
+the current selection or foreground launch progress.
 
 Settings → Sessions shows the default agent, model and effort for new
 sessions above the running agents and browser pages. The Manage Sessions

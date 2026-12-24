@@ -107,9 +107,11 @@ struct PortableSettingsTests {
         var job = SavedPrompt(name: "Weekly audit", prompt: "Inspect changes")
         job.repositoryPath = "/repo"
         job.schedule = PromptSchedule()
+        job.lastError = "Previous launch failed"
         let memo = SavedPrompt(name: "Review", prompt: "Review this branch")
         try store.updatePersisting { $0.savedPrompts = [job, memo] }
         try settings.restorePrompts(in: store)
+        #expect(store.load().savedPrompts.first?.lastError == job.lastError)
         var edited = job
         edited.prompt = "Edited in backup"
         try settings.savePrompt(edited)
@@ -119,6 +121,7 @@ struct PortableSettingsTests {
         #expect(imported.prompt == edited.prompt)
         #expect(imported.schedule == job.schedule)
         #expect(imported.isEnabled == false)
+        #expect(imported.lastError == nil)
         #expect(fresh.load().savedPrompts.contains(memo))
         try settings.deletePrompt(id: memo.id)
         try settings.restorePrompts(in: store)

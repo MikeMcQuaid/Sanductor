@@ -19,6 +19,12 @@ public enum AgentKind: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// The validation error also stored alongside a failed scheduled prompt.
+    public var unsupportedModelMessage: String {
+        "The selected " + displayName
+            + " model and effort are not supported together. Choose a current model and effort in Settings."
+    }
+
     /// The vendored brand mark shown beside the agent's name.
     public var iconAssetName: String {
         switch self {

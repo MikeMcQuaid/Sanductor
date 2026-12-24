@@ -5,6 +5,22 @@ import Testing
 
 struct PromptMigrationTests {
     @Test
+    func `loading a prompt drops a model warning only when it names another agent`() throws {
+        var prompt = SavedPrompt(name: "Review", prompt: "Review recent work")
+        prompt.schedule = PromptSchedule()
+        prompt.repositoryPath = "/repository"
+        prompt.lastError = "The selected Claude model and effort are not supported together. "
+            + "Choose a current model and effort in Settings."
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(SavedPrompt.self, from: JSONEncoder().encode(prompt)) == prompt)
+        prompt.agent = .codexCLI
+        prompt.model = "gpt-6.3-astra"
+        let data = try JSONEncoder().encode(prompt)
+        prompt.lastError = nil
+        #expect(try decoder.decode(SavedPrompt.self, from: data) == prompt)
+    }
+
+    @Test
     func `saved text and scheduled jobs migrate together without losing their state`() throws {
         let saved = SavedPrompt(name: "Fix CI", prompt: "Fix these failures")
         var scheduled = SavedPrompt()

@@ -24,6 +24,12 @@ public struct SavedPrompt: Codable, Equatable, Identifiable, Sendable {
         lastRun = try container.decodeIfPresent(Date.self, forKey: .lastRun)
         lastSession = try container.decodeIfPresent(String.self, forKey: .lastSession)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+        // Older versions kept the previous agent's warning after an edit.
+        if let lastError,
+           AgentKind.allCases.contains(where: { $0 != agent && $0.unsupportedModelMessage == lastError })
+        {
+            self.lastError = nil
+        }
     }
 
     // MARK: Public

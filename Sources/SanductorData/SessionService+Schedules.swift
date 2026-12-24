@@ -17,6 +17,11 @@ public extension SessionService {
         if let existing, await hasLiveSession(worktreePath: existing.path) {
             return SessionName.make(repository: repository.name, branch: branch, agent: prompt.agent)
         }
+        let options = AgentLaunchOptions(
+            model: prompt.model.isEmpty ? nil : prompt.model,
+            effort: prompt.effort.isEmpty ? nil : prompt.effort,
+        )
+        try validate(options, for: prompt.agent)
         let prepared = try await preparePrompt(prompt.prompt)
         let path: String =
             if let existing {
@@ -29,10 +34,7 @@ public extension SessionService {
         return try await service.start(
             prompt: prepared,
             agent: prompt.agent,
-            options: AgentLaunchOptions(
-                model: prompt.model.isEmpty ? nil : prompt.model,
-                effort: prompt.effort.isEmpty ? nil : prompt.effort,
-            ),
+            options: options,
             slot: WorktreeSlot(repository: repository, branch: branch, path: path),
         )
     }

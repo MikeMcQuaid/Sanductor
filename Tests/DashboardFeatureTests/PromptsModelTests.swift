@@ -90,6 +90,45 @@ struct PromptsModelTests {
     }
 
     @Test
+    func `switching agents clears the previous launch error without moving the next run`() async throws {
+        let fixture = SessionNavigationTests.Fixture()
+        defer { fixture.close() }
+        fixture.model.store.update { $0.savedPrompts = [prompt()] }
+        let model = makeModel(fixture)
+        model.launch = { _, _ in throw CocoaError(.fileReadUnknown) }
+        await model.runDue()
+        var edited = try #require(model.prompts.first)
+        #expect(edited.lastError != nil)
+        #expect(model.save(edited))
+        #expect(model.prompts == [edited])
+        edited.agent = .codexCLI
+        edited.model = "gpt-6.3-astra"
+        #expect(model.save(edited))
+        edited.lastError = nil
+        #expect(model.prompts == [edited])
+        #expect(makeModel(fixture).prompts == [edited])
+    }
+
+    @Test
+    func `a failed launch cannot put its error on an edited prompt`() async throws {
+        let fixture = SessionNavigationTests.Fixture()
+        defer { fixture.close() }
+        var draft = prompt()
+        fixture.model.store.update { $0.savedPrompts = [draft] }
+        let model = makeModel(fixture)
+        model.launch = { _, _ in
+            draft.prompt = "Revised instructions"
+            #expect(model.save(draft))
+            throw CocoaError(.fileReadUnknown)
+        }
+        await model.runDue()
+        let saved = try #require(model.prompts.first)
+        #expect(saved.prompt == draft.prompt)
+        #expect(saved.lastRun == model.now())
+        #expect(saved.lastError == nil)
+    }
+
+    @Test
     func `a schedule disabled while another launches is left alone`() async {
         let fixture = SessionNavigationTests.Fixture()
         defer { fixture.close() }

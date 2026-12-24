@@ -34,8 +34,8 @@ public final class PromptsModel {
     /// The last persistence failure, also preventing unrecorded launches.
     public private(set) var error: String?
 
-    /// Edits preserve launch results, including a launch that finished
-    /// while the editor was open. Schedule configuration changes reset the due date.
+    /// Edits clear launch errors but keep the latest run and session, even
+    /// if the launch finished while editing. Schedule changes reset the due date.
     @discardableResult
     public func save(_ draft: SavedPrompt) -> Bool {
         let next = draft.schedule?.nextRun(after: now())
@@ -50,7 +50,7 @@ public final class PromptsModel {
         if let previous = prompts.first(where: { $0.id == draft.id }) {
             prompt.lastRun = previous.lastRun
             prompt.lastSession = previous.lastSession
-            prompt.lastError = previous.lastError
+            prompt.lastError = sameSettings(prompt, previous) ? previous.lastError : nil
             prompt.nextRun = draft.schedule != nil && previous.schedule == draft.schedule
                 && previous.repositoryPath == draft.repositoryPath && previous.isEnabled == draft.isEnabled
                 ? previous.nextRun : next
@@ -176,6 +176,12 @@ public final class PromptsModel {
 
     private var timer: Timer?
 
+    private func sameSettings(_ lhs: SavedPrompt, _ rhs: SavedPrompt) -> Bool {
+        lhs.name == rhs.name && lhs.prompt == rhs.prompt && lhs.repositoryPath == rhs.repositoryPath
+            && lhs.agent == rhs.agent && lhs.model == rhs.model && lhs.effort == rhs.effort
+            && lhs.schedule == rhs.schedule && lhs.isEnabled == rhs.isEnabled
+    }
+
     private func run(_ prompt: SavedPrompt, due: Date, advancesSchedule: Bool) async {
         runningID = prompt.id
         timer?.invalidate()
@@ -212,7 +218,9 @@ public final class PromptsModel {
             }
 
             prompts[index].lastSession = session
-            prompts[index].lastError = failure
+            if sameSettings(prompts[index], prompt) {
+                prompts[index].lastError = failure
+            }
         }
         UtilityTabTarget.requestSidebarRefresh()
     }
