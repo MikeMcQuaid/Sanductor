@@ -57,6 +57,34 @@ extension PromptsModelTests {
     }
 
     @Test
+    func `scheduled model warnings follow catalogue changes without editing the prompt`() async {
+        let fixture = SessionNavigationTests.Fixture()
+        defer { fixture.close() }
+        var saved = prompt()
+        saved.agent = .codexCLI
+        saved.model = "gpt-6.3-astra"
+        saved.effort = "high"
+        saved.lastError = saved.agent.unsupportedModelMessage
+        fixture.model.store.update { $0.savedPrompts = [saved] }
+        let model = makeModel(fixture)
+        let host = NSHostingView(rootView: PromptsView(model: model, dashboard: fixture.model))
+        let window = SessionNavigationTests.Fixture.window(hosting: host)
+        defer { window.close() }
+        #expect(await tooltips(in: host).contains(saved.agent.unsupportedModelMessage))
+        fixture.model.modelCatalogues[saved.agent] = AgentModelCatalogue(
+            models: [saved.model], efforts: [saved.model: ["high"]],
+        )
+        #expect(await tooltips(in: host).contains(saved.agent.unsupportedModelMessage) == false)
+        fixture.model.modelCatalogues[saved.agent] = AgentModelCatalogue(
+            models: [saved.model], efforts: [saved.model: ["low"]],
+        )
+        #expect(await tooltips(in: host).contains(saved.agent.unsupportedModelMessage))
+        fixture.model.modelCatalogues[saved.agent] = nil
+        #expect(await tooltips(in: host).contains(saved.agent.unsupportedModelMessage) == false)
+        #expect(model.prompts == [saved])
+    }
+
+    @Test
     func `removing a schedule removes its model badge from the prompt library`() async {
         let fixture = SessionNavigationTests.Fixture()
         defer { fixture.close() }
@@ -106,6 +134,10 @@ extension PromptsModelTests {
         let host = NSHostingView(rootView: content)
         let window = SessionNavigationTests.Fixture.window(hosting: host)
         defer { window.close() }
+        return await tooltips(in: host)
+    }
+
+    private func tooltips(in host: NSView) async -> [String] {
         await Task.yield()
         host.layoutSubtreeIfNeeded()
         func collect(_ view: NSView) -> [String] {

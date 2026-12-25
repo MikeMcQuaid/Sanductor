@@ -68,7 +68,7 @@ Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
 - **General**: Set host settings, apps, signing, PR comments and paths.
 - **Work hours**: Hide work after hours and pause its jobs while away.
-- **Prompts**: Edit prompts, see scheduled models and back up to iCloud.
+- **Prompts**: Edit prompts, check models and back up to iCloud.
 - **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.
 - **Sessions**: Set launch defaults and manage agents and browser pages.
 - **Review**: Choose reviewers, models, effort and review prompts.

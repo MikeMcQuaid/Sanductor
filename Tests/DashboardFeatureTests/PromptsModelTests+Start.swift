@@ -45,6 +45,29 @@ extension PromptsModelTests {
     }
 
     @Test
+    func `a failed start records the retry error even when the prompt has no current warning`() async {
+        let fixture = SessionNavigationTests.Fixture()
+        defer { fixture.close() }
+        let model = makeModel(fixture)
+        let saved = prompt()
+        #expect(model.save(saved))
+        let failure = CocoaError(.fileReadNoPermission)
+        var attempts = 0
+        model.launch = { _, _ in
+            attempts += 1
+            if attempts == 1 {
+                throw CocoaError(.fileReadUnknown)
+            }
+            fixture.model.store.update { $0.savedPrompts[0].lastError = nil }
+            throw failure
+        }
+        await model.start(saved)
+        #expect(attempts == 2)
+        #expect(model.prompts.first?.lastError == failure.localizedDescription)
+        #expect(makeModel(fixture).prompts == model.prompts)
+    }
+
+    @Test
     func `manual retries reuse one branch and later starts get a new one`() async throws {
         let fixture = SessionNavigationTests.Fixture()
         defer { fixture.close() }

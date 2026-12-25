@@ -89,6 +89,7 @@ public extension PortableSettings {
             saved.effort = effort ?? ""
             saved.isEnabled = schedule == nil
             saved.nextRun = nil
+            saved.lastError = nil
             return saved
         }
     }

@@ -214,6 +214,7 @@ public struct PromptsView: View {
             }
             if let schedule = prompt.schedule {
                 let summary = scheduleSummary(prompt, schedule: schedule)
+                let launchError = prompt.lastError == prompt.agent.unsupportedModelMessage ? nil : prompt.lastError
                 HStack {
                     OwnerAvatar(
                         owner: repositories.first { $0.path == prompt.repositoryPath }?.owner, size: Self.avatarSize,
@@ -226,7 +227,7 @@ public struct PromptsView: View {
                 .hoverHelp(summary + (prompt.lastSession.map { "\n" + $0 } ?? ""))
                 if model.runningID == prompt.id {
                     Label("Starting agent…", systemImage: "hourglass")
-                } else if let error = prompt.lastError {
+                } else if let error = modelWarning(for: prompt) ?? launchError {
                     Text(error).foregroundStyle(.red).textSelection(.enabled)
                 }
             }
@@ -235,16 +236,26 @@ public struct PromptsView: View {
 
     private func startButton(_ prompt: SavedPrompt) -> some View {
         let paused = dashboard.isOutOfOffice && model.workSettings(for: prompt, in: dashboard.workModeSettings) != nil
+        let warning = modelWarning(for: prompt)
         return BusyButton(
             "",
             busy: "",
             systemImage: "play.fill",
             accessibilityLabel: "Start prompt",
-            disabled: model.runningID != nil || prompt.isValid == false || paused,
+            disabled: model.runningID != nil || prompt.isValid == false || paused || warning != nil,
         ) {
             await model.start(prompt)
         }
-        .hoverHelp(paused ? "Work schedules are paused while out of office" : "Start now and keep the current schedule")
+        .hoverHelp(warning ?? (paused ? "Work schedules are paused while out of office"
+                : "Start now and keep the current schedule"))
+    }
+
+    private func modelWarning(for prompt: SavedPrompt) -> String? {
+        if dashboard.modelCatalogues[prompt.agent]?.supports(model: prompt.model, effort: prompt.effort) == false {
+            prompt.agent.unsupportedModelMessage
+        } else {
+            nil
+        }
     }
 
     private func scheduleSummary(_ prompt: SavedPrompt, schedule: PromptSchedule) -> String {

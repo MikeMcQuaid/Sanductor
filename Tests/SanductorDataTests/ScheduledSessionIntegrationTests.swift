@@ -5,6 +5,21 @@ import Testing
 
 struct ScheduledSessionIntegrationTests {
     @Test
+    func `an unsupported scheduled effort fails before creating a worktree`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        var prompt = SavedPrompt(name: "Review", prompt: "Review recent work")
+        prompt.repositoryPath = world.repository.path
+        prompt.schedule = PromptSchedule()
+        prompt.model = "fable"
+        prompt.effort = "ultra"
+        await #expect(throws: SessionServiceError.self) {
+            try await world.service.launchScheduledPrompt(prompt, due: Date())
+        }
+        #expect(try await world.service.git.worktrees(of: world.repository).isEmpty)
+    }
+
+    @Test
     func `a scheduled launch reuses its prepared worktree and preserves prompt and options`() async throws {
         let world = try await World.make()
         defer { world.tearDown() }
