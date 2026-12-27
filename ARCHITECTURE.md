@@ -2672,9 +2672,17 @@ steps.
   its live sessions by the Mac's status and latest event. Reader on
   either device accepts short single-line replies for the selected
   agent. Drafts live only in the native field, which clears when herdr
-  confirms submission to that pane. Mac selections span prose and
-  wrapped code blocks. Live readers wait for complete transcript
-  records before displaying a reply and omit agent reasoning.
+  confirms submission to that pane. The iPhone sidebar, terminal and
+  Reader share a compact header. The transcript scrolls between the
+  header and a separate reply row. The keyboard toggle and Send stay
+  in place as focus changes. The field grows as text wraps and
+  scrolls after four lines. It handles Return as a keyboard event.
+  Pasted text goes through validation, so even a single pasted
+  newline cannot send the draft. Hide Keyboard clears focus without
+  sending or discarding the draft. Tapping the field or Show Keyboard
+  resumes editing. Mac selections span prose and wrapped code blocks.
+  Live readers wait for complete transcript records before displaying
+  a reply and omit agent reasoning.
 - Claude Code stores a typed prompt as plain text where every other
   message is a list of blocks; `TranscriptReader` reads both. Its
   command echoes, task notifications and compaction summaries are
@@ -3285,7 +3293,7 @@ organisation.
 | swift-markdown | markdown parsing | swiftlang exception |
 | Textual | native Markdown rendering and GitHub style | explicitly approved exception to the star threshold; pinned to 0.5.0 |
 | SwiftSoup | HTML fragments in Markdown | native parsing of nested review disclosures and formatting |
-| swift-tree-sitter | highlighting runtime | official-organisation exception |
+| swift-tree-sitter | highlighting runtime | official-organisation exception, pinned by revision because upstream removed the 0.25.0 tag |
 | tree-sitter-* grammars | highlighting | pinned to ABI 14 releases the runtime accepts; Swift from alex-pinkus, the grammar the ecosystem standardises on, pinned to its generated-files tag's revision so Dependabot does not mistake it for older; Python 0.23.6 and CSS 0.23.2 are pinned by revision so Dependabot cannot reintroduce 0.25.0's broken scanner lookup; their manifests include their scanners without a root sentinel that breaks Go and embedded-template |
 
 System frameworks (WebKit, UserNotifications, FSEvents, Network and
@@ -3308,9 +3316,14 @@ debugger-attach entitlement:
 Swift 6.4 otherwise tries to sign SwiftTerm's resource-only bundle as
 an executable and warns about a missing build-graph node. Interactive
 Xcode builds retain their debugging entitlements.
-`bootstrap` and scripted Xcode builds copy the committed
-`Package.resolved` into Xcode's workspace only when it changes,
-preserving incremental builds. User-specific Xcode state stays ignored.
+`bootstrap`, builds, tests and analysis prepare Xcode's workspace
+from the committed `Package.resolved`, including in the sandbox.
+SwiftPM hashes the root manifest for `originHash`. Xcode's only
+direct dependency is the local package at `.`, so it hashes the
+checkout's absolute path. `script/package-pins` sets that hash in
+the workspace copy so opening the project uses the pinned commits
+without resolving release tags again. Unchanged pins keep their
+timestamp. User-specific Xcode state stays ignored.
 Builds, tests and analysis require those pinned versions,
 so pull requests and main use the same dependencies with warm or cold
 caches.

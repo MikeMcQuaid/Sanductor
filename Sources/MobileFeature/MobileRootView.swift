@@ -17,10 +17,8 @@
 
         public var body: some View {
             NavigationStack {
-                content
+                MobileScreen { header } content: { content }
                     .navigationTitle("Sanductor")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { toolbar }
                     .navigationDestination(item: $model.selection) { session in
                         MobileTerminalScreen(model: model, session: session)
                     }
@@ -71,41 +69,6 @@
         @State private var showsSettings = false
         @State private var newRepository: Repository?
 
-        @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: Self.titleSpacing) {
-                    MobileAppIcon()
-                    Text("Sanductor").interfaceFont(.headline, weight: .semibold)
-                }
-            }
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Settings", systemImage: "gearshape") { showsSettings = true }
-            }
-            ToolbarSpacer(.fixed, placement: .topBarLeading)
-            ToolbarItem(placement: .topBarLeading) {
-                if model.isConnected || model.isConnecting {
-                    Button("Disconnect", systemImage: "network.slash") { model.disconnect() }
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(.primary)
-                        .help("Disconnect")
-                        .disabled(model.isCreating)
-                } else {
-                    connectButton
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                if model.isConnected {
-                    NewSessionMenu(repositories: model.repositories.map { name in
-                        Repository(
-                            name: name,
-                            path: name,
-                            fullName: model.sidebar.first { $0.name == name && $0.owner != nil }?.fullName,
-                        )
-                    }) { newRepository = $0 }
-                }
-            }
-        }
-
         private var hostTrustPresented: Binding<Bool> {
             Binding(
                 get: { model.pendingHostKey != nil },
@@ -115,6 +78,36 @@
                     }
                 },
             )
+        }
+
+        @ViewBuilder private var header: some View {
+            Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                .labelStyle(.iconOnly)
+            if model.isConnected || model.isConnecting {
+                Button("Disconnect", systemImage: "network.slash") { model.disconnect() }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.primary)
+                    .help("Disconnect")
+                    .disabled(model.isCreating)
+            } else {
+                connectButton
+            }
+            HStack(spacing: Self.titleSpacing) {
+                MobileAppIcon()
+                Text("Sanductor").interfaceFont(.subheadline, weight: .semibold)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
+            if model.isConnected {
+                NewSessionMenu(repositories: model.repositories.map { name in
+                    Repository(
+                        name: name,
+                        path: name,
+                        fullName: model.sidebar.first { $0.name == name && $0.owner != nil }?.fullName,
+                    )
+                }) { newRepository = $0 }
+            }
         }
 
         private var connectButton: some View {
@@ -162,6 +155,33 @@
         }
     }
 
+    private struct MobileScreen<Header: View, Content: View>: View {
+        // MARK: Internal
+
+        @ViewBuilder let header: Header
+        @ViewBuilder let content: Content
+
+        var body: some View {
+            VStack(spacing: 0) {
+                HStack { header }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .padding(.horizontal, headerInset)
+                    .frame(minHeight: headerHeight)
+                Divider()
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
+        }
+
+        // MARK: Private
+
+        private let headerInset: CGFloat = 8
+        private let headerHeight: CGFloat = 44
+    }
+
     private struct MobileTerminalScreen: View {
         // MARK: Internal
 
@@ -169,33 +189,36 @@
         let session: MobileSession
 
         var body: some View {
-            Group {
+            MobileScreen {
+                Button("Back", systemImage: "chevron.backward") { dismiss() }
+                    .labelStyle(.iconOnly)
+                Text(currentSession.branch)
+                    .interfaceFont(.subheadline, weight: .semibold)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                if currentSession.agent != nil {
+                    Button(
+                        showsReader ? "Show terminal" : "Show Reader",
+                        systemImage: showsReader ? "terminal" : "book",
+                    ) {
+                        ready = false
+                        showsReader.toggle()
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                if let entry = model.sidebarEntry(for: currentSession) {
+                    MobileBranchBadges(entry: entry)
+                }
+            } content: {
                 if showsReader, currentSession.agent != nil, model.isConnected {
                     MobileReader(model: model, session: currentSession).id(model.connectionGeneration)
                 } else {
                     terminalContent
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if currentSession.agent != nil {
-                        Button(
-                            showsReader ? "Show terminal" : "Show Reader",
-                            systemImage: showsReader ? "terminal" : "book",
-                        ) {
-                            ready = false
-                            showsReader.toggle()
-                        }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if let entry = model.sidebarEntry(for: currentSession) {
-                        MobileBranchBadges(entry: entry)
-                    }
-                }
-            }
             .navigationTitle(currentSession.branch)
-            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: model.connectionGeneration) {
                 if handedOff == false {
                     ready = false
@@ -208,6 +231,8 @@
         private static let handoffCorner: CGFloat = 16
         private static let handoffDimming = 0.7
 
+        @Environment(\.dismiss)
+        private var dismiss
         @Environment(\.colorScheme)
         private var colorScheme
         @State private var showsReader = false

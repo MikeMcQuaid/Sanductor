@@ -12,6 +12,7 @@ cd "$(dirname "$0")/.."
   read -r BUILD_NUMBER
 } < <(script/version)
 script/version --xcconfig .build/version.xcconfig
+script/package-pins
 
 # Capped parallelism inside the sandbox: full-width builds have
 # triggered resource kills that tore down the whole sandbox user,
@@ -41,10 +42,9 @@ ACTIONS=(build)
 # `swift build` runs the same plugin unsandboxed and compiles every
 # target, `App` included, through the `SanductorAppSources` target
 # that exists for exactly this. What it cannot make is the bundle:
-# the app itself is built on the host and by CI. Nothing xcodebuild
-# needs is prepared first: the sandbox user's preferences daemon has
-# been unreachable after a reboot, and a `defaults` call that only
-# the host's build reads must not be what stops this one.
+# the app itself is built on the host and by CI. Leave Xcode preferences
+# to the host. The sandbox user's preferences daemon has been unreachable
+# after a reboot and a `defaults` call could stop the build.
 if [[ -n "${SV_SESSION_ID:-}" ]]; then
   export SWIFTPM_DISABLE_SANDBOX=1
   export SWIFT_BUILD_USE_SANDBOX=0
@@ -58,8 +58,6 @@ if [[ -n "${SV_SESSION_ID:-}" ]]; then
   exec nice -n 10 swift build --disable-sandbox --force-resolved-versions --disable-get-task-allow-entitlement --jobs "${JOBS}" \
     --configuration "$(tr '[:upper:]' '[:lower:]' <<<"${configuration}")"
 fi
-
-script/package-pins
 
 # iPhone alerts travel through iCloud, which needs a real team's
 # signature and provisioning profile; without a team the build stays

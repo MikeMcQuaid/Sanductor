@@ -64,6 +64,7 @@ cmp Sanductor.xcodeproj/project.xcproj "${project}/project.xcproj"
 plutil -convert json -o - "${project}/project.xcproj" | python3 -c '
 import json, pathlib, sys, xml.etree.ElementTree as ET
 project = json.load(sys.stdin)
+assert project["packages"] == [{"kind": "local", "path": "."}], "Update the workspace hash in script/package-pins"
 targets = {target["id"]: target for target in project["targets"]}
 for scheme in pathlib.Path("Sanductor.xcodeproj/xcshareddata/xcschemes").glob("*.xcscheme"):
     for reference in ET.parse(scheme).iter("BuildableReference"):

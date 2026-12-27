@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 # shellcheck source=bin/environment.sh
 . bin/environment.sh
 
+script/package-pins
 bash Tests/ScriptTests.sh
 
 # Fixture keys use OpenSSH regardless of the host's configured signing agent.
@@ -119,7 +120,6 @@ if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 27 ]]; then
 elif [[ -z "${SANDUCTOR_DEVELOPMENT_TEAM:-}" ]]; then
   echo "SANDUCTOR_DEVELOPMENT_TEAM unset: skipping the App Intents tests" >&2
 elif [[ -z "${SANDUCTOR_SKIP_INTENT_TESTS:-}" ]]; then
-  script/package-pins
   # Quiet, so the build's noise stays out, but a failure's reasons
   # come back out of the result bundle: xcodebuild -quiet names the
   # failing tests and nothing else.

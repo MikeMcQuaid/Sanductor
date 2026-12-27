@@ -13,6 +13,36 @@
 
         var body: some View {
             VStack(spacing: 0) {
+                transcript
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                Divider()
+                ReaderReplyField { reply in
+                    guard let client = model.remote, model.isConnected else {
+                        throw RemoteError("Reconnect before sending a reply.")
+                    }
+
+                    try await client.reply(reply, paneID: session.id)
+                }
+            }
+        }
+
+        // MARK: Private
+
+        @Environment(\.scenePhase)
+        private var phase
+        @State private var attempt = 0
+        // Nil while loading; an empty window is a completed read.
+        // swiftlint:disable:next discouraged_optional_collection
+        @State private var entries: [TranscriptEntry]?
+        @State private var error: String?
+
+        private var path: String? {
+            model.sidebarEntry(for: session)?.transcriptPath
+        }
+
+        private var transcript: some View {
+            VStack(spacing: 0) {
                 if let error {
                     ContentUnavailableView {
                         Label("Cannot read conversation", systemImage: "book.closed")
@@ -37,7 +67,6 @@
                         ? "the updated Mac app to publish this agent's transcript" : "the agent's first message")
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .task(id: phase == .active ? path : nil) {
                 error = nil
                 entries = nil
@@ -58,29 +87,6 @@
                 }
             }
             .id(attempt)
-            .safeAreaInset(edge: .bottom) {
-                ReaderReplyField { reply in
-                    guard let client = model.remote, model.isConnected else {
-                        throw RemoteError("Reconnect before sending a reply.")
-                    }
-
-                    try await client.reply(reply, paneID: session.id)
-                }
-            }
-        }
-
-        // MARK: Private
-
-        @Environment(\.scenePhase)
-        private var phase
-        @State private var attempt = 0
-        // Nil while loading; an empty window is a completed read.
-        // swiftlint:disable:next discouraged_optional_collection
-        @State private var entries: [TranscriptEntry]?
-        @State private var error: String?
-
-        private var path: String? {
-            model.sidebarEntry(for: session)?.transcriptPath
         }
     }
 

@@ -14,43 +14,40 @@ public struct ReaderReplyField: View {
 
     public var body: some View {
         VStack(alignment: .leading) {
-            HStack {
-                TextField("Reply to agent", text: Binding(get: { draft }, set: { value in
-                    if ReaderReply.accepts(value) {
-                        draft = value
-                        error = nil
-                    } else {
-                        error = "Enter a single line of up to 1,000 bytes."
-                    }
-                }))
-                .focused($focused)
-                .textFieldStyle(.roundedBorder)
-                .submitLabel(.send)
-                .onSubmit { Task {
-                    await submit()
-                }
-                }
-                BusyButton("Send", busy: "Sending", prominent: true, disabled: ReaderReply(draft) == nil) {
-                    await submit()
-                }
-                .keyboardShortcut(.return, modifiers: .command)
+            HStack(spacing: Self.fieldInset) {
+                #if os(iOS)
+                    keyboardButton
+                    ReaderReplyInput(text: validatedDraft, focused: $focused, submit: submitFromKeyboard)
+                        .background(alignment: .leading) {
+                            if draft.isEmpty {
+                                Text("Reply to agent")
+                                    .foregroundStyle(Color(uiColor: .placeholderText))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .padding(.horizontal, Self.fieldInset)
+                        .background(.quaternary, in: .rect(cornerRadius: Self.fieldInset))
+                #else
+                    TextField("Reply to agent", text: validatedDraft)
+                        .focused($focused)
+                        .textFieldStyle(.roundedBorder)
+                        .submitLabel(.send)
+                        .onSubmit(submitFromKeyboard)
+                #endif
+                sendButton.keyboardShortcut(.return, modifiers: .command)
             }
             if let error {
                 Text(error).interfaceFont(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, Self.fieldInset)
         .disabled(isActive == false || sending)
-        #if os(macOS)
-            .defaultFocus($focused, true)
+        #if os(iOS)
+            .padding(.horizontal, Self.fieldInset)
+            .padding(.vertical, Self.rowInset)
         #else
-            .task(id: isActive && sending == false) {
-                await Task.yield()
-                if Task.isCancelled == false {
-                    focused = isActive && sending == false
-                }
-            }
+            .padding(.horizontal)
+            .padding(.vertical, Self.fieldInset)
+            .defaultFocus($focused, true)
         #endif
     }
 
@@ -58,13 +55,70 @@ public struct ReaderReplyField: View {
 
     private static let fieldInset: CGFloat = 8
 
+    #if os(iOS)
+        private static let keyboardIconSize: CGFloat = 20
+        private static let rowInset: CGFloat = 4
+
+        @State private var focused = true
+    #else
+        @FocusState private var focused: Bool
+    #endif
+
     @State private var draft = ""
     @State private var error: String?
     @State private var sending = false
-    @FocusState private var focused: Bool
 
     private let isActive: Bool
     private let send: (ReaderReply) async throws -> Void
+
+    private var validatedDraft: Binding<String> {
+        Binding(get: { draft }, set: { value in
+            if ReaderReply.accepts(value) {
+                draft = value
+                error = nil
+            } else {
+                error = "Enter a single line of up to 1,000 bytes."
+            }
+        })
+    }
+
+    #if os(iOS)
+        private var keyboardButton: some View {
+            Button {
+                focused.toggle()
+            } label: {
+                Image(systemName: focused ? "keyboard.chevron.compact.down" : "keyboard")
+                    .frame(width: Self.keyboardIconSize, height: Self.keyboardIconSize)
+                    .contentTransition(.identity)
+            }
+            .accessibilityLabel(focused ? "Hide keyboard" : "Show keyboard")
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+        }
+    #endif
+
+    private var sendButton: some View {
+        #if os(iOS)
+            BusyButton(
+                "",
+                busy: "",
+                systemImage: "arrow.up",
+                accessibilityLabel: sending ? "Sending" : "Send",
+                prominent: true,
+                disabled: ReaderReply(draft) == nil,
+                action: submit,
+            )
+            .buttonBorderShape(.circle)
+        #else
+            BusyButton("Send", busy: "Sending", prominent: true, disabled: ReaderReply(draft) == nil, action: submit)
+        #endif
+    }
+
+    private func submitFromKeyboard() {
+        Task {
+            await submit()
+        }
+    }
 
     private func submit() async {
         guard sending == false, let reply = ReaderReply(draft) else {

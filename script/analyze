@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 . bin/environment.sh
 
 script/version --xcconfig .build/version.xcconfig
+script/package-pins
 
 log=".build/analyze-build.log"
 ios_log=".build/analyze-ios-build.log"
@@ -34,8 +35,6 @@ if [[ -n "${SV_SESSION_ID:-}" ]]; then
   export SWIFT_BUILD_USE_SANDBOX=0
   ios_swift_args=(--triple arm64-apple-ios26.0-simulator
     --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)")
-else
-  script/package-pins
 fi
 
 # Package plugins are trusted everywhere, as in script/build: only
