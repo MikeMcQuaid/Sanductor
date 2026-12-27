@@ -109,7 +109,7 @@ for count in 179 180 181; do
 done
 echo 'README style tests passed'
 
-printf '{"pins": [], "version": 3}\n' >"${scratch}/Package.resolved"
+cp Package.resolved "${scratch}/"
 cp script/bootstrap script/build script/install script/package script/analyze script/test script/package-pins script/signing \
   script/cloudkit-schema \
   "${scratch}/script/"
@@ -242,6 +242,7 @@ if env PATH="${scratch}/bin:${PATH}" HOME="${none}" BOOTSTRAP_TEST_STATUS=1 "${s
   exit 1
 fi
 
+resolved="${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 for configuration in Release Debug; do
   override="${configuration/Release/}"
   env -u SANDUCTOR_DEVELOPMENT_TEAM PATH="${scratch}/bin:${PATH}" HOME="${none}" SV_SESSION_ID= \
@@ -250,8 +251,14 @@ for configuration in Release Debug; do
   app=".DerivedData/Build/Products/${configuration}/Sanductor.app"
   [[ "$(tail -1 "${scratch}/build.log")" == "${app}" ]] || exit 1
   [[ "$(readlink "${scratch}/Sanductor.app")" == "${app}" ]] || exit 1
-  cmp "${scratch}/Package.resolved" "${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-  touch -t 200001010000 "${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+  cmp Package.resolved "${scratch}/Package.resolved"
+  python3 - "${scratch}" "${resolved}" <<'PINS'
+import hashlib, json, pathlib, sys
+expected = json.loads(pathlib.Path("Package.resolved").read_text())
+expected["originHash"] = hashlib.sha256(bytes(pathlib.Path(sys.argv[1]).resolve())).hexdigest()
+assert json.loads(pathlib.Path(sys.argv[2]).read_text()) == expected, "Xcode needs the checkout hash and all SwiftPM pins"
+PINS
+  touch -t 200001010000 "${resolved}"
   grep -qx -- -onlyUsePackageVersionsFromResolvedFile "${scratch}/xcode-arguments"
   grep -A 1 '^-clonedSourcePackagesDirPath$' "${scratch}/xcode-arguments" | grep -x .build >/dev/null
   for stream in stdout stderr; do
@@ -266,13 +273,14 @@ for configuration in Release Debug; do
   done
   [[ "$(cat "${scratch}/installed-app")" == "${app}" ]] || exit 1
   [[ "$(cat "${scratch}/installation-events")" == $'quit\nreplace\ncopy\nopen' ]] || exit 1
-  [[ "$(stat -f %Sm -t %Y "${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")" == 2000 ]] || exit 1
+  [[ "$(stat -f %Sm -t %Y "${resolved}")" == 2000 ]] || exit 1
 
-  /bin/rm -f "${scratch}/profiles-read"
+  /bin/rm -f "${scratch}/profiles-read" "${resolved}"
   env -u SANDUCTOR_DEVELOPMENT_TEAM PATH="${scratch}/bin:${PATH}" SV_SESSION_ID=fixture \
     XCODE_CONFIGURATION="${override}" HOME="${scratch}/home-one" \
     "${scratch}/script/build" >"${scratch}/sandbox.log" 2>&1
   [[ ! -e "${scratch}/profiles-read" && ! -e "${scratch}/Signing.xcconfig" ]] || exit 1
+  [[ -f "${resolved}" ]] || exit 1
   grep -A 1 '^--configuration$' "${scratch}/swift-arguments" |
     grep -x "$(tr '[:upper:]' '[:lower:]' <<<"${configuration}")" >/dev/null
   grep -qx -- --force-resolved-versions "${scratch}/swift-arguments"

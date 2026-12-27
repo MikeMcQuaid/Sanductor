@@ -90,7 +90,7 @@ fi
 
 Use [TestFlight](https://apps.apple.com/app/testflight/id899247664) on iOS 26+ to [join the beta](https://testflight.apple.com/join/zA5bSe4d).
 Or clone this repo, put `DEVELOPMENT_TEAM = <your paid team ID>` in `Signing.xcconfig` at its root, run `script/bootstrap` and `script/install`, then build `Sanductor-iOS` in Xcode.
-Read and reply in Reader, with up to three recent turns on iPhone.
+Reader shows up to three turns, wraps replies and can hide the keyboard.
 See public and private PRs, conflicts, stack positions and Autofix.
 PR links prefer GitHub Mobile over GitHub.com (sign in for private PRs).
 
@@ -120,7 +120,7 @@ PR links prefer GitHub Mobile over GitHub.com (sign in for private PRs).
 
 ## 🛠️ Development
 
-Xcode 27.2 or later is needed to build from source.
+Run `script/bootstrap` in each checkout before opening Xcode 27.2+.
 Use `script/build`, `script/test`, `script/style --fix` and `script/analyze` for [development](ARCHITECTURE.md#dependencies-and-toolchain).
 Quit the app and run `script/tutorial` to replay the opening tour without resetting settings.
 

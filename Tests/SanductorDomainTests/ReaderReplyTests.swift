@@ -2,7 +2,9 @@ import SanductorDomain
 import Testing
 
 struct ReaderReplyTests {
-    @Test(arguments: ["", "  ", "one\ntwo", "one\rtwo", "a\u{2028}b", "a\u{1B}b", String(repeating: "é", count: 501)])
+    @Test(arguments: [
+        "", "  ", "Check this\n", "one\ntwo", "one\rtwo", "a\u{2028}b", "a\u{1B}b", String(repeating: "é", count: 501),
+    ])
     func `a reply must be one short printable line`(_ input: String) {
         #expect(ReaderReply(input) == nil)
     }

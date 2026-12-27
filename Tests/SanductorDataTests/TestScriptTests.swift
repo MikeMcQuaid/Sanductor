@@ -24,12 +24,13 @@ struct TestScriptTests {
             to: URL(filePath: root + "/bin/environment.sh"),
         )
 
-        for (name, contents) in [
-            ("ps", "#!/bin/sh\nprintf '123 herdr server\\n'\n"),
-            ("lsof", "#!/bin/sh\nexit 1\n"),
-            ("swift", "#!/bin/sh\nprintf 'swift tests reached\\n'\n"),
+        for (relativePath, contents) in [
+            ("script/package-pins", "#!/bin/sh\nexit 0\n"),
+            ("mocks/ps", "#!/bin/sh\nprintf '123 herdr server\\n'\n"),
+            ("mocks/lsof", "#!/bin/sh\nexit 1\n"),
+            ("mocks/swift", "#!/bin/sh\nprintf 'swift tests reached\\n'\n"),
         ] {
-            let path = root + "/mocks/" + name
+            let path = root + "/" + relativePath
             try contents.write(toFile: path, atomically: true, encoding: .utf8)
             try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         }

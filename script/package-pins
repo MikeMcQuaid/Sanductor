@@ -4,6 +4,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-mkdir -p Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
-resolved=Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-cmp -s Package.resolved "${resolved}" || cp Package.resolved "${resolved}"
+# Xcode hashes its sole local package's absolute path. Copying SwiftPM's
+# manifest hash makes Xcode resolve every tag again on a fresh checkout.
+python3 - <<'PY'
+import hashlib, json, os, tempfile
+from pathlib import Path
+
+resolved = Path("Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+package = json.loads(Path("Package.resolved").read_text())
+package["originHash"] = hashlib.sha256(os.getcwdb()).hexdigest()
+contents = json.dumps(package, indent=2, separators=(",", " : ")) + "\n"
+if not resolved.exists() or resolved.read_text() != contents:
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=resolved.parent, delete=False) as temp:
+        temp.write(contents)
+    os.replace(temp.name, resolved)
+PY

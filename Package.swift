@@ -35,7 +35,11 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.5.0"),
         .package(url: "https://github.com/gonzalezreal/textual", exact: "0.5.0"),
         .package(url: "https://github.com/scinfu/SwiftSoup", from: "2.6.0"),
-        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.25.0"),
+        // Keep the 0.25.0 runtime after upstream removed its tag.
+        .package(
+            url: "https://github.com/tree-sitter/swift-tree-sitter",
+            revision: "08ef81eb8620617b55b08868126707ad72bf754f",
+        ),
         .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", exact: "0.23.1"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
         // Pin 0.23.6 by revision so Dependabot cannot repeat the broken update.
