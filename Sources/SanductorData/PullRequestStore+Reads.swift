@@ -11,5 +11,6 @@ extension PullRequestStore {
     // swiftlint:disable:next discouraged_optional_collection
     static let requiredChecksReads: SharedReads<Set<String>?, any Error> = .init()
     static let labelReads: SharedReads<[String], any Error> = .init()
+    static let templateReads: SharedReads<String?, Never> = .init()
     static let queueReads: SharedReads<[String], any Error> = .init()
 }

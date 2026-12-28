@@ -73,24 +73,24 @@ extension PullRequestsModel {
         listedBranch.map { repository.path + "#" + $0 + (number.map { "#" + String($0) } ?? "") }
     }
 
+    var editableTemplate: String {
+        remainingSections ?? originalTemplate
+    }
+
+    var usesChangeSection: Bool {
+        remainingSections != nil && (isEditing == false || editsTemplate)
+    }
+
+    var composedBody: String {
+        PullRequestFormDraft.joined(body: prBody, template: prTemplate, originalTemplate: originalTemplate)
+    }
+
     /// Whether the template still reads as the repository's own: a
     /// pull request opened with its placeholders intact helps nobody,
     /// so Open PR waits for it to be filled in.
     var templateUnedited: Bool {
         hasTemplate && prTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-            == originalTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Ticks every unticked markdown checkbox in the template, the
-    /// one thing every template review does by hand. A ticked AI
-    /// box claims a disclosure below it, so one is written: ticking
-    /// that box and leaving the section empty would be the one lie
-    /// this button could tell.
-    func tickTemplateBoxes() {
-        prTemplate = prTemplate
-            .replacing("- [ ]", with: "- [x]")
-            .replacing("* [ ]", with: "* [x]")
-        discloseInTemplate()
+            == editableTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Coalesces typing, retaining the draft's key across navigation.

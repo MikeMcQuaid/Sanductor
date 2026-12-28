@@ -1,3 +1,4 @@
+import SanductorData
 import SanductorDomain
 import SwiftUI
 import TerminalUI
@@ -28,7 +29,9 @@ struct PullRequestCreateForm: View {
             if editing == nil {
                 labelsSection
             }
-            Text("Body").interfaceFont(.caption).foregroundStyle(.secondary)
+            Text(model.usesChangeSection ? PullRequestFormDraft.changesQuestion : "Body")
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
             TextEditor(text: $model.prBody.readOnly(isGenerating || isBlocked))
                 .interfaceFont(.body)
                 .frame(minHeight: Self.bodyMinimumHeight)
@@ -167,8 +170,8 @@ struct PullRequestCreateForm: View {
                     .controlSize(.small)
                     .disabled(isGenerating || isBlocked || model.prTemplate.contains("[ ]") == false)
                     .hoverHelp(
-                        "Tick every unticked checkbox, and where the template asks about AI, name the "
-                            + "harness and model that wrote this branch and that you reviewed and tested it",
+                        "Tick the checklist, fill in missing testing details with local review and testing "
+                            + "and disclose the agent and model that wrote this branch",
                     )
             }
             TextEditor(text: $model.prTemplate.readOnly(isGenerating || isBlocked))

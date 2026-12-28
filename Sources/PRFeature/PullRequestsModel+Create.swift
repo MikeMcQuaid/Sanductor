@@ -64,7 +64,7 @@ extension PullRequestsModel {
             return false
         }
 
-        let body = PullRequestFormDraft.joined(body: prBody, template: prTemplate)
+        let body = composedBody
         let draft = (key: draftKey, labels: prLabels, isDraft: prIsDraft)
         isOpening = true
         defer { isOpening = false }

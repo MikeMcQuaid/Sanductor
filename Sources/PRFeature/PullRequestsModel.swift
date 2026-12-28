@@ -228,9 +228,7 @@ final class PullRequestsModel {
     /// extension.
     var status: String?
 
-    /// The template as the repository wrote it, so Open PR can wait
-    /// for it to be filled in rather than opened with placeholders.
-    var originalTemplate = ""
+    private(set) var remainingSections: String?
 
     /// Suppresses saving while a draft is restored, so restoring
     /// never writes back what it just read.
@@ -343,6 +341,14 @@ final class PullRequestsModel {
 
     /// The selected pull request's labels, as GitHub last said.
     var selectedLabels: [String] = []
+
+    /// The template as the repository wrote it, so Open PR can wait
+    /// for it to be filled in rather than opened with placeholders.
+    var originalTemplate = "" {
+        didSet {
+            remainingSections = PullRequestFormDraft.sections(in: originalTemplate)?.template
+        }
+    }
 
     /// The selected conversation; the view writes nil to go back.
     var selected: PullRequestSummary? {

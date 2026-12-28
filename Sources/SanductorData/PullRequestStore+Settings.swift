@@ -77,6 +77,24 @@ public extension PullRequestStore {
         }) ?? []
     }
 
+    internal func defaultTemplate(owner: String) async -> String? {
+        let key = "template#" + owner
+        return await Self.templateReads.run(key: [store.file, key]) { [self] in
+            guard due(key, interval: Self.capabilityInterval),
+                  let template = await github.defaultPullRequestTemplate(owner: owner)
+            else {
+                return store.load().defaultTemplates[owner]
+            }
+
+            let value = template.isEmpty ? nil : template
+            store.update { metadata in
+                metadata.defaultTemplates[owner] = value
+                metadata.fetchedAt[key] = Date()
+            }
+            return value
+        }
+    }
+
     /// Forgets what was read of the repository's settings, whether
     /// its default branch takes a push, which checks its branches
     /// require and which labels it has, so the next reading asks
@@ -84,6 +102,14 @@ public extension PullRequestStore {
     func forgetRepositorySettings(repositoryPath: String) {
         store.update { metadata in
             metadata.directPushCapability[repositoryPath] = nil
+            if let owner = metadata.cachedSidebar
+                .first(where: { $0.path == repositoryPath })?
+                .fullName?
+                .split(separator: "/")
+                .first
+            {
+                metadata.fetchedAt["template#" + owner] = nil
+            }
             metadata.fetchedAt = metadata.fetchedAt.filter { entry in
                 entry.key != "labels#" + repositoryPath
                     && entry.key.hasPrefix(Self.requiredChecksKey(repositoryPath: repositoryPath, branch: "")) == false
