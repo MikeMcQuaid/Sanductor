@@ -28,19 +28,15 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio-ssh.git", from: "0.15.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.3"),
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.99.5"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.99.6", traits: []),
         // Apple's GitHub-flavoured markdown parser; parsing by hand
         // kept misreading real review comments.
         .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.5.0"),
-        .package(url: "https://github.com/gonzalezreal/textual", exact: "0.5.0"),
+        .package(url: "https://github.com/MikeMcQuaid/textual", branch: "sanductor", traits: []),
         .package(url: "https://github.com/scinfu/SwiftSoup", from: "2.6.0"),
-        // Keep the 0.25.0 runtime after upstream removed its tag.
-        .package(
-            url: "https://github.com/tree-sitter/swift-tree-sitter",
-            revision: "08ef81eb8620617b55b08868126707ad72bf754f",
-        ),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", exact: "0.23.1"),
+        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", exact: "0.10.0"),
+        // No release yet includes the heredoc scanner buffer overflow fix.
+        .package(url: "https://github.com/tree-sitter/tree-sitter-ruby", branch: "master"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
         // Pin 0.23.6 by revision so Dependabot cannot repeat the broken update.
         // Python and CSS 0.25.0 probe src/scanner.c relative to this package,
@@ -60,7 +56,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", exact: "0.25.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-rust", exact: "0.24.2"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-java", exact: "0.23.5"),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-php", exact: "0.25.2"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-php", exact: "0.26.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-html", exact: "0.23.2"),
         // Pin 0.23.2 by revision for the same scanner lookup bug as Python.
         // https://github.com/tree-sitter/tree-sitter-css/pull/99 explicitly
@@ -70,13 +66,8 @@ let package = Package(
             url: "https://github.com/tree-sitter/tree-sitter-css",
             revision: "c0d581e32d183a536731ed6c3a72758b27e20411",
         ),
-        .package(url: "https://github.com/tree-sitter/tree-sitter-regex", exact: "0.24.3"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-embedded-template", exact: "0.25.0"),
-        // The latest 0.7.3 grammar with the generated parser sources SwiftPM needs.
-        .package(
-            url: "https://github.com/alex-pinkus/tree-sitter-swift",
-            revision: "31d17fe7e818a2048c808b5c6fdc2dc792f4f5b5",
-        ),
+        .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.6-with-generated-files"),
     ],
     targets: [
         .target(
@@ -131,7 +122,6 @@ let package = Package(
                 .product(name: "NIOSSH", package: "swift-nio-ssh"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
-                .product(name: "Crypto", package: "swift-crypto"),
             ],
             swiftSettings: approachableConcurrency,
         ),
@@ -212,7 +202,6 @@ let package = Package(
                 .product(name: "TreeSitterPHP", package: "tree-sitter-php"),
                 .product(name: "TreeSitterHTML", package: "tree-sitter-html"),
                 .product(name: "TreeSitterCSS", package: "tree-sitter-css"),
-                .product(name: "TreeSitterRegex", package: "tree-sitter-regex"),
                 .product(name: "TreeSitterEmbeddedTemplate", package: "tree-sitter-embedded-template"),
             ],
             swiftSettings: mainActorByDefault,

@@ -1,15 +1,6 @@
 {
-  "originHash" : "3388609957037ef1c29ec6eb80215901e2fff78b95f806bcba2a41f96da80d87",
+  "originHash" : "3ae830a7f0ee79a7e4dc388d9b682ac32772d23af99c6c81111786e5cb9a17b9",
   "pins" : [
-    {
-      "identity" : "h",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/rarestype/h",
-      "state" : {
-        "revision" : "aa3626829160917d4378330617971977cbd78f5b",
-        "version" : "1.0.1"
-      }
-    },
     {
       "identity" : "swift-argument-parser",
       "kind" : "remoteSourceControl",
@@ -56,15 +47,6 @@
       }
     },
     {
-      "identity" : "swift-concurrency-extras",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-concurrency-extras",
-      "state" : {
-        "revision" : "8a4260f7373493435bd21194585c95b72bfdd401",
-        "version" : "1.4.3"
-      }
-    },
-    {
       "identity" : "swift-crypto",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto.git",
@@ -101,15 +83,6 @@
       }
     },
     {
-      "identity" : "swift-png",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tayloraswift/swift-png",
-      "state" : {
-        "revision" : "2d17c6c51c098628574c0383f1119892655a73a2",
-        "version" : "4.5.2"
-      }
-    },
-    {
       "identity" : "swift-system",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-system.git",
@@ -123,7 +96,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/swift-tree-sitter",
       "state" : {
-        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f"
+        "revision" : "f97df585296977d8fcaf644cbde567151d1367b8",
+        "version" : "0.10.0"
       }
     },
     {
@@ -140,26 +114,17 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/migueldeicaza/SwiftTerm",
       "state" : {
-        "revision" : "ec2cb009ad72ff56ef7046c5977278ea674f4f85",
-        "version" : "1.99.5"
-      }
-    },
-    {
-      "identity" : "swiftui-math",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/gonzalezreal/swiftui-math",
-      "state" : {
-        "revision" : "0b5c2cfaaec8d6193db206f675048eeb5ce95f71",
-        "version" : "0.1.0"
+        "revision" : "2ac12e98beadedc67cd56e622285a38f369075b8",
+        "version" : "1.99.6"
       }
     },
     {
       "identity" : "textual",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/gonzalezreal/textual",
+      "location" : "https://github.com/MikeMcQuaid/textual",
       "state" : {
-        "revision" : "01b51875a5406eefc95f52a058cb059e7bc94dc4",
-        "version" : "0.5.0"
+        "branch" : "sanductor",
+        "revision" : "e6635b02c52244bbeb1b1e3956ab59f0c37d217b"
       }
     },
     {
@@ -256,8 +221,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/tree-sitter-php",
       "state" : {
-        "revision" : "c1e13490bd656b8869cd47e6f74997ed46750a08",
-        "version" : "0.25.2"
+        "revision" : "5c10d02ee7baab9c3dc3b269707bf8376b332b12",
+        "version" : "0.26.0"
       }
     },
     {
@@ -269,21 +234,12 @@
       }
     },
     {
-      "identity" : "tree-sitter-regex",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tree-sitter/tree-sitter-regex",
-      "state" : {
-        "revision" : "4470c59041416e8a2a9fa343595ca28ed91f38b8",
-        "version" : "0.24.3"
-      }
-    },
-    {
       "identity" : "tree-sitter-ruby",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tree-sitter/tree-sitter-ruby",
       "state" : {
-        "revision" : "71bd32fb7607035768799732addba884a37a6210",
-        "version" : "0.23.1"
+        "branch" : "master",
+        "revision" : "ad907a69da0c8a4f7a943a7fe012712208da6dee"
       }
     },
     {
@@ -300,7 +256,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/alex-pinkus/tree-sitter-swift",
       "state" : {
-        "revision" : "31d17fe7e818a2048c808b5c6fdc2dc792f4f5b5"
+        "revision" : "e7b65eeb55258f819729afed53c48e3075c0b21d",
+        "version" : "0.7.6-with-generated-files"
       }
     },
     {

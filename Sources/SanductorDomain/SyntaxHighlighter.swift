@@ -58,7 +58,6 @@ public enum SyntaxLanguage: Hashable, Sendable {
     case php
     case html
     case css
-    case regex
     case erb
 
     /// Keys, sections and comments: the shape `.gitconfig`, `.ini`,
@@ -156,8 +155,7 @@ public enum SyntaxLanguage: Hashable, Sendable {
              .generic,
              .html,
              .json,
-             .markdown,
-             .regex:
+             .markdown:
             ""
         }
     }

@@ -543,8 +543,8 @@ login item is the documented later option.
 
 ## Package architecture
 
-One root `Package.swift` defines every library target; the app shell in
-`App/` belongs to the native JSON project in
+The root `Package.swift` defines every first-party library target.
+The app shell in `App/` belongs to the native JSON project in
 `Sanductor.xcodeproj/project.xcproj`, committed with its shared schemes.
 Xcode synchronises `App/`, `iOSApp/` and `Tests/SanductorIntentTests/`
 with their own targets, so adding, renaming or removing sources needs
@@ -631,8 +631,9 @@ flowchart TD
 
 Third-party imports are confined (P3): SwiftTerm, Textual, swift-markdown, SwiftSoup,
 SwiftTreeSitter and grammars in TerminalUI; WebKit in SessionFeature;
-FoundationModels in SanductorData; SwiftNIO, SwiftNIO SSH and Swift Crypto
-in SanductorRemote. MobileFeature also uses SwiftTerm’s UIKit renderer.
+FoundationModels in SanductorData and the SwiftNIO and SwiftNIO SSH
+libraries in SanductorRemote. MobileFeature also uses SwiftTerm’s
+UIKit renderer.
 
 **One implementation per concern.** Terminals, editors, conversation
 views, markdown rendering, git access, GitHub access and link opening
@@ -1597,7 +1598,7 @@ reads additional source files.
    default.
 3. Highlighting uses tree-sitter grammars (Swift, Ruby, Bash, Python,
    JSON, TypeScript and JavaScript, C, C++, Go, Rust, Java, PHP, HTML,
-   CSS, regex, ERB), keyword lists for YAML, Markdown, Dockerfile, git's
+   CSS, ERB), keyword lists for YAML, Markdown, Dockerfile, git's
    own editable files and keys-and-sections formats, and a generic pass
    for any other text. Each grammar loads on first use. Review applies
    colours directly to UTF-16 ranges in AppKit. The token cache keys
@@ -3296,16 +3297,18 @@ a named secret shares its value through the session’s prompt file.
 Admission rule: more than 1,000 GitHub stars and a stable release in
 2026, or a recorded exception for an official language or project
 organisation.
+The [dependency review](docs/dependencies.md) compares Markdown renderers,
+package activity and measured release size and build costs.
 
 | Package | Role | Note |
 |---|---|---|
-| SwiftTerm | terminal emulator views | ships a build plugin; scripts pass `-skipPackagePluginValidation` |
-| swift-nio, swift-nio-ssh, swift-crypto | SSH transport and device keys | Apple-maintained packages; no external SSH binary on iOS |
+| SwiftTerm | terminal emulator views | We disable non-Apple graphics dependencies. Scripts pass `-skipPackagePluginValidation` for the build plugin. |
+| swift-nio, swift-nio-ssh | SSH transport | Apple-maintained packages. App and test code use CryptoKit directly. NIOSSH brings in Swift Crypto. |
 | swift-markdown | markdown parsing | swiftlang exception |
-| Textual | native Markdown rendering and GitHub style | explicitly approved exception to the star threshold; pinned to 0.5.0 |
+| Textual | native Markdown rendering and GitHub style | approved exception to the star threshold. The `sanductor` branch of [our fork](https://github.com/MikeMcQuaid/textual) includes rich copying. Both apps disable maths. |
 | SwiftSoup | HTML fragments in Markdown | native parsing of nested review disclosures and formatting |
-| swift-tree-sitter | highlighting runtime | official-organisation exception, pinned by revision because upstream removed the 0.25.0 tag |
-| tree-sitter-* grammars | highlighting | pinned to ABI 14 releases the runtime accepts; Swift from alex-pinkus, the grammar the ecosystem standardises on, pinned to its generated-files tag's revision so Dependabot does not mistake it for older; Python 0.23.6 and CSS 0.23.2 are pinned by revision so Dependabot cannot reintroduce 0.25.0's broken scanner lookup; their manifests include their scanners without a root sentinel that breaks Go and embedded-template |
+| swift-tree-sitter | highlighting runtime | official-organisation exception, pinned to a published release |
+| tree-sitter-* grammars | highlighting | Prefer release tags, including alex-pinkus's generated Swift parser. Ruby tracks `master` for the heredoc scanner fix, locked in `Package.resolved`. Python 0.23.6 and CSS 0.23.2 stay on working revisions because 0.25.0 omits their scanners. |
 
 System frameworks (WebKit, UserNotifications, FSEvents, Network and
 FoundationModels, weak-linked because CI's runner OS lacks it) and
@@ -3400,10 +3403,11 @@ so those same builds verify both distributable apps. `script/build`
 then finishes the Mac app's signing incrementally before packaging,
 reusing the build products without transferring them between runners.
 In the sandbox it builds app and test targets into a fresh
-`.build/analyze` index, exports the package description unsandboxed and
-passes both to Periphery without another build. SwiftPM's native build
-engine supplies that index; it is deprecated but works with this
-toolchain. SwiftLint analysis still needs the host's Xcode build log.
+`.build/analyze` index and exports the package description unsandboxed
+from that same directory so a test run cannot block it on SwiftPM's
+main build lock. Periphery uses both without another build.
+SwiftPM's deprecated native build engine still supplies the index with
+this toolchain. SwiftLint analysis needs the host's Xcode build log.
 Periphery excludes test targets in the sandbox to match the host's
 production API visibility checks.
 Build or analyser failures fail the script; no findings are baselined.
@@ -3495,6 +3499,31 @@ own outputs; static analysis retains clean builds and complete indexes.
 Zipped app artefacts upload without another compression pass.
 Dependabot groups Actions and Swift updates weekly on Friday at
 08:00 UTC, with a seven-day cooldown.
+Dependabot handles version requirements including the Swift grammar’s
+[`-with-generated-files` tags](https://github.com/alex-pinkus/tree-sitter-swift#releasing).
+Its [Swift parser](https://github.com/dependabot/dependabot-core/blob/v0.409.0/swift/lib/dependabot/swift/file_parser/dependency_parser.rb#L94-L108)
+skips branch and revision pins. At 08:20 UTC on Friday a separate
+[workflow](.github/workflows/package-pins.yml) checks these exceptions.
+It can also run manually on `main`. It proposes new Textual `sanductor`
+and Ruby `master` commits and eligible Ruby, Python or CSS releases.
+Ordinary releases return to Dependabot once the revision or branch pin
+is replaced. A new upstream Textual release gets a separate draft PR to
+check whether we can drop the fork without losing fixes or adding maths.
+
+SwiftPM resolves each proposal without write access. Separate jobs
+publish only the manifest and lockfile. A closed proposal stays closed
+for that version. The workflow never merges PRs.
+Enable [Actions PR creation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests)
+in the repository settings. With GitHub's built-in token, a writer must
+[approve CI runs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+on the generated PRs. These branches skip release signing.
+
+SwiftPM records each branch’s exact commit in `Package.resolved`. Push
+the Textual branch before updating Sanductor. To refresh locally use
+`swift package update textual` or `swift package update tree-sitter-ruby`.
+For a release, edit `Package.swift` and run `swift package resolve`.
+Review the lockfile, run `script/test` and commit both files together.
+Tests refresh Xcode's copy.
 
 ### Releases
 
@@ -3909,8 +3938,10 @@ table alignment and hard versus soft breaks. A shared parser caches
 attributed content by source and adapts GitHub alert labels and task
 states without flattening the document. Interface and code fonts follow
 Settings, Textual highlights code with the shared token colours and
-links use the existing opener. Its attachment loader handles local and
-remote images, resolving relative images beside the previewed file.
+links use the existing opener. Its bundled Prism loads Turtle before
+SPARQL so registration can reach the diff and git grammars.
+Its attachment loader handles local and remote images, resolving
+relative images beside the previewed file.
 The editor resolves file links beside the Markdown document and opens
 them through the same file opener as the finder. A worktree document
 can link within its worktree, and a document opened from outside it
@@ -3963,12 +3994,12 @@ Within each Markdown region a selection includes wrapped code and tables.
 The pasteboard carries table rows and cells as HTML. Native disclosures,
 timeline entries and separate review threads keep their own selections.
 HTML tables map their rows and cells into the shared Markdown parser.
-The [Textual patch](patches/textual-rich-selection.patch) for 0.5.0
+The [Textual fork](https://github.com/MikeMcQuaid/textual)
 preserves inline formatting in selections across paragraphs and cells.
-To test a fresh checkout before the upstream pin lands, resolve packages
-with `swift package resolve`, then run
-`git -C .build/checkouts/textual apply ../../../patches/textual-rich-selection.patch`
-and `script/build`.
+A selection retained across a layout reset must remain safe to query.
+Replacing a message invalidates its image attachments. Long code
+blocks must render without exhausting the iPhone stack. Switch back
+when a release passes the regression tests and lets us omit maths.
 SwiftSoup maps common HTML formatting into Markdown and keeps nested
 details as native disclosures with eight-point gaps. Disclosure labels
 drop redundant bold markers because the label already supplies its
@@ -3985,9 +4016,9 @@ text, including when an icon without alternative text is omitted.
 GitHub alerts remain labelled callouts, and YAML front matter remains a
 table. Unknown alert markers and code stay literal. HTML comments and
 executable content are omitted without leaving empty layout blocks around
-disclosures; no web view executes review HTML. Textual 0.5.0 is an
-explicitly approved exception to the dependency star threshold. Mermaid
-and maths extensions are not enabled.
+disclosures. No web view executes review HTML. Both apps display fenced
+`math` and Mermaid blocks as selectable code. Neither app ships a maths
+engine or maths fonts.
 Code protection maps parser locations against UTF-8 lines, recognising
 LF, CRLF and CR line endings. Locations are checked before slicing;
 unusable ranges leave the original text readable instead of crashing

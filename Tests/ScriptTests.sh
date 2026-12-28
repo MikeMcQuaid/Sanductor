@@ -406,7 +406,10 @@ printf '%s\n' "$@" >swift-arguments
 printf '%s\n' "${TSAN_OPTIONS:-}" >thread-sanitizer-options
 case "$*" in
   *--show-bin-path*) echo "${PWD}/.build/analyze/debug" ;;
-  package*) echo '{}' ;;
+  package*)
+    [[ " $* " == *' --scratch-path .build/analyze '* ]] || exit 99
+    echo '{}'
+    ;;
   *) exit "${SCRIPT_TEST_STATUS:-0}" ;;
 esac
 SWIFT
@@ -648,5 +651,6 @@ for sanitizer in address thread; do
 done
 echo 'Analysis and sanitizer script tests passed'
 
+python3 Tests/PackagePinTests.py
 bash Tests/TestFlightTests.sh
 bash Tests/ProjectTests.sh

@@ -137,9 +137,9 @@ jobs:
     # Leave time for builds before packaging's three ten-minute waits.
     timeout-minutes: 60
     env:
-      # Forks and Dependabot have no secrets. Check only the certificate
+      # Keep automated package PRs unsigned. Check only the certificate
       # so script/package fails if the remaining credentials are missing.
-      HAS_SIGNING_SECRETS: ${{ secrets.DEVELOPER_ID_APPLICATION_CERTIFICATE != '' }}
+      HAS_SIGNING_SECRETS: ${{ !startsWith(github.head_ref, 'package-pins/') && secrets.DEVELOPER_ID_APPLICATION_CERTIFICATE != '' }}
       XCODE_CONFIGURATION: Release
     steps:
       - name: Set up Git repository

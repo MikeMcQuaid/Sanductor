@@ -7,12 +7,18 @@ import Testing
 /// would pass weaker tests without noticing.
 @MainActor
 struct CodeHighlighterTests {
-    @Test
-    func `every tree-sitter grammar loads and classifies`() {
-        for language in [SyntaxLanguage.swift, .ruby, .shell, .python, .json, .typescript, .css, .golang, .erb] {
-            let classified = CodeHighlighter.classifiedRanges(in: "# x\n// y\n1", language: language)
-            #expect(classified != nil, "grammar for \(language) did not load")
-        }
+    @Test(arguments: [
+        ("App.swift", "macro stringify()"), ("Brewfile", "brew \"git\""), ("test.sh", "echo \"hello\""),
+        ("test.py", "import sys"), ("test.json", "[1]"), ("test.ts", "interface Item {}"),
+        ("test.c", "int main(void) { return 0; }"), ("test.cpp", "class Item {};"),
+        ("test.go", "package main"), ("test.rs", "fn main() {}"), ("Test.java", "class Test {}"),
+        ("test.php", "<?php echo 1;"), ("test.html", "<!-- note -->"), ("test.css", "/* note */"),
+        ("test.erb", "<%= name %>"),
+    ])
+    func `every tree-sitter grammar loads and classifies`(path: String, source: String) throws {
+        let language = try #require(SyntaxLanguage.language(forPath: path))
+        let classified = try #require(CodeHighlighter.classifiedRanges(in: source, language: language))
+        #expect(classified.isEmpty == false)
     }
 
     @Test

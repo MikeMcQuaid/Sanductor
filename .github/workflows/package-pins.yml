@@ -1,0 +1,96 @@
+name: Update Swift package pins
+
+on:
+  schedule:
+    - cron: '20 8 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: package-pins
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      proposals: ${{ steps.pins.outputs.proposals }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve each update without write access
+        id: pins
+        run: python3 .github/package-pins.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.pins.outputs.proposals != '[]'
+        with:
+          name: pin-updates
+          path: .build/pin-updates/*/Package.*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report unsuccessful resolutions
+        if: steps.pins.outputs.failed == 'true'
+        run: exit 1
+
+  propose:
+    needs: prepare
+    if: ${{ !cancelled() && needs.prepare.outputs.proposals && needs.prepare.outputs.proposals != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        update: ${{ fromJSON(needs.prepare.outputs.proposals) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pin-updates
+          path: .build/pin-updates
+      - name: Propose the resolved pin once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ matrix.update.name }}
+          VERSION: ${{ matrix.update.version }}
+        shell: bash -euo pipefail {0}
+        run: |
+          [[ "${PACKAGE}" =~ ^(tree-sitter-(ruby|python|css)|textual)$ ]] || exit 1
+          [[ "${VERSION}" =~ ^([0-9a-f]{40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
+          branch="package-pins/${PACKAGE}-${VERSION}"
+          existing="$(gh pr list --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" --state all --json url --jq '.[].url')"
+          if [[ -n "${existing}" ]]; then
+            echo "${existing}"
+            exit 0
+          fi
+
+          cp ".build/pin-updates/${PACKAGE}-${VERSION}/"{Package.swift,Package.resolved} .
+          title="Update ${PACKAGE} to ${VERSION:0:12}"
+          body="Approve the CI runs on this PR and check the results before merging."
+          flags=(--repo "${GITHUB_REPOSITORY}" --base main --head "${branch}")
+          if [[ "${PACKAGE}" == textual && "${VERSION}" == *.* ]]; then
+            title="Trial upstream Textual ${VERSION}"
+            body="Compare https://github.com/gonzalezreal/textual/compare/0.5.0...${VERSION} with https://github.com/MikeMcQuaid/textual/tree/sanductor. Approve CI. Check that SwiftUIMath is absent and test selection, code, images and highlighting on both platforms before retiring the fork."
+            flags+=(--draft)
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- Package.swift Package.resolved
+          gh auth setup-git
+          # A previous run may have pushed before PR creation was enabled.
+          if git ls-remote --exit-code origin "refs/heads/${branch}"; then
+            git fetch origin "refs/heads/${branch}"
+            git diff --exit-code --cached FETCH_HEAD -- Package.swift Package.resolved
+          else
+            git commit -m "${title:0:50}"
+            git push origin "HEAD:refs/heads/${branch}"
+          fi
+          gh pr create "${flags[@]}" --title "${title}" --body "${body}"

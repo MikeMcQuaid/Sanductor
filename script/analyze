@@ -91,7 +91,7 @@ fi
 failed=0
 if [[ -n "${SV_SESSION_ID:-}" ]]; then
   # Exporting the manifest avoids Periphery's nested package sandbox.
-  swift package --disable-sandbox describe --type json >.build/analyze-package.json
+  swift package --disable-sandbox --scratch-path .build/analyze describe --type json >.build/analyze-package.json
   periphery_args=(
     --json-package-manifest-path .build/analyze-package.json
     --index-store-path "$(swift build --disable-sandbox --build-system native --scratch-path .build/analyze --show-bin-path)/index/store"
