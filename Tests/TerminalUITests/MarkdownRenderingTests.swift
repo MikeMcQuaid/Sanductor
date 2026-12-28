@@ -2,11 +2,18 @@ import AppKit
 import SwiftUI
 @testable import TerminalUI
 import Testing
-import Textual
+@testable import Textual
 
 @MainActor
 struct MarkdownRenderingTests {
     // MARK: Internal
+
+    @Test
+    func `the bundled highlighter loads the diff grammar`() async throws {
+        let tokenizer = try #require(CodeTokenizer.shared)
+        let tokens = await tokenizer.tokenize(code: "+added\n", language: "diff")
+        #expect(tokens.contains { $0.type != .plain })
+    }
 
     @Test(arguments: [
         "First paragraph.\n\nSecond paragraph.", "# Heading\n\nParagraph.", "1. First\n   - Nested\n2. Second",

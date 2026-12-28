@@ -177,8 +177,7 @@ extension SyntaxLanguage {
 
         case .generic,
              .gitMessage,
-             .markdown,
-             .regex:
+             .markdown:
             []
         }
     }

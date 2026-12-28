@@ -36,8 +36,7 @@ public enum LineEditing {
              .html,
              .json,
              .markdown,
-             nil,
-             .regex:
+             nil:
             nil
         }
     }

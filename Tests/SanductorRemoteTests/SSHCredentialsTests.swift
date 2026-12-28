@@ -1,4 +1,4 @@
-import Crypto
+import CryptoKit
 import Foundation
 @testable import SanductorRemote
 import Security

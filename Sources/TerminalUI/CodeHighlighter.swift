@@ -13,7 +13,6 @@ import TreeSitterJava
 import TreeSitterJSON
 import TreeSitterPHP
 import TreeSitterPython
-import TreeSitterRegex
 import TreeSitterRuby
 import TreeSitterRust
 import TreeSitterSwift
@@ -144,7 +143,6 @@ public enum CodeHighlighter {
         loaded[.php] = unsafe configuration(tree_sitter_php(), name: "PHP")
         loaded[.html] = unsafe configuration(tree_sitter_html(), name: "HTML")
         loaded[.css] = unsafe configuration(tree_sitter_css(), name: "CSS")
-        loaded[.regex] = unsafe configuration(tree_sitter_regex(), name: "Regex")
         loaded[.erb] = unsafe configuration(tree_sitter_embedded_template(), name: "EmbeddedTemplate")
         return loaded
     }()

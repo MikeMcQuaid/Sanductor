@@ -2,11 +2,48 @@ import AppKit
 import SwiftUI
 @testable import TerminalUI
 import Testing
+@testable import Textual
 
 @MainActor
 @Suite(.serialized)
 struct MarkdownSelectionTests {
     // MARK: Internal
+
+    @Test
+    func `copy across paragraphs and table cells retains inline styles`() async throws {
+        let host = NSHostingView(rootView: MarkdownText("""
+        **bold** and `inline`
+
+        ```math
+        x^2 + y^2
+        ```
+
+        | Key | Value |
+        | --- | --- |
+        | one | *two* |
+        """).frame(width: 400))
+        let window = window(hosting: host)
+        defer { window.close() }
+        for _ in 0 ..< 100 {
+            host.layoutSubtreeIfNeeded()
+            if let view = descendants(host).compactMap({ $0 as? NSTextInteractionView }).first, view.model.hasText {
+                view.selectAll(nil)
+                if let range = view.model.selectedRange, view.model.text(in: range).contains("two") {
+                    // Exercise Textual's copy path without writing to the user's pasteboard.
+                    let html = Textual.Formatter(view.model.attributedText(in: range)).html()
+                    #expect(html.contains("<strong>bold</strong>"))
+                    #expect(html.contains("<code>inline</code>"))
+                    #expect(html.contains("<pre><code"))
+                    #expect(html.contains("x^2 + y^2"))
+                    #expect(html.contains("<table>"))
+                    #expect(html.contains("<em>two</em>"))
+                    return
+                }
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Selection did not reach the table")
+    }
 
     @Test(arguments: [
         "First paragraph.\n\nSecond paragraph.", "### Heading", "1. First\n2. Second",
@@ -15,14 +52,7 @@ struct MarkdownSelectionTests {
     func `rendered Markdown accepts selection and copy across its width`(markdown: String) async throws {
         let host = NSHostingView(rootView: MarkdownText(markdown)
             .frame(width: 400, alignment: .leading))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
-            styleMask: [],
-            backing: .buffered,
-            defer: false,
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = window(hosting: host)
         defer { window.close() }
         let selectAll = NSMenuItem(title: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "")
         var selectable: NSView?
@@ -63,14 +93,7 @@ struct MarkdownSelectionTests {
             MarkdownText("First comment")
             MarkdownText("Second comment")
         }.frame(width: 400, height: 400))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
-            styleMask: [],
-            backing: .buffered,
-            defer: false,
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        let window = window(hosting: host)
         defer { window.close() }
         let selectAll = NSMenuItem(title: "Select All", action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "")
         let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "")
@@ -109,6 +132,18 @@ struct MarkdownSelectionTests {
     }
 
     // MARK: Private
+
+    private func window(hosting host: NSView) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
+            styleMask: [],
+            backing: .buffered,
+            defer: false,
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        return window
+    }
 
     private func mouseEvent(
         _ type: NSEvent.EventType,
