@@ -29,7 +29,7 @@ extension PullRequestsModel {
             return
         }
 
-        var description = PullRequestFormDraft.description(splitFromMessage: first)
+        var description = PullRequestFormDraft.description(splitFromMessage: first, template: originalTemplate)
         if commits.count > 1 {
             description.body = commits.dropFirst()
                 .map { "- " + PullRequestFormDraft.description(splitFromMessage: $0).title }

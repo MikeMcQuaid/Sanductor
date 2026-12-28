@@ -91,7 +91,7 @@ extension PullRequestsModel {
         loadingDraft = true
         prTitle = ""
         prBody = ""
-        prTemplate = originalTemplate
+        prTemplate = editableTemplate
         loadingDraft = false
         // Every entry of a stack is one worktree, so nothing git
         // would be asked has changed: the move is a listing swap.

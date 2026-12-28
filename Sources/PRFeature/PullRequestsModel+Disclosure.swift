@@ -5,13 +5,35 @@ import SanductorDomain
 extension PullRequestsModel {
     // MARK: Internal
 
-    /// Writes the disclosure only into the template's own AI section.
-    func discloseInTemplate() {
-        guard let disclosure, let ticked = Self.disclosing(in: prTemplate, sentence: disclosure) else {
-            return
+    var unansweredTesting: String? {
+        guard usesChangeSection, prTemplate.hasPrefix(PullRequestFormDraft.testingHeading),
+              let heading = prTemplate.range(of: PullRequestFormDraft.disclosureHeading)
+        else {
+            return nil
         }
 
-        prTemplate = ticked
+        let testing = prTemplate[..<heading.lowerBound]
+        return Self.onlyGuidance(testing.dropFirst(PullRequestFormDraft.testingHeading.count)) ? String(testing) : nil
+    }
+
+    /// A checked AI box and the disclosure it promises go together.
+    func tickTemplateBoxes() {
+        var template = prTemplate
+        if let testing = unansweredTesting {
+            template = PullRequestFormDraft.testingHeading + "\n\nLocal review and testing.\n\n"
+                + prTemplate.dropFirst(testing.count)
+        }
+        if usesChangeSection == false {
+            template = template.replacing("- [ ]", with: "- [x]").replacing("* [ ]", with: "* [x]")
+        }
+        prTemplate = Self.disclosing(in: template, sentence: disclosure) ?? template
+    }
+
+    private static func onlyGuidance(_ text: Substring) -> Bool {
+        text.split(whereSeparator: \.isNewline).allSatisfy { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty || (trimmed.hasPrefix("<!--") && trimmed.hasSuffix("-->"))
+        }
     }
 
     /// The last recorded agent in this worktree, falling back to its own session history.
@@ -38,7 +60,11 @@ extension PullRequestsModel {
         let effort = Self.effort(inArguments: arguments) ?? (recorded == nil ? choices.defaultEffort : nil)
         let named = model.map { " with " + AgentOptionName.display($0, named: choices.names) } ?? ""
         let level = effort.map { " at " + AgentOptionName.display($0) + " effort" } ?? ""
-        return agent.displayName + named + level + ", with local review and testing."
+        let tool = agent.displayName + named + level
+        if usesChangeSection {
+            return "I used " + tool + " to implement the changes and checked the result as described above."
+        }
+        return tool + ", with local review and testing."
     }
 
     /// The model out of the arguments a session was started with;
@@ -70,12 +96,21 @@ extension PullRequestsModel {
 
     /// The template with its AI checkbox ticked and the sentence
     /// under it, or nil when the template asks for no disclosure.
-    /// The sentence goes after the guidance comment, where the
-    /// template says to put it, and replaces one written before so
-    /// pressing twice says it once.
-    static func disclosing(in template: String, sentence: String) -> String? {
+    static func disclosing(in template: String, sentence: String?) -> String? {
+        if let box = template.split(whereSeparator: \.isNewline).first(where: { line in
+            line.hasPrefix("- [") && line.contains("use AI for this PR") && line.contains("disclosed its use below")
+        }) {
+            let checked = String(template[..<box.startIndex]) + box.replacing("[ ]", with: "[x]")
+            let answer = template[box.endIndex...]
+            if onlyGuidance(answer) {
+                return sentence.map { checked + "\n\n" + $0 }
+            }
+            return checked + answer
+        }
+
+        // Homebrew puts the sentence after its guidance comment.
         var lines = template.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard let box = lines.firstIndex(where: { $0.contains("AI/LLM") }) else {
+        guard let sentence, let box = lines.firstIndex(where: { $0.contains("AI/LLM") }) else {
             return nil
         }
 

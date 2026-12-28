@@ -69,8 +69,8 @@ extension PullRequestsModel {
         availableLabels = labels
         hasTemplate = template != nil
         originalTemplate = template ?? ""
-        if prTemplate.isEmpty {
-            prTemplate = originalTemplate
+        if prTemplate.isEmpty, isEditing == false {
+            prTemplate = editableTemplate
         }
         await prefillFromSingleCommit(listed)
     }

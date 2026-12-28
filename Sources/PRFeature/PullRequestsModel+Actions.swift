@@ -205,7 +205,10 @@ extension PullRequestsModel {
         }
 
         if commits.count == 1, let only = commits.first {
-            apply(description: PullRequestFormDraft.description(splitFromMessage: only), replacing: replacing)
+            apply(
+                description: PullRequestFormDraft.description(splitFromMessage: only, template: originalTemplate),
+                replacing: replacing,
+            )
         } else {
             guard let drafted = await generateDescription(commits, listedBranch ?? worktree.branch) else {
                 report(
@@ -216,10 +219,18 @@ extension PullRequestsModel {
 
             apply(description: drafted, replacing: replacing)
         }
-        // A repository template gets completed from the commits too;
-        // an unhelpful or unavailable model leaves it untouched.
         let template = prTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if template.isEmpty == false, let filled = await fillTemplate(commits, template) {
+        if usesChangeSection {
+            // Only the session can answer the disclosure question.
+            if let testing = unansweredTesting, let filled = await fillTemplate(commits, testing),
+               prTemplate.hasPrefix(testing),
+               filled.hasPrefix(PullRequestFormDraft.testingHeading),
+               filled.contains(PullRequestFormDraft.disclosureHeading) == false
+            {
+                prTemplate = filled + "\n\n" + prTemplate.dropFirst(testing.count)
+            }
+            tickTemplateBoxes()
+        } else if template.isEmpty == false, let filled = await fillTemplate(commits, template) {
             prTemplate = filled
         }
         return true

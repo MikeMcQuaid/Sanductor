@@ -150,7 +150,7 @@ extension PullRequestsModel {
 
         isOpening = true
         defer { isOpening = false }
-        let body = editingSplitsTemplate ? PullRequestFormDraft.joined(body: prBody, template: prTemplate) : prBody
+        let body = editingSplitsTemplate ? composedBody : prBody
         return await saveEdits(to: selected, title: prTitle, body: body)
     }
 

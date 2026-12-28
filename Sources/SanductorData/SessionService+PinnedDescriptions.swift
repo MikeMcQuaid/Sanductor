@@ -22,7 +22,7 @@ public struct PinnedDescription: Codable, Equatable, Sendable {
 }
 
 extension SessionService {
-    /// Reads a committed template at a revision, or the working copy with a fallback for sparse checkouts.
+    /// Only the current form can inherit a template. A historical revision must stand on its own.
     public func pullRequestTemplate(at path: String, revision: String? = nil) async -> String? {
         if revision == nil, let template = GitHubClient.pullRequestTemplate(in: path) {
             return template
@@ -32,7 +32,13 @@ extension SessionService {
                 return template
             }
         }
-        return nil
+        guard revision == nil, let name = try? await git.readFullName(at: path),
+              let owner = name.split(separator: "/").first, name.hasSuffix("/.github") == false
+        else {
+            return nil
+        }
+
+        return await pullRequests.defaultTemplate(owner: String(owner))
     }
 
     func refreshPinnedDescriptions(repositoryPath: String? = nil, branches: Set<String> = []) async {

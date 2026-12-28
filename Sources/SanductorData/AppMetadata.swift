@@ -24,8 +24,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
             .decodeIfPresent([String: Date].self, forKey: .conversationBackupAt) ?? [:]
         pullRequestCache = try container
             .decodeIfPresent([String: PullRequestSummary].self, forKey: .pullRequestCache) ?? [:]
-        organisations = try container
-            .decodeIfPresent([String].self, forKey: .organisations) ?? []
+        organisations = try container.decodeIfPresent([String].self, forKey: .organisations) ?? []
         ownerRepositories = try container
             .decodeIfPresent([String: [String]].self, forKey: .ownerRepositories) ?? [:]
         openIssuesCache = try container
@@ -45,16 +44,13 @@ public struct AppMetadata: Codable, Equatable, Sendable {
             .decodeIfPresent([String: CachedConversation].self, forKey: .conversationCache) ?? [:]
         enrichedSummaryCache = try container
             .decodeIfPresent([String: CachedSummary].self, forKey: .enrichedSummaryCache) ?? [:]
-        threadsCache = try container
-            .decodeIfPresent([String: CachedThreads].self, forKey: .threadsCache) ?? [:]
-        intentionallyClosed = try container
-            .decodeIfPresent([String].self, forKey: .intentionallyClosed) ?? []
+        threadsCache = try container.decodeIfPresent([String: CachedThreads].self, forKey: .threadsCache) ?? [:]
+        intentionallyClosed = try container.decodeIfPresent([String].self, forKey: .intentionallyClosed) ?? []
         pullRequestDrafts = try container
             .decodeIfPresent([String: PullRequestFormDraft].self, forKey: .pullRequestDrafts) ?? [:]
-        hostDirectories = try container
-            .decodeIfPresent([String: [String]].self, forKey: .hostDirectories) ?? [:]
-        stackExclusions = try container
-            .decodeIfPresent([String: [String]].self, forKey: .stackExclusions) ?? [:]
+        defaultTemplates = try container.decodeIfPresent([String: String].self, forKey: .defaultTemplates) ?? [:]
+        hostDirectories = try container.decodeIfPresent([String: [String]].self, forKey: .hostDirectories) ?? [:]
+        stackExclusions = try container.decodeIfPresent([String: [String]].self, forKey: .stackExclusions) ?? [:]
         workBlocks = try container.decodeIfPresent([WorkBlock].self, forKey: .workBlocks) ?? []
         keptMerges = try container.decodeIfPresent([SidebarTarget: Int].self, forKey: .keptMerges) ?? [:]
         fetchedAt = try container.decodeIfPresent([String: Date].self, forKey: .fetchedAt) ?? [:]
@@ -271,6 +267,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         // "ask again", which is what its absence says too.
         let stale = Date().addingTimeInterval(-Self.stampLife)
         fetchedAt = fetchedAt.filter { $0.value > stale }
+        defaultTemplates = defaultTemplates.filter { fetchedAt["template#" + $0.key] != nil }
         // The dated caches age out at a week: a listing, header,
         // conversation or thread set unread for that long is not
         // worth the file it takes up.
@@ -293,6 +290,9 @@ public struct AppMetadata: Codable, Equatable, Sendable {
     }
 
     // MARK: Internal
+
+    /// Shared across repositories with the same owner.
+    var defaultTemplates: [String: String] = [:]
 
     /// The exact commit sent for each worktree branch, including stack entries.
     var worktreePushes: [String: WorktreePush] = [:]

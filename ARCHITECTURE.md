@@ -2281,14 +2281,25 @@ steps.
   edits them with `gh pr edit --add-label`/`--remove-label`. The
   generate button drafts from the branch's commits through the
   on-device model and asks before replacing typed text. Fill template
-  ticks every box and writes the AI disclosure from the session's model
-  and effort. Agent panes record the agent and launch options in the
+  ticks the checklist and writes the AI disclosure from the session's
+  model and effort. In the three-section template the body answers
+  “What changed and why?” and defaults to the title for a commit
+  without a body. Generate sends only the testing section of this
+  template to the on-device model. Fill template uses “Local review
+  and testing.” for an unanswered testing question. Both keep written
+  answers and use the recorded session for the required disclosure.
+  Without an agent or a written disclosure the box stays unticked.
+  Editing and resetting keep those answers separate from the body.
+  Agent panes record the agent and launch options in the
   worktree's local `.git` extended attributes on launch, checkout and
   commit. Git runs the post-checkout hook in the new worktree even when
   it belongs to another repository. The template can therefore disclose
   the creating agent after it exits and even if the child worktree has
   never run a session. The template is read from the working copy or,
-  for sparse checkouts, from git. Committed files use
+  for sparse checkouts, from git. If neither has a template, the form
+  uses the owner's public `.github` repository. The store shares that
+  lookup across worktrees and remembers missing templates too.
+  Committed files use
   `cat-file blob` so a missing literal path cannot become a pattern
   that returns unrelated content.
 - **A stack rebases as one.** Rebasing any layer, the bottom included,
