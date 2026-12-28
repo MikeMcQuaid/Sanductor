@@ -156,24 +156,8 @@
         private func sessionTitle(_ session: MobileSession, entry: SidebarEntry?) -> some View {
             Button { model.selection = session } label: {
                 HStack(alignment: .top, spacing: Self.titleSpacing) {
-                    Group {
-                        if entry?.block != nil {
-                            Image(systemName: "hand.raised.fill")
-                                .foregroundStyle(.orange)
-                                .accessibilityLabel("Blocked")
-                        } else if entry?.status == .partiallyMerged {
-                            Octicon("square.stack.3d.up", colour: .orange)
-                                .accessibilityHidden(false)
-                                .accessibilityLabel("Partially merged stack")
-                        } else if entry?.status == .done {
-                            SessionStatusIcon.done(completedTurn: session.activity == .done)
-                                .interfaceFont(.callout)
-                        } else {
-                            SessionStatusIcon(status: .running, activity: session.activity)
-                                .interfaceFont(.callout)
-                        }
-                    }
-                    .frame(width: Self.agentIconSize)
+                    leadingIcon(session, entry: entry)
+                        .frame(width: Self.agentIconSize)
                     Text(session.branch).font(nameStyle.font).lineLimit(1)
                     Spacer(minLength: 0)
                     if let phase = entry?.feedbackPhase, phase != .off {
@@ -192,6 +176,32 @@
                         pendingBlock = entry.target
                     }
                 }
+            }
+        }
+
+        @ViewBuilder
+        private func leadingIcon(_ session: MobileSession, entry: SidebarEntry?) -> some View {
+            if entry?.block != nil {
+                Image(systemName: "hand.raised.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Blocked")
+            } else if entry?.status == .partiallyMerged {
+                Octicon("square.stack.3d.up", colour: .orange)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel("Partially merged stack")
+            } else if entry?.status == .merged {
+                Octicon(
+                    ChecksStyle.stateOcticonName(state: "MERGED", isDraft: false),
+                    colour: ChecksStyle.stateColour(state: "MERGED", isDraft: false),
+                )
+                .accessibilityHidden(false)
+                .accessibilityLabel("Merged pull request")
+            } else if entry?.status == .done {
+                SessionStatusIcon.done(completedTurn: session.activity == .done)
+                    .interfaceFont(.callout)
+            } else {
+                SessionStatusIcon(status: .running, activity: session.activity)
+                    .interfaceFont(.callout)
             }
         }
 

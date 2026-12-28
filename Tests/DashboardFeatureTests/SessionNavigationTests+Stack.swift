@@ -20,12 +20,15 @@ extension SessionNavigationTests {
         let completedTurn = AgentSession(
             name: "session", agent: .codexCLI, status: .running, activity: .done, lastActivityAt: .distantFuture,
         )
-        let done = try donePixels(for: item.with(session: completedTurn), in: model)
-        #expect(done.isEmpty == false)
+        let completed = item.with(session: completedTurn)
+        #expect(try donePixels(for: completed, in: model).isEmpty)
+        #expect(model.sidebarStatus(for: completed) == .merged)
         #expect(model.sidebarStatus(for: item) == .merged)
         model.setKeepAfterMerge(true, for: item, number: 7)
         #expect(model.sidebarStatus(for: item) == .done)
-        #expect(try donePixels(for: item, in: model) == done)
+        let done = try donePixels(for: item, in: model)
+        #expect(done.isEmpty == false)
+        #expect(try donePixels(for: completed, in: model) == done)
         #expect(model.sidebarStatus(for: item.with(session: AgentSession(
             name: "session", agent: .codexCLI, status: .running, activity: .working, lastActivityAt: .distantFuture,
         ))) == .working)

@@ -1170,12 +1170,15 @@ reads git before offering branches not held by other worktrees.
   and check start or completion times count alongside PR state changes.
   Unchanged readings keep their timestamps.
   Initial agent listings do not count as new events.
+  Only a question or working turn can take the slot from a merged PR,
+  so a turn completed after the merge or an idle, unknown or exited
+  agent never hides it.
   An undated completed turn yields to a dated PR event. Other ties or
   unavailable timestamps fall back to priority: questions,
-  working turns and recent completed turns precede PR states, while
-  idle, unknown and exited agents yield. Host directories and launch
-  failures stay first. The PR lifecycle lookup is cached until the PR
-  or its queue membership changes.
+  working turns and, unless the PR has merged, recent completed turns
+  precede PR states, while idle, unknown and exited agents yield. Host
+  directories and launch failures stay first. The PR lifecycle lookup is
+  cached until the PR or its queue membership changes.
   Notifications fire for a finished turn and for input
   needed, each with its own toggle and chime: any audio file, played
   in the app's own process through `NSSound`, the way a Mac app plays
@@ -1349,8 +1352,8 @@ agent; idle entries without one group as Worktree for linked worktrees,
 Branch for the main checkout on another or unknown branch and Default
 branch for the main checkout on its recorded default. On your Mac,
 Blocked and Default branch are the final groups in that order. The
-existing latest-event rule still decides whether an agent or its pull
-request speaks for an entry.
+existing latest-event rule, with its exception for merged pull requests,
+still decides whether an agent or its pull request speaks for an entry.
 An open PR groups under Removed from merge queue, between Needs push
 and CI failing, when its latest event is a queue removal for any reason
 other than a successful merge. A refresh preserves the group until a
@@ -2940,7 +2943,8 @@ badges and the state expressed by its icon and accessibility label.
 The sidebar and selected session show the Mac's stack icon and position,
 including for unpublished branches. The snapshot carries the position
 and height for stacked worktrees. A branch switch hides the old badge.
-Partially merged sessions carry the same orange stack icon as on the Mac.
+Merged and partially merged sessions carry the same purple merge and
+orange stack icons as on the Mac.
 The session and PR link remain separate touch targets.
 The Mac publishes each Autofix phase change to the iPhone sidebar as it
 happens, including for local-only loops. Both show the same static
