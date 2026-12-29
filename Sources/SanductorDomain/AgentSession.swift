@@ -125,10 +125,17 @@ public struct AgentSession: Identifiable, Hashable, Sendable {
     }
 
     /// Event recency decides the shared slot; priority breaks ties
-    /// and readings whose clocks are unavailable.
+    /// and readings whose clocks are unavailable. A merge ends the
+    /// branch's work, so only a working or blocked agent can hide one.
     public func precedes(_ pullRequest: PullRequestSummary?) -> Bool {
         guard let pullRequest else {
             return true
+        }
+
+        if pullRequest.state == "MERGED",
+           status != .running || [.blocked, .working].contains(sidebarActivity) == false
+        {
+            return false
         }
 
         let changedAt = pullRequest.lastEventAt

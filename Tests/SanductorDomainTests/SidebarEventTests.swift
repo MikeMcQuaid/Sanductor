@@ -52,7 +52,7 @@ struct SidebarEventTests {
     }
 
     @Test(arguments: ["OPEN", "MERGED", "CLOSED"], [AgentActivity.blocked, .working, .done, .idle])
-    func `the newer event wins regardless of state priority`(state: String, activity: AgentActivity) {
+    func `the newer event wins unless a resting agent would hide a merge`(state: String, activity: AgentActivity) {
         let now = Date()
         let session = AgentSession(
             name: "agent", agent: .codexCLI, status: .running, activity: activity, lastActivityAt: now,
@@ -70,7 +70,41 @@ struct SidebarEventTests {
         )
         #expect(session.precedes(pullRequest) == false)
         pullRequest.stateChangedAt = now.addingTimeInterval(-1)
-        #expect(session.precedes(pullRequest))
+        let isWorkingOrBlocked = activity == .blocked || activity == .working
+        #expect(session.precedes(pullRequest) == (state != "MERGED" || isWorkingOrBlocked))
+    }
+
+    @Test(arguments: [SessionStatus.running, .finished], [AgentActivity.blocked, .working, .done, .idle, nil])
+    func `only a working or blocked agent hides a merge it outlived`(status: SessionStatus, activity: AgentActivity?) {
+        let now = Date()
+        let merged = PullRequestSummary(
+            number: 1,
+            title: "Work",
+            url: "",
+            headBranch: "work",
+            mergeable: "",
+            reviewDecision: "",
+            checks: "",
+            state: "MERGED",
+            closedAt: now.addingTimeInterval(-10),
+        )
+        let session = AgentSession(
+            name: "agent", agent: .claudeCode, status: status, activity: activity, lastActivityAt: now,
+        )
+        let expected: SidebarStatus =
+            switch (status, activity) {
+            case (.running, .blocked):
+                .needsInput
+
+            case (.running, .working):
+                .working
+
+            default:
+                .merged
+            }
+        #expect(SidebarStatus.status(session: session, pullRequest: merged) == expected)
+        #expect(SidebarStatus.status(session: session, pullRequest: merged, hasUnpushedCommits: true)
+            == (expected == .merged ? .needsPush : expected))
     }
 
     @Test(arguments: [AgentActivity.blocked, .working, .done, .idle, nil])
