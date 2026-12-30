@@ -87,6 +87,12 @@ reservation = steps.index { |step| step.dig('with', 'name').to_s.start_with?('te
 unless restore && record && reservation && restore < steps.index(prepare) && steps.index(prepare) < record && record < reservation && reservation < steps.index(upload)
   abort 'Save the identity and quota reservation before uploading to Apple'
 end
+unless testflight['timeout-minutes'] == "${{ github.event_name == 'workflow_dispatch' && 120 || 60 }}"
+  abort 'Allow an extra hour for public TestFlight processing'
+end
+if steps[reservation].fetch('timeout-minutes') + upload.fetch('timeout-minutes') > 60
+  abort 'Keep the upload within its one-hour quota reservation'
+end
 [record, reservation].each do |index|
   unless steps[index].dig('with', 'name').include?('-v${{ steps.prepare.outputs.release_version }}')
     abort 'Public artefacts must identify the marketing version as well as the build number'

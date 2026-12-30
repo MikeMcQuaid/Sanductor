@@ -9,6 +9,8 @@ require 'timeout'
 require 'tmpdir'
 
 class TestFlight
+  class ProcessingTimeout < RuntimeError; end
+
   UPLOAD_RECORD = '.test-scratch/testflight-upload.json'
   PUBLIC_ARTIFACT = /\Atestflight-(upload|attempt)-([0-9]+(?:\.[0-9]+){0,2})(?:-v([0-9]+\.[0-9]+\.[0-9]+))?(?:-[0-9]+)?\z/
 
@@ -84,8 +86,7 @@ class TestFlight
     req['Authorization'] = "Bearer #{token}.#{Base64.urlsafe_encode64(signature, padding: false)}"
     req['Content-Type'] = 'application/json'
     req.body = JSON.generate(body) if body
-    response = Timeout.timeout(deadline && processing_time_left(deadline), RuntimeError,
-                               'Apple processing did not finish within 20 minutes') do
+    response = Timeout.timeout(deadline && processing_time_left(deadline), ProcessingTimeout) do
       Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 30, read_timeout: 60) do |http|
         http.request(req)
       end
@@ -309,26 +310,35 @@ class TestFlight
 
   def processing_time_left(deadline)
     remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    raise 'Apple processing did not finish within 20 minutes' unless remaining.positive?
+    raise ProcessingTimeout unless remaining.positive?
     remaining
   end
 
   def distribute(audience)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 1200
+    minutes = audience == 'public' ? 60 : 20
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + minutes * 60
+    identity = "#{ENV.fetch('RELEASE_VERSION')} (#{ENV.fetch('BUILD_NUMBER')})"
     loop do
       processing_time_left(deadline)
       build = builds({ 'filter[version]' => ENV.fetch('BUILD_NUMBER'),
                        'filter[preReleaseVersion.version]' => ENV.fetch('RELEASE_VERSION') }, deadline).first
       processing_time_left(deadline)
-      matching_uploads(audience, deadline) unless build
+      unless build
+        uploads = matching_uploads(audience, deadline)
+        build = uploads.lazy.map do |upload|
+          @included_upload_builds[upload.dig('relationships', 'build', 'data', 'id')]
+        end.find { |linked| linked&.dig('attributes', 'version') == ENV.fetch('BUILD_NUMBER') }
+      end
       state = build&.dig('attributes', 'processingState')
       raise "Apple processing failed: #{state}" if %w[FAILED INVALID].include?(state)
+      phase = 'build'
       if state == 'VALID'
         expected = audience == 'private' ? 'INTERNAL_ONLY' : 'APP_STORE_ELIGIBLE'
         raise 'Unexpected build audience' unless build.dig('attributes', 'buildAudienceType') == expected
         raise 'The uploaded build has expired' if build.dig('attributes', 'expired')
         detail = request('GET', "/v1/builds/#{build.fetch('id')}/buildBetaDetail", nil, deadline).fetch('data')
         processing_time_left(deadline)
+        phase = 'beta'
         state = detail&.dig('attributes', audience == 'private' ? 'internalBuildState' : 'externalBuildState')
         unless state.nil? || state == 'PROCESSING'
           if audience == 'private'
@@ -337,10 +347,16 @@ class TestFlight
           end
           return distribute_public(build.fetch('id'), detail)
         end
+      elsif !build
+        phase = 'upload'
+        state = uploads.first&.dig('attributes', 'state', 'state')
       end
-      puts "Waiting for Apple processing (#{state || 'not visible yet'})"
+      warn "Waiting for Apple processing of #{identity} (#{phase} #{state || 'not visible yet'})"
       sleep [30, processing_time_left(deadline)].min
     end
+  rescue ProcessingTimeout
+    recovery = audience == 'public' ? ' Check App Store Connect, then re-run failed jobs in this run to reuse the upload.' : ''
+    raise "Apple processing of #{identity} did not finish within #{minutes} minutes.#{recovery}"
   end
 
   def distribute_public(id, detail)

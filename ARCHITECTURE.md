@@ -3747,7 +3747,7 @@ and [changing a bundle ID](https://developer.apple.com/documentation/xcode/chang
 
 Before pushing the GitHub tag or publishing release binaries, the
 workflow archives the `Sanductor-iOS` scheme in Release and uploads it
-to App Store Connect, waits up to 20 minutes for processing and submits
+to App Store Connect, waits up to 60 minutes for processing and submits
 it for external beta review with testing notes and tester notification.
 It adds the build to the configured external group: **Public Beta** by
 default, or the group named by `TESTFLIGHT_PUBLIC_GROUP`. A failure in
@@ -3850,16 +3850,20 @@ quota counts these reservations, public builds and matching Apple
 uploads, including failed or processing ones, without counting the same
 attempt twice. An upload confirms only the reservation active when that
 attempt started. Unconfirmed reservations last 25 hours to cover the
-job's one-hour timeout and the rolling 24-hour window. An archive
+hour allowed for reservation and upload plus the rolling 24-hour
+window. Step timeouts keep the upload within that hour. An archive
 failure can consume a slot without reaching Apple. Apple's later upload
 timestamps also count. Private uploads and dry runs create no public
 reservations. Missing API access fails closed.
 
-Processing polls stop at the 20-minute deadline. Sleeps are limited to
-the remaining time. Each paginated request shares that deadline,
-including connection and response time. Late responses cannot start
-another page, poll or distribution. A build ready before the deadline
-can still be distributed.
+If the builds list lags, the helper checks the build linked to the
+matching iOS upload. It logs the upload, build or beta state as it
+waits. Public releases allow 60 minutes for processing within a
+two-hour TestFlight job. Private builds allow 20 minutes within a
+one-hour job. Sleeps and paginated requests share the remaining time
+up to the processing deadline, including connection and response time.
+Late responses cannot start another page, poll or distribution. A build
+ready before the deadline can still be distributed.
 
 The workflow refuses a fourth GitHub release in a rolling 24 hours,
 checking published timestamps before building and before pushing the

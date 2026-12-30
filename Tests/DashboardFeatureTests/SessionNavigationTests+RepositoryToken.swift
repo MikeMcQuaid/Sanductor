@@ -28,17 +28,25 @@ extension SessionNavigationTests {
         let window = Fixture.window(hosting: host)
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
-        let resumeHelp = "Continue this worktree"
-        try clickRepositoryAccess(in: host, window: window)
-        try await Task.sleep(for: .milliseconds(100))
-        try clickRepositoryAccess(in: host, window: window, help: resumeHelp)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(resumed == (hasToken ? ["U_test/R_test"] : []))
-        try clickRepositoryAccess(in: host, window: window)
-        try await Task.sleep(for: .milliseconds(100))
-        try clickRepositoryAccess(in: host, window: window, help: resumeHelp)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(resumed == (hasToken ? ["U_test/R_test", nil] : [nil]))
+        func checkingAccess(in view: NSView) -> Bool {
+            view is NSProgressIndicator || view.subviews.contains { checkingAccess(in: $0) }
+        }
+        func toggleAndResume(expecting expected: [String?]) async throws {
+            try clickRepositoryAccess(in: host, window: window)
+            let deadline = ContinuousClock.now + .seconds(5)
+            repeat {
+                try await Task.sleep(for: .milliseconds(10))
+                host.layoutSubtreeIfNeeded()
+            } while checkingAccess(in: host) && ContinuousClock.now < deadline
+            try #require(checkingAccess(in: host) == false)
+            try clickRepositoryAccess(in: host, window: window, help: "Continue this worktree")
+            repeat {
+                try await Task.sleep(for: .milliseconds(10))
+            } while resumed.count < expected.count && ContinuousClock.now < deadline
+            #expect(resumed == expected)
+        }
+        try await toggleAndResume(expecting: hasToken ? ["U_test/R_test"] : [])
+        try await toggleAndResume(expecting: hasToken ? ["U_test/R_test", nil] : [nil])
     }
 
     @Test(arguments: [false, true])
