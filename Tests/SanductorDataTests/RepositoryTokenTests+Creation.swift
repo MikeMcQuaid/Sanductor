@@ -26,7 +26,8 @@ extension RepositoryTokenTests {
             let owner = try #require(name.split(separator: "/").first)
             helper.standardOutput = "https://github.com/settings/personal-access-tokens/new?target_name=\(owner)"
                 + "&name=sandvault-example&description=Select+only+\(name)+for+read-only+API+access"
-                + "&expires_in=30&contents=read&issues=read&pull_requests=read&actions=read&statuses=read\n"
+                + "&expires_in=30&contents=read&issues=read&pull_requests=read&actions=read&statuses=read"
+                + "&vulnerability_alerts=read\n"
             guard case let .create(key, repo, url, notice) = try await service.repositoryTokenEligibility(at: path)
             else {
                 Issue.record("The session should offer GitHub token creation")
@@ -94,6 +95,7 @@ extension RepositoryTokenTests {
             "https://example.com/settings/personal-access-tokens/new?target_name=org&expires_in=30",
             form + "target_name=other&expires_in=30", form + "target_name=org&expires_in=90",
             form + "target_name=org&expires_in=30&contents=write", form + "target_name=org&expires_in=30&members=read",
+            form + "target_name=org&expires_in=30&vulnerability_alerts=write",
         ] {
             helper.standardOutput = address
             await #expect(throws: SessionServiceError.self) {

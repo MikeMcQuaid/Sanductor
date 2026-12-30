@@ -4375,8 +4375,11 @@ opens the GitHub creation form with a button. Sanductor asks sandvault
 [`script/github-token-url OWNER/REPO`](script/github-token-url).
 Sanductor names the token `Sanductor OWNER/REPO`, shortening long names
 to GitHub’s 40-character limit. It prefills the primary repository’s
-owner, read permissions and a 30-day expiry. GitHub leaves repository
-selection to the user. Choose **Only select repositories**, include the
+owner, the five read permissions above and a 30-day expiry. When the
+helper also requests read access to Dependabot alerts, Sanductor
+removes `vulnerability_alerts=read` before opening the form.
+GitHub leaves repository selection to the user.
+Choose **Only select repositories**, include the
 primary repository and any others it needs from the same owner, then
 click **Generate token**. GitHub may require organisation approval.
 [Merged helper][sv1-token] and [GitHub’s creation flow][pat].
