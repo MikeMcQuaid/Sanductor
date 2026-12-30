@@ -745,6 +745,23 @@ each waited on the other until the app was restarted.
 
 ### Start work
 
+Open Repository accepts any GitHub user or organisation followed by
+`/` and a repository name. Picking an owner fills in the prefix.
+Alongside memberships, the finder asks GitHub for repositories the
+user has starred, watches, recently contributed to or forked. It
+includes each fork's upstream and checks recently pushed repositories
+for write access. Each of these five lists holds up to 100 entries.
+`gh` caches the query for an hour and the finder shows the last
+successful suggestions while it refreshes. A protected fork parent
+can make `gh` report an error alongside usable data. The finder reads
+the GraphQL response directly and keeps the accessible repositories.
+After the slash, `FuzzyMatcher` ranks familiar repositories ahead of
+other matches from the owner's listing of up to 1,000 repositories.
+Exact matches come first. An unlisted name has its own Open action.
+When new results arrive, the keyboard highlight follows the chosen
+name until the query changes or the name disappears.
+Work hours filter typed names and suggestions alike.
+
 The repository header’s New session from branch… context-menu action
 opens the existing new-session form through
 `DashboardModel.openNewSession(for:base:)`. It presets the selected

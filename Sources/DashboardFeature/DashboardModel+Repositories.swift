@@ -45,14 +45,23 @@ public extension DashboardModel {
         return fresh
     }
 
+    /// Retain the last suggestions when GitHub is unavailable.
+    internal func suggestedRepositories() async -> [String] {
+        guard let names = try? await github.suggestedRepositories() else {
+            return store.load().suggestedRepositories
+        }
+
+        store.update { $0.suggestedRepositories = names }
+        return names
+    }
+
     /// The owner's repositories listed last time, for an instant
     /// second step.
     func cachedRepositories(owner: String) -> [String] {
         store.load().ownerRepositories[owner] ?? []
     }
 
-    /// Every repository under an owner, cached per owner like the
-    /// organisations.
+    /// The repository listing, cached per owner like the organisations.
     func repositories(owner: String) async -> [String] {
         let fresh = await service.repositories(owner: owner)
         guard fresh.isEmpty == false else {

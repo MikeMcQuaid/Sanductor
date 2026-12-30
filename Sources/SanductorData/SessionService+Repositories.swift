@@ -15,8 +15,7 @@ public extension SessionService {
         try await github.isOrganisation(owner: owner, directory: paths.repositoriesDirectory)
     }
 
-    /// Every repository under one owner on GitHub. Empty when GitHub
-    /// is unreachable.
+    /// The owner's repository listing. Empty when GitHub is unreachable.
     func repositories(owner: String) async -> [String] {
         await (try? github.repositories(owner: owner, directory: paths.repositoriesDirectory)) ?? []
     }
@@ -27,11 +26,12 @@ public extension SessionService {
     /// name, then `<owner>-<name>`, so a fork and its upstream can
     /// sit side by side.
     func cloneRepository(fullName: String) async throws -> Repository {
+        guard let name = GitHubRemote.repositoryName(in: fullName) else {
+            throw SessionServiceError("Enter a GitHub repository as owner/name.")
+        }
+
         try FileManager.default.createDirectory(atPath: paths.repositoriesDirectory, withIntermediateDirectories: true)
-        for candidate in [
-            fullName.split(separator: "/").last.map(String.init) ?? fullName,
-            fullName.replacing("/", with: "-"),
-        ] {
+        for candidate in [name, fullName.replacing("/", with: "-")] {
             let path = paths.repositoriesDirectory + "/" + candidate
             guard FileManager.default.fileExists(atPath: path) else {
                 try await github.clone(fullName: fullName, into: paths.repositoriesDirectory, as: candidate)
