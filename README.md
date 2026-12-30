@@ -51,7 +51,7 @@ This creates the non-admin account `sandvault-<you>` and shared workspace `/User
 Run [`gh auth login`][gh] as yourself, then [`sv codex`][sv] or [`sv claude`][sv] to sign in; quit the agent and click "Recheck".
 [`sv`][sv] uses the sandbox account, with its own agent login.
 
-Add a repository in the sidebar, then start from a prompt, issue, open discussion, branch, existing PR or unpublished security advisory.
+Find any GitHub `owner/repo` in the sidebar, then start from a prompt, issue, open discussion, branch, PR or unpublished security advisory.
 Choose repository paths inside the workspace in Settings → Advanced.
 Host Git skips hooks and uses `~/.gitconfig` for filters and signers.
 Symlinks can point here but cannot grant access outside the workspace.

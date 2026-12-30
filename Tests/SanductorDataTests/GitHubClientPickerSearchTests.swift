@@ -3,9 +3,65 @@ import Foundation
 import SanductorDomain
 import Testing
 
-/// Exercises what the issue and pull request pickers ask GitHub past
-/// their own lists.
+/// Exercises what the pickers ask GitHub past their own lists.
 struct GitHubClientPickerSearchTests {
+    @Test
+    func `one cached query suggests familiar repositories and both sides of personal forks`() async throws {
+        let runner = RecordingRunner()
+        runner.standardOutput = """
+        {"data":{"viewer":{
+          "starredRepositories": {"nodes":[{"nameWithOwner":"one/star"}]},
+          "watching": {"nodes":[{"nameWithOwner":"two/watch"}]},
+          "repositoriesContributedTo": {"nodes":[{"nameWithOwner":"three/contribution"}]},
+          "forks": {"nodes":[{"nameWithOwner":"me/fork","parent":{"nameWithOwner":"four/original"}}]},
+          "repositories": {"nodes":[
+            {"nameWithOwner":"five/project","viewerPermission":"WRITE"},
+            {"nameWithOwner":"six/project","viewerPermission":"MAINTAIN"},
+            {"nameWithOwner":"seven/project","viewerPermission":"ADMIN"},
+            {"nameWithOwner":"eight/project","viewerPermission":"READ"},
+            {"nameWithOwner":"nine/project","viewerPermission":null}
+          ]}
+        }}}
+        """
+        let suggestions = try await GitHubClient(runner: runner) { true }.suggestedRepositories()
+        #expect(Set(suggestions) == [
+            "one/star", "two/watch", "three/contribution", "me/fork", "four/original",
+            "five/project", "six/project", "seven/project",
+        ])
+        #expect(runner.commands.count == 1)
+        let command = try #require(runner.commands.first)
+        #expect(command.starts(with: ["gh", "api", "graphql"]))
+        #expect(command.contains("--cache"))
+        #expect(command.contains("--jq") == false)
+        #expect(GitHubClient.isReadOnly(Array(command.dropFirst())))
+    }
+
+    @Test
+    func `a protected fork parent leaves the accessible suggestions intact`() async throws {
+        let runner = RecordingRunner()
+        runner.status = 1
+        runner.standardError = "gh: Resource protected by organisation SAML enforcement."
+        runner.standardOutput = """
+        {
+          "data": {"viewer": {
+            "starredRepositories": {"nodes": [{"nameWithOwner":"one/star"}]},
+            "watching": {"nodes": []},
+            "repositoriesContributedTo": {"nodes": []},
+            "forks": {"nodes": [
+              {"nameWithOwner":"me/first","parent":null},
+              {"nameWithOwner":"me/second","parent":{"nameWithOwner":"two/original"}}
+            ]},
+            "repositories": {"nodes": []}
+          }},
+          "errors": [{"type":"FORBIDDEN","path":["viewer","forks","nodes",0,"parent"]}]
+        }
+        """
+        let client = GitHubClient(runner: runner) { true }
+        #expect(try await client.suggestedRepositories() == ["one/star", "me/first", "me/second", "two/original"])
+        runner.standardOutput = #"{"data":null,"errors":[{"type":"FORBIDDEN"}]}"#
+        await #expect(throws: (any Error).self) { try await client.suggestedRepositories() }
+    }
+
     @Test
     func `picker searches look numbers up and send text to GitHub's search`() async {
         let runner = RecordingRunner()

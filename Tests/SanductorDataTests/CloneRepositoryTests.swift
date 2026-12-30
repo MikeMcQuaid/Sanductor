@@ -10,6 +10,23 @@ import Testing
 /// clone may share.
 struct CloneRepositoryTests {
     @Test
+    func `typed names cannot supply paths or options to the finder`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let runner = RecordingRunner()
+        let github = GitHubClient(runner: runner) { true }
+        let service = world.service(herdr: world.herdr, github: github)
+        for name in ["--help", "../repo", "owner/..", "owner/.", "user/repo/extra", "user//repo"] {
+            await #expect(throws: (any Error).self) { try await service.cloneRepository(fullName: name) }
+        }
+        #expect(await service.repositories(owner: "--help").isEmpty)
+        #expect(runner.commands.isEmpty)
+
+        _ = try await service.cloneRepository(fullName: "user/--help")
+        #expect(runner.commands == [["gh", "repo", "clone", "user/--help", "./--help"]])
+    }
+
+    @Test
     func `a repository sharing a cloned name clones beside it under its owner`() async throws {
         let world = try await World.make()
         defer { world.tearDown() }

@@ -25,6 +25,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         pullRequestCache = try container
             .decodeIfPresent([String: PullRequestSummary].self, forKey: .pullRequestCache) ?? [:]
         organisations = try container.decodeIfPresent([String].self, forKey: .organisations) ?? []
+        suggestedRepositories = try container.decodeIfPresent([String].self, forKey: .suggestedRepositories) ?? []
         ownerRepositories = try container
             .decodeIfPresent([String: [String]].self, forKey: .ownerRepositories) ?? [:]
         openIssuesCache = try container
@@ -171,20 +172,19 @@ public struct AppMetadata: Codable, Equatable, Sendable {
     /// for an unchanged commit need no refetch.
     public var pullRequestCache: [String: PullRequestSummary] = [:]
 
-    /// The user's login and organisations at last listing, so the
-    /// repository finder's owner step opens instantly.
+    /// Last login and organisations for an instant owner list.
     public var organisations: [String] = []
 
-    /// Each owner's repositories at last listing, keyed by owner, so
-    /// the finder's second step paints instantly.
+    /// Familiar repository names for the finder while GitHub refreshes.
+    public var suggestedRepositories: [String] = []
+
+    /// Last repository listing per owner for the finder's second step.
     public var ownerRepositories: [String: [String]] = [:]
 
-    /// Each repository's open issues at last listing, for instant
-    /// pickers, keyed by repository path.
+    /// Open issues by repository path for instant pickers.
     public var openIssuesCache: [String: [IssueSummary]] = [:]
 
-    /// Each repository's open pull requests at last listing, for
-    /// instant pickers, keyed by repository path.
+    /// Open pull requests by repository path for instant pickers.
     public var openPullRequestsCache: [String: [PullRequestSummary]] = [:]
 
     /// The prompt each session was started with.

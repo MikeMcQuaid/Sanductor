@@ -108,9 +108,12 @@ public struct GitHubClient: Sendable {
         return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "Organization"
     }
 
-    /// Every repository under one owner, as `owner/name`, most
-    /// recently pushed first.
+    /// Up to 1,000 repositories under one owner, as `owner/name`.
     public func repositories(owner: String, directory: String) async throws -> [String] {
+        guard GitHubRemote.isOwner(owner) else {
+            return []
+        }
+
         let result = try await gh(
             ["repo", "list", owner, "--limit", "1000", "--json", "nameWithOwner", "--jq", ".[].nameWithOwner"],
             in: directory,
@@ -121,7 +124,7 @@ public struct GitHubClient: Sendable {
     /// Clones a repository into a named checkout inside a directory,
     /// using the host's credentials.
     public func clone(fullName: String, into directory: String, as name: String) async throws {
-        try await gh(["repo", "clone", fullName, name], in: directory)
+        try await gh(["repo", "clone", fullName, name.hasPrefix("-") ? "./" + name : name], in: directory)
     }
 
     /// The repository's cached GitHub name, when its origin can be read.

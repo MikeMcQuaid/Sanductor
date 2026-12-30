@@ -7,6 +7,27 @@ import Foundation
 public enum GitHubRemote {
     // MARK: Public
 
+    /// A GitHub login safe to pass as an owner to `gh`.
+    public static func isOwner(_ login: String) -> Bool {
+        login.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9_-]*/) != nil
+    }
+
+    /// Accept exactly one owner and a repository name safe as a checkout directory.
+    public static func repositoryName(in fullName: String) -> String? {
+        guard let slash = fullName.firstIndex(of: "/"), isOwner(String(fullName[..<slash])) else {
+            return nil
+        }
+
+        let name = fullName[slash...].dropFirst()
+        guard name.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil,
+              name != ".", name != "..", name.lowercased().hasSuffix(".git") == false
+        else {
+            return nil
+        }
+
+        return String(name)
+    }
+
     /// The `owner/name` a URL points at, nil when it points anywhere
     /// but GitHub or names no repository.
     public static func fullName(ofURL url: String) -> String? {

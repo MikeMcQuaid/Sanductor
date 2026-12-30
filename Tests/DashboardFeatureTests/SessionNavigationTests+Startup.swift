@@ -22,6 +22,18 @@ extension SessionNavigationTests {
     }
 
     @Test
+    func `a failed GitHub query keeps repository suggestions separate from memberships`() async {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        fixture.model.store.update { metadata in
+            metadata.organisations = ["me", "Team"]
+            metadata.suggestedRepositories = ["Elsewhere/project"]
+        }
+        #expect(await fixture.model.suggestedRepositories() == ["Elsewhere/project"])
+        #expect(fixture.model.cachedOrganisations() == ["me", "Team"])
+    }
+
+    @Test
     func `a first launch without repositories opens the finder once`() async {
         _ = NSApplication.shared
         let fixture = Fixture()
