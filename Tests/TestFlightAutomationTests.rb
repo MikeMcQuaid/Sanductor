@@ -319,12 +319,31 @@ api.prepare_public
   guidance = audience == 'private' ? 'retry the workflow after correcting the upload problem' : 'use a new release version'
   rejects(guidance) { api.distribute(audience) }
 end
+# A resumed public upload may only appear near the end of the hour.
+clock = 0
+original_clock = Process.method(:clock_gettime)
+Process.define_singleton_method(:clock_gettime) { |_clock| clock }
+begin
+  api = TestFlightFixture.new
+  api.uploads = [upload('42.2', now)]
+  api.processing = [[], [build('current', now, 'APP_STORE_ELIGIBLE')]]
+  api.define_singleton_method(:sleep) { |_seconds| clock += 55 * 60 }
+  api.distribute('public')
+  assert(api.writes.count { |w| w[1] == '/v1/betaAppReviewSubmissions' } == 1,
+         'A resumed upload still needs its first beta review submission')
+ensure
+  Process.define_singleton_method(:clock_gettime, original_clock)
+end
+
+# The upload can link to the processed build before it appears in the builds list.
 api = TestFlightFixture.new
-api.uploads = [upload('42.2', now)]
-api.processing = [[], [build('current', now, 'APP_STORE_ELIGIBLE')]]
+api.uploads = [upload('42.2', now, 'COMPLETE', cfBundleShortVersionString: '1.2.4'), upload('42.2', now, 'COMPLETE')]
+api.uploads.first['relationships'] = { 'build' => { 'data' => { 'id' => 'other' } } }
+api.uploads.last['relationships'] = { 'build' => { 'data' => { 'id' => 'current' } } }
+api.upload_builds = [build('other', now, 'APP_STORE_ELIGIBLE'), build('current', now, 'APP_STORE_ELIGIBLE')]
 api.distribute('public')
-assert(api.writes.count { |w| w[1] == '/v1/betaAppReviewSubmissions' } == 1,
-       'A resumed upload still needs its first beta review submission')
+assert(api.writes.last[2][:data] == [{ type: 'builds', id: 'current' }], 'Distribute only the matching upload’s build')
+rejects('audience') { api.distribute('private') }
 
 api = TestFlightFixture.new
 assert(api.public_upload_needed?, 'An identity missing from both Apple endpoints can upload')
@@ -518,7 +537,7 @@ original_clock = Process.method(:clock_gettime)
   transport.define_singleton_method(:request) do |req|
     path = URI(req.path).path
     paths << path
-    clock = 1200 if path == late_path
+    clock += 60 * 60 if path == late_path
     response = Net::HTTPOK.new('1.1', '200', 'OK')
     page = { 'data' => [] }
     page['links'] = { 'next' => "https://api.appstoreconnect.apple.com#{path}?cursor=next" } if path == late_path
@@ -531,7 +550,7 @@ original_clock = Process.method(:clock_gettime)
   api.instance_variable_set(:@key, key)
   api.instance_variable_set(:@app, { 'id' => 'app' })
   begin
-    rejects('20 minutes') { api.distribute('public') }
+    rejects('60 minutes') { api.distribute('public') }
     expected = late_path == '/v1/builds' ? ['/v1/builds'] : ['/v1/builds', late_path]
     assert(paths == expected, 'Do not fetch a second page after the processing deadline')
   ensure
@@ -557,10 +576,10 @@ end
   end
   api = TestFlight.allocate
   api.instance_variable_set(:@key, key)
+  api.instance_variable_set(:@app, { 'id' => 'app' })
   begin
-    rejects('20 minutes') do
-      api.request('GET', '/v1/builds', nil, Process.clock_gettime(Process::CLOCK_MONOTONIC) + 0.05)
-    end
+    api.define_singleton_method(:processing_time_left) { |_deadline| 0.05 }
+    rejects('60 minutes') { api.distribute('public') }
     assert(!completed, "The deadline must interrupt #{phase} rather than wait for the HTTP timeout")
   ensure
     Net::HTTP.define_singleton_method(:start, original_http)
@@ -585,11 +604,11 @@ end
   api.processing = [[build('current', now, 'APP_STORE_ELIGIBLE')]] unless slow_path.include?('buildUploads')
   api.define_singleton_method(:request) do |method, path, body = nil, deadline = nil|
     reads << URI(path).path
-    clock = 1200 if URI(path).path == slow_path
+    clock = deadline if URI(path).path == slow_path
     super(method, path, body, deadline)
   end
   begin
-    rejects('20 minutes') { api.distribute('public') }
+    rejects('60 minutes') { api.distribute('public') }
     assert(api.writes.empty?, 'A late processing response must never distribute')
     assert(reads.last == slow_path, 'Do not start another request after a late response')
   ensure
@@ -604,7 +623,7 @@ api = TestFlightFixture.new
 api.processing = [[build('current', now, 'APP_STORE_ELIGIBLE', processingState: 'PROCESSING')],
                   [build('current', now, 'APP_STORE_ELIGIBLE')]]
 api.define_singleton_method(:request) do |method, path, body = nil, deadline = nil|
-  clock = 1199 if clock.zero?
+  clock = 60 * 60 - 1 if clock.zero?
   super(method, path, body, deadline)
 end
 api.define_singleton_method(:sleep) do |seconds|
@@ -612,7 +631,7 @@ api.define_singleton_method(:sleep) do |seconds|
   clock += seconds
 end
 begin
-  rejects('20 minutes') { api.distribute('public') }
+  rejects('re-run failed jobs') { api.distribute('public') }
   assert(sleeps == [1], 'Sleep only for the remaining processing window')
   assert(api.processing.length == 1, 'Do not poll again once the deadline is reached')
   assert(api.writes.empty?, 'Do not distribute a build found after the deadline')
