@@ -9,7 +9,8 @@ enum RepositoryTokenForm {
         let address = output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard address.hasPrefix("https://github.com/settings/personal-access-tokens/new?"),
               var form = URLComponents(string: address), form.fragment == nil,
-              let items = form.queryItems,
+              // sandvault 2.2 also requests Dependabot alerts, which Sanductor doesn't need.
+              let items = form.queryItems?.filter({ $0 != URLQueryItem(name: "vulnerability_alerts", value: "read") }),
               items.filter({ $0.name == "target_name" }).map(\.value) == [String(repository.prefix { $0 != "/" })],
               items.filter({ $0.name == "expires_in" }).map(\.value) == ["30"],
               items.allSatisfy({ item in
