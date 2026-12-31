@@ -24,6 +24,8 @@ extension ReviewModel {
         return true
     }
 
+    /// A different stack entry or historical commit cannot be
+    /// amended through the checked-out branch.
     var isReadOnly: Bool {
         isRepositoryAvailable == false || stackTarget != nil || commitTarget != nil
     }
@@ -32,21 +34,36 @@ extension ReviewModel {
         isReadOnly == false && (showsUncommitted || scope == .lastCommit)
     }
 
+    var isRemovingLinesOnly: Bool {
+        scope == .lastCommit && selections.isEmpty == false && messageEdited == false && excludedFromCommit.isEmpty
+    }
+
     var canAmendLastCommit: Bool {
-        scope == .lastCommit && isReadOnly == false && isAmending == false && lastCommitHash != nil
-            && (messageEdited || committingCount < files.count)
-            && (files.isEmpty || committingCount > 0)
+        isRemovingLinesOnly == false && canUpdateLastCommit
+    }
+
+    var canUpdateLastCommit: Bool {
+        guard scope == .lastCommit, showsUncommitted == false, isReadOnly == false, isWriting == false,
+              lastCommitHash != nil, messageEdited || committingCount < files.count || selections.isEmpty == false
+        else {
+            return false
+        }
+
+        return files.isEmpty || files.contains { file in
+            isCommitting(file.path) && (file.oldPath != nil || allLinesSelected(in: file) == false)
+        }
     }
 
     /// Keeps ticked files in the reviewed commit; excluded changes
     /// remain uncommitted without taking any staged work with them.
-    func amendLastCommit() async {
-        guard canAmendLastCommit else {
+    func amendLastCommit(removingLinesOnly: Bool = false) async {
+        guard removingLinesOnly == isRemovingLinesOnly, canUpdateLastCommit, let patch = reverseSelection() else {
             return
         }
 
-        isAmending = true
-        defer { isAmending = false }
+        reloadGeneration += 1
+        isWriting = true
+        defer { isWriting = false }
         let message = messageEdited ? commitMessage : nil
         let excluded = excludedFromCommit
         var retrying = false
@@ -62,6 +79,7 @@ extension ReviewModel {
                         excluding: files.filter { isCommitting($0.path) == false }.flatMap(\.paths),
                         message: commitMessage,
                         expectedHead: lastCommitHash,
+                        excludingLines: patch,
                     )
                     break
                 } catch let error as GitClient.CommitChanged where attempt == 0 {
@@ -75,8 +93,13 @@ extension ReviewModel {
                     if let message {
                         commitMessage = message
                     }
+                    if patch.isEmpty == false {
+                        setStatus("The last commit changed. Select the lines again.")
+                        return
+                    }
                 }
             }
+            selections = [:]
             excludedFromCommit = []
             await reload()
             // The tip moved: the sidebar's counts and the pull
@@ -113,7 +136,26 @@ extension ReviewModel {
     /// the button whether it is dimmed, so the answer has to be
     /// here rather than in the button's state.
     var hasSomethingToCommit: Bool {
-        isRepositoryAvailable && files.isEmpty == false && committingCount > 0
+        guard scope == .uncommitted, showsUncommitted, isReadOnly == false, isWriting == false,
+              files.isEmpty == false
+        else {
+            return false
+        }
+
+        return selections.isEmpty == false || committingCount > 0
+    }
+
+    /// The line controls already show the count for both buttons.
+    func commitTitle(_ action: String) -> String {
+        if selections.isEmpty == false {
+            return action
+        }
+        let committing = committingCount
+        guard committing < files.count else {
+            return action
+        }
+
+        return action + " " + String(committing) + " of " + String(files.count)
     }
 
     /// Whether a file is ticked for the next commit.
@@ -127,6 +169,9 @@ extension ReviewModel {
             excludedFromCommit.remove(path)
         } else {
             excludedFromCommit.insert(path)
+            if scope == .lastCommit {
+                selections[path] = nil
+            }
         }
     }
 }

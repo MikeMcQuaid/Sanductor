@@ -63,10 +63,6 @@ struct DiffFileView: View {
 
     static let changeOpacity = 0.15
 
-    /// Internal, since the selectable extension file tints its
-    /// gutters with it.
-    static let selectedOpacity = 0.35
-
     var codeStyle: CodeStyle = .init()
 
     let file: DiffFile
@@ -75,6 +71,22 @@ struct DiffFileView: View {
     let onToggleCollapse: () -> Void
     let onEdit: () -> Void
     var conversations: (Int) -> AnyView = { _ in AnyView(EmptyView()) }
+
+    var selectionForeground: NSColor {
+        if controlActiveState == .inactive {
+            .unemphasizedSelectedTextColor
+        } else {
+            .alternateSelectedControlTextColor
+        }
+    }
+
+    var selectionBackground: NSColor {
+        if controlActiveState == .inactive {
+            .unemphasizedSelectedContentBackgroundColor
+        } else {
+            .selectedContentBackgroundColor
+        }
+    }
 
     /// The highlighter language for this file, judged by extension.
     var language: SyntaxLanguage? {
@@ -118,6 +130,9 @@ struct DiffFileView: View {
     private static let filePadding: CGFloat = 8
     private static let numberWidth = 4
 
+    @Environment(\.controlActiveState)
+    private var controlActiveState
+
     /// Whether Delete is asking before removing the file.
     @State private var isConfirmingDelete = false
 
@@ -133,15 +148,36 @@ struct DiffFileView: View {
         }
     }
 
+    @ViewBuilder private var fileName: some View {
+        let path = file.oldPath.map { $0 + " → " + file.path } ?? file.path
+        let label = Text(path)
+            .interfaceFont(.headline, monospaced: true)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        if model.canSelectLines(in: file) {
+            let selected = model.allLinesSelected(in: file)
+            let hint = selected ? "Deselect all changed lines in this file" : "Select all changed lines in this file"
+            Button {
+                model.toggleAllLines(in: file)
+            } label: {
+                label
+                    .foregroundStyle(selected ? Color(nsColor: selectionForeground) : .primary)
+                    .background(selected ? Color(nsColor: selectionBackground) : .clear, ignoresSafeAreaEdges: [])
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(hint)
+            .hoverHelp(path + "\n" + hint)
+        } else {
+            label.hoverHelp(path)
+        }
+    }
+
     private var headerRow: some View {
         HStack {
             commitTick
             FileCollapseCaret(isCollapsed: isCollapsed, onToggle: onToggleCollapse)
-            Text(file.oldPath.map { $0 + " → " + file.path } ?? file.path)
-                .interfaceFont(.headline, monospaced: true)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .hoverHelp(file.oldPath.map { "Renamed from " + $0 + " to " + file.path } ?? file.path)
+            fileName
             copyPathButton
             if file.isNew {
                 Text("new file")
@@ -162,7 +198,7 @@ struct DiffFileView: View {
             }
             .buttonStyle(.borderless)
             .hoverHelp("Open this file in the built-in editor for review-time fixes")
-            if model.showsUncommitted {
+            if model.showsUncommitted, model.selections.isEmpty {
                 if file.isNew {
                     deleteButton
                 } else {
@@ -234,10 +270,16 @@ struct DiffFileView: View {
     /// selects across lines and a copy leaves the gutter behind.
     private func hunkView(hunkIndex: Int, hunk: DiffHunk) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("@@ -\(hunk.oldStart) +\(hunk.newStart) @@")
-                .interfaceFont(.caption, monospaced: true)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
+            HStack {
+                Text("@@ -\(hunk.oldStart) +\(hunk.newStart) @@")
+                    .interfaceFont(.caption, monospaced: true)
+                    .textSelection(.enabled)
+                if model.showsUncommitted, model.stagedFiles[file.path] != nil {
+                    Text(model.isStaged(path: file.path, hunk: hunkIndex) ? "Staged" : "Unstaged")
+                        .interfaceFont(.caption, weight: .semibold)
+                }
+            }
+            .foregroundStyle(.secondary)
             selectableHunk(hunkIndex: hunkIndex, hunk: hunk)
         }
         .contextMenu { copyHunkAction(hunk) }

@@ -1,16 +1,21 @@
 import SanductorData
 import TerminalUI
 
-/// Committing from the review pane: the ticked files, or the whole
-/// worktree when every file is ticked. Split from the view for
-/// length.
+/// The menu and the footer commit the same selection.
 extension ReviewView {
     func commitOutstanding(model: ReviewModel) async {
         guard model.hasSomethingToCommit else {
-            model.setStatus("Nothing ticked to commit.")
+            model.setStatus("Select changes to commit in Uncommitted.")
             return
         }
 
+        if model.selections.isEmpty == false {
+            await model.commitSelected()
+            return
+        }
+
+        model.isWriting = true
+        defer { model.isWriting = false }
         do {
             try await service.commitOutstanding(
                 worktreePath: worktreePath,
@@ -33,6 +38,13 @@ extension ReviewView {
             return
         }
 
+        if model.selections.isEmpty == false {
+            await model.commitSelected(amending: true)
+            return
+        }
+
+        model.isWriting = true
+        defer { model.isWriting = false }
         do {
             try await service.amendOutstanding(worktreePath: worktreePath, paths: model.pathsToCommit)
             model.excludedFromCommit = []

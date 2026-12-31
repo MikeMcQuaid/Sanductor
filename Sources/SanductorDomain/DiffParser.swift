@@ -28,9 +28,12 @@ public enum DiffParser {
             if let path = paths.new ?? paths.old {
                 // `--- /dev/null` (a git-added file) and the synthetic
                 // untracked diff both leave the old path empty.
-                files.append(DiffFile(
+                var file = DiffFile(
                     path: path, hunks: hunks, isNew: paths.sawOld && paths.old == nil, oldPath: paths.renamedFrom,
-                ))
+                )
+                file.modeChange = paths.modeChange
+                file.indexLine = paths.indexLine
+                files.append(file)
             }
             paths = Paths()
             hunks = []
@@ -49,6 +52,8 @@ public enum DiffParser {
             } else if inHunk {
                 if let parsed = diffLine(line) {
                     lines.append(parsed)
+                } else if line.hasPrefix("\\ "), lines.isEmpty == false {
+                    lines[lines.count - 1].missingNewline = true
                 }
             } else {
                 paths.consume(line)

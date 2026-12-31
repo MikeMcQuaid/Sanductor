@@ -52,6 +52,7 @@ Run [`gh auth login`][gh] as yourself, then [`sv codex`][sv] or [`sv claude`][sv
 [`sv`][sv] uses the sandbox account, with its own agent login.
 
 Find any GitHub `owner/repo` in the sidebar, then start from a prompt, issue, open discussion, branch, PR or unpublished security advisory.
+In Review, select files or lines to commit, uncommit or discard.
 Choose repository paths inside the workspace in Settings → Advanced.
 Host Git skips hooks and uses `~/.gitconfig` for filters and signers.
 Symlinks can point here but cannot grant access outside the workspace.
@@ -122,7 +123,7 @@ PR links prefer GitHub Mobile over GitHub.com (sign in for private PRs).
 
 Run `script/bootstrap` in each checkout before opening Xcode 27.2+.
 Use `script/build`, `script/test`, `script/style --fix` and `script/analyze` for [development](ARCHITECTURE.md#dependencies-and-toolchain).
-Quit the app and run `script/tutorial` to replay the opening tour without resetting settings.
+Quit and run `script/tutorial` to replay the tour and keep settings.
 
 ## 📄 Licence and contact
 

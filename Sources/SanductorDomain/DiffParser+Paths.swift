@@ -6,10 +6,16 @@ extension DiffParser {
         var old: String?
         var new: String?
         var renamedFrom: String?
+        var modeChange: String?
+        var indexLine: String?
         var sawOld = false
 
         mutating func consume(_ line: String) {
-            if line.hasPrefix("rename from ") {
+            if line.hasPrefix("new file mode ") || line.hasPrefix("deleted file mode ") {
+                modeChange = line
+            } else if line.hasPrefix("index ") {
+                indexLine = line
+            } else if line.hasPrefix("rename from ") {
                 renamedFrom = Self.unquoted(String(line.dropFirst("rename from ".count)))
                 old = renamedFrom
             } else if line.hasPrefix("rename to ") {

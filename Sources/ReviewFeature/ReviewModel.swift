@@ -60,12 +60,15 @@ final class ReviewModel {
 
     /// Whether the diff shows uncommitted changes.
     var showsUncommitted = false
+    var stagedFiles: [String: DiffFile] = [:]
+    var unstagedFiles: [String: DiffFile] = [:]
+    var diffFingerprint: String?
 
     /// See `ReviewModel+Committing`.
     var excludedFromCommit: Set<String> = []
 
     var lastCommitHash: String?
-    var isAmending = false
+    var isWriting = false
 
     /// Set only by the find extension, which recounts them.
     var findTargets: [FindTarget] = []
@@ -120,7 +123,10 @@ final class ReviewModel {
 
     /// Whether whitespace-only changes are hidden from the diff.
     var hidesWhitespace = false {
-        didSet { reloadGeneration += 1 }
+        didSet {
+            reloadGeneration += 1
+            selections = [:]
+        }
     }
 
     /// A stack entry this pane is showing instead of the worktree's
@@ -147,22 +153,17 @@ final class ReviewModel {
         }
     }
 
-    /// The review scope; per-line rejection and message amendment
-    /// only apply to the last commit.
+    /// The comparison shown in Review.
     var scope: Scope = .lastCommit {
         didSet {
             if oldValue != scope {
                 reloadGeneration += 1
                 excludedFromCommit = []
+                selections = [:]
             }
             remember(scope)
         }
     }
-
-    // Whether what is shown can only be read: a branch this
-    // worktree does not hold, or a commit further back than the
-    // last one. Either way rejecting lines or amending would have
-    // to rewrite history that is not the tip in front of you.
 
     /// Whether the commit message differs from the commit's actual
     /// message, so Amend only lights up with something to amend.
@@ -174,29 +175,6 @@ final class ReviewModel {
     /// them is showing are derived from it.
     var findQuery = "" {
         didSet { updateFindTargets() }
-    }
-
-    /// Reverse-applies every selected line and, when reviewing the
-    /// last commit, amends it.
-    func rejectSelected() async {
-        do {
-            for file in files {
-                guard let selection = selections[file.path], selection.isEmpty == false,
-                      let patch = PatchBuilder.reversePatch(file: file, selection: selection)
-                else {
-                    continue
-                }
-
-                try await git.applyReverse(patch: patch, worktreePath: worktreePath)
-            }
-            if showsUncommitted == false {
-                try await git.amend(worktreePath: worktreePath, message: nil)
-            }
-            setStatus("Rejected selected lines.")
-            await reload()
-        } catch {
-            report(error.localizedDescription)
-        }
     }
 
     // MARK: Private

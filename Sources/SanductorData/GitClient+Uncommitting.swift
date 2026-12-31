@@ -4,7 +4,7 @@ public extension GitClient {
     /// The private index must be rebuilt from the new tip before retrying.
     struct CommitChanged: LocalizedError {
         public var errorDescription: String? {
-            "The last commit changed before it could be amended."
+            "The last commit changed before the update could be saved."
         }
     }
 
@@ -15,6 +15,7 @@ public extension GitClient {
         excluding paths: [String],
         message: String,
         expectedHead: String,
+        excludingLines patch: String = "",
     ) async throws {
         let scratch = FileManager.default
             .temporaryDirectory
@@ -33,9 +34,7 @@ public extension GitClient {
                 if let parent {
                     parent
                 } else {
-                    try await git(["hash-object", "-w", "-t", "tree", "/dev/null"], in: worktreePath)
-                        .standardOutput
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    try await emptyTree(worktreePath: worktreePath)
                 }
             try await git(
                 ["--literal-pathspecs", "restore", "--staged", "--source=" + source, "--"]
@@ -44,11 +43,48 @@ public extension GitClient {
                 environment: environment,
             )
         }
+        if patch.isEmpty == false {
+            let url = scratch.appendingPathComponent("selection.patch")
+            try patch.write(to: url, atomically: true, encoding: .utf8)
+            try await git(
+                ["apply", "--cached", "--whitespace=nowarn", "-R", url.path],
+                in: worktreePath,
+                environment: environment,
+            )
+        }
         guard await commitHash(of: "HEAD", worktreePath: worktreePath) == expectedHead else {
             throw CommitChanged()
         }
 
-        try await git(["commit", "--amend", "-m", message], in: worktreePath, environment: environment)
+        try await commitFromIndex(
+            ["--amend", "-m", message], scratch: scratch, expectedHead: expectedHead, worktreePath: worktreePath,
+        )
+    }
+
+    /// Let Git handle signing, author and parents against a private HEAD.
+    /// Only update the real ref if it still points at the reviewed commit.
+    internal func commitFromIndex(
+        _ arguments: [String], scratch: URL, expectedHead: String, worktreePath: String,
+    ) async throws {
+        let common = try await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: worktreePath)
+            .standardOutput
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let environment = ["GIT_DIR": scratch.path, "GIT_COMMON_DIR": common, "GIT_WORK_TREE": worktreePath]
+        // An unborn HEAD must also name a ref local to the private directory.
+        let head = expectedHead.isEmpty ? "ref: refs/worktree/initial" : expectedHead
+        try (head + "\n").write(to: scratch.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        try await git(["commit"] + arguments, in: worktreePath, environment: environment)
+        let commit = try await git(["rev-parse", "--verify", "HEAD"], in: worktreePath, environment: environment)
+            .standardOutput
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await git(["update-ref", "-m", "Review", "HEAD", commit, expectedHead], in: worktreePath)
+        } catch {
+            if await commitHash(of: "HEAD", worktreePath: worktreePath) ?? "" != expectedHead {
+                throw CommitChanged()
+            }
+            throw error
+        }
     }
 
     private func excludingRenames(_ paths: [String], commit: String, worktreePath: String) async throws -> [String] {

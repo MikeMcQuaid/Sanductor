@@ -13,14 +13,11 @@ struct ReviewFooterView: View {
     // swiftformat:disable:next privateSwiftUIDynamicProperties -- Supplied by the parent view.
     @Bindable var model: ReviewModel
 
-    /// Commits everything the agent left uncommitted.
+    /// Commits the selected lines or ticked files.
     let onCommit: @MainActor () async -> Void
 
     /// Adds it to the last commit instead.
     let onAmend: @MainActor () async -> Void
-
-    /// Whether Commit applies: the uncommitted scope with changes.
-    let canCommit: Bool
 
     /// Internal so the commit listing's own file shares it.
     var interfaceStyle: InterfaceStyle = .init()
@@ -59,7 +56,7 @@ struct ReviewFooterView: View {
 
     // MARK: Private
 
-    private static let commitListSpacing: CGFloat = 4
+    private static let compactSpacing: CGFloat = 4
     /// git's conventional commit message widths.
     private static let subjectLimit = 50
     private static let bodyLimit = 72
@@ -75,21 +72,13 @@ struct ReviewFooterView: View {
     private var messageHeight = 150.0
     @State private var messageDragBase: Double?
 
-    /// Amend folds the ticked files into the last commit on the
-    /// uncommitted scope, and keeps the ticked files and edited
-    /// message when reviewing the last commit.
-    private var canAmend: Bool {
-        guard model.showsUncommitted else {
-            return model.canAmendLastCommit
-        }
-
-        return canCommit && model.committingCount > 0
-    }
-
     private var amendHelp: String {
         guard model.showsUncommitted else {
-            return "Keep the ticked files and update the message; unticked changes stay uncommitted. "
-                + "Keep at least one file ticked"
+            return "Save the edited message and omit unticked files and selected lines, keeping the changes locally"
+        }
+
+        if model.selections.isEmpty == false {
+            return "Add only the selected lines to the last commit, keeping its message"
         }
         guard model.committingCount > 0 else {
             return "Tick the files to add to the last commit"
@@ -101,6 +90,9 @@ struct ReviewFooterView: View {
     }
 
     private var commitHelp: String {
+        if model.selections.isEmpty == false {
+            return "Commit only the selected lines, leaving other changes in place"
+        }
         guard model.committingCount > 0 else {
             return "Tick the files to commit; every file is ticked to begin with"
         }
@@ -125,8 +117,7 @@ struct ReviewFooterView: View {
         )
     }
 
-    /// The message lengths and status beside the drafting,
-    /// commit and amend actions, in click order.
+    /// Keep the line controls and commit actions together as the pane narrows.
     private var actionRow: some View {
         HStack {
             messageLengths
@@ -135,32 +126,54 @@ struct ReviewFooterView: View {
                 Text(status)
                     .interfaceFont(.callout)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
                     .textSelection(.enabled)
             }
-            Spacer()
-            messageButtons
+            Spacer(minLength: 0)
+            HStack(spacing: Self.compactSpacing) {
+                if model.showsCommitTicks, model.selections.isEmpty == false {
+                    ReviewLineControls(model: model)
+                }
+                messageButtons
+            }
+            .controlSize(.small)
+            .layoutPriority(1)
         }
+        .lineLimit(1)
     }
 
     /// Committing and amending, in click order.
     @ViewBuilder private var messageButtons: some View {
-        BusyButton(
-            commitTitle("Amend"),
-            busy: "Amending",
-            disabled: canAmend == false,
-            action: amend,
-        )
-        .hoverHelp(amendHelp)
-        BusyButton(
-            commitTitle("Commit"),
-            busy: "Committing",
-            prominent: true,
-            disabled: canCommit == false || model.committingCount == 0,
-            keepsTitle: true,
-            action: onCommit,
-        )
-        .hoverHelp(commitHelp)
+        if model.isRemovingLinesOnly {
+            BusyButton("Remove from Commit", busy: "Removing", prominent: true) {
+                await model.amendLastCommit(removingLinesOnly: true)
+            }
+            .disabled(model.canUpdateLastCommit == false)
+            .hoverHelp(model.canUpdateLastCommit
+                ? "Remove the selected lines from the last commit and keep the changes locally"
+                : "Keep at least one change in the last commit")
+        } else {
+            BusyButton(
+                model.commitTitle("Amend"),
+                busy: "Amending",
+                prominent: model.showsUncommitted == false,
+                disabled: (model.showsUncommitted ? model.hasSomethingToCommit : model.canAmendLastCommit) == false,
+                action: amend,
+            )
+            .keyboardShortcut(model.showsUncommitted ? nil : KeyboardShortcut(.return, modifiers: .command))
+            .hoverHelp(amendHelp)
+        }
+        if model.showsUncommitted {
+            BusyButton(
+                model.commitTitle("Commit"),
+                busy: "Committing",
+                prominent: true,
+                disabled: model.hasSomethingToCommit == false,
+                keepsTitle: true,
+                action: onCommit,
+            )
+            .keyboardShortcut(.return, modifiers: .command)
+            .hoverHelp(commitHelp)
+        }
     }
 
     /// A slim grab area over the divider: dragging resizes the
@@ -203,7 +216,7 @@ struct ReviewFooterView: View {
             }
             .padding(Self.footerPadding)
         } else if model.scope == .branch || model.scope == .upstream {
-            VStack(alignment: .leading, spacing: Self.commitListSpacing) {
+            VStack(alignment: .leading, spacing: Self.compactSpacing) {
                 Text("Commits under review").interfaceFont(.headline)
                 ScrollView(.vertical) {
                     // One text block, not a row per commit: dragging
@@ -299,17 +312,6 @@ struct ReviewFooterView: View {
             .frame(width: 1)
             .offset(x: inset + width * CGFloat(limit))
             .allowsHitTesting(false)
-    }
-
-    /// The button's own words: everything, or the count that is
-    /// ticked, so what a click is about to commit is on the button.
-    private func commitTitle(_ action: String) -> String {
-        let committing = model.committingCount
-        guard committing < model.files.count else {
-            return action
-        }
-
-        return action + " " + String(committing) + " of " + String(model.files.count)
     }
 
     /// The uncommitted scope folds files in; the scopes that show a

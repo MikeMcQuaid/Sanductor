@@ -4,7 +4,7 @@ import SanductorDomain
 /// Async reads check their generation before publishing any result.
 extension ReviewModel {
     func showCommit(_ commit: String?) async {
-        guard isAmending == false else {
+        guard isWriting == false else {
             setStatus("Wait for the commit to finish before opening another commit.")
             return
         }
@@ -40,7 +40,9 @@ extension ReviewModel {
     func reload() async {
         reloadGeneration += 1
         let generation = reloadGeneration
-        selections = [:]
+        if isReadOnly {
+            selections = [:]
+        }
         do {
             // Some scopes have no diff command when the upstream or base is unavailable.
             // Surface an unsafe configuration there before presenting an empty scope.
@@ -109,6 +111,9 @@ extension ReviewModel {
         try checkReload(generation)
         localReviewContext = "commit " + (head ?? "HEAD") + "\n" + message
         showsUncommitted = false
+        if lastCommitHash != head || files != committed {
+            selections = [:]
+        }
         if lastCommitHash != head {
             excludedFromCommit = []
         }
@@ -133,13 +138,23 @@ extension ReviewModel {
         self.hasUpstream = hasUpstream
         switch scope {
         case .uncommitted:
-            let uncommitted = try await DiffParser.parse(git.uncommittedDiff(
-                worktreePath: worktreePath,
-                ignoringWhitespace: hidesWhitespace,
-            ))
+            let diff = try await workingDiff()
             try checkReload(generation)
+            let fingerprint = diff.fingerprint
+            if diffFingerprint != fingerprint {
+                selections = [:]
+            }
+            diffFingerprint = fingerprint
             showsUncommitted = true
-            files = uncommitted
+            let staged = diff.staged.map(DiffParser.parse) ?? []
+            let unstaged = DiffParser.parse(diff.working)
+            stagedFiles = Dictionary(staged.map { ($0.path, $0) }) { first, _ in first }
+            unstagedFiles = Dictionary(unstaged.map { ($0.path, $0) }) { first, _ in first }
+            files = stagedFiles.merging(unstagedFiles) { file, working in
+                DiffFile(path: file.path, hunks: file.hunks + working.hunks, isNew: file.isNew, oldPath: file.oldPath)
+            }
+            .values
+            .sorted { $0.path < $1.path }
             localReviewContext = ""
 
         case .lastCommit:

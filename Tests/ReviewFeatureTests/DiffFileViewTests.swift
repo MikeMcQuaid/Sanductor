@@ -40,5 +40,19 @@ struct DiffFileViewTests {
         #expect(colour(found, .backgroundColor, at: found.length - 2) == highlight)
         #expect(colour(found, .backgroundColor, at: found.length - 1) == whitespace)
         #expect(highlight != whitespace)
+
+        model.selections[view.file.path] = [DiffSelection(hunkIndex: 0, lineIndex: 0)]
+        let selected = view.hunkText(hunkIndex: 0, entries: view.numbered(hunk))
+        #expect(selected.string == text.string)
+        let background = try #require(colour(selected, .backgroundColor, at: 0))
+        #expect(background == NSColor.selectedContentBackgroundColor)
+        #expect(colour(selected, .backgroundColor, at: gutter + 3) == background)
+        #expect(colour(selected, .backgroundColor, at: gutter + 6) == background)
+        let match = unsafe selected.attribute(.underlineStyle, at: gutter + 6, effectiveRange: nil) as? Int
+        #expect(match == NSUnderlineStyle.single.rawValue)
+        let neighbour = unsafe selected.attribute(.underlineStyle, at: selected.length - 1, effectiveRange: nil)
+        #expect(neighbour == nil)
+        #expect(colour(selected, .backgroundColor, at: selected.length - 1) == background)
+        #expect(colour(selected, .foregroundColor, at: gutter + 3) == colour(selected, .foregroundColor, at: 0))
     }
 }

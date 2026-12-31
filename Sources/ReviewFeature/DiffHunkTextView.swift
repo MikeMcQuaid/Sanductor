@@ -38,7 +38,7 @@ enum DiffHunkClipboard {
 /// A read-only hunk as one text view, so a drag selects across
 /// lines the way it cannot across a stack of texts. The gutter
 /// rides inside the text but never inside a copy, and clicking a
-/// changed line's gutter still toggles it for rejection.
+/// changed line's gutter still toggles its selection.
 struct DiffHunkTextView: NSViewRepresentable {
     /// The hunk with gutters embedded, one line per paragraph.
     let text: NSAttributedString
@@ -46,7 +46,7 @@ struct DiffHunkTextView: NSViewRepresentable {
     /// The gutter's length in characters, identical on every line.
     let gutterLength: Int
 
-    /// The zero-based lines whose gutter click toggles rejection.
+    /// The zero-based lines whose gutter click toggles selection.
     let changedLines: Set<Int>
 
     let onToggleLine: (Int) -> Void
@@ -88,6 +88,7 @@ struct DiffHunkTextView: NSViewRepresentable {
         view.onToggleLine = onToggleLine
         if unsafe view.textStorage?.isEqual(to: text) == false {
             unsafe view.textStorage?.setAttributedString(text)
+            view.needsDisplay = true
         }
     }
 
@@ -153,7 +154,7 @@ final class HunkMeasurer {
 // MARK: - HunkTextView
 
 /// The text view behind a selectable hunk: copies strip the gutter,
-/// gutter clicks on changed lines toggle rejection, and the review
+/// gutter clicks on changed lines toggle selection, and the review
 /// pane's own find bar keeps Cmd-F rather than this view swallowing
 /// it.
 final class HunkTextView: NSTextView {
@@ -180,6 +181,27 @@ final class HunkTextView: NSTextView {
             return false
         }
         return super.responds(to: selector)
+    }
+
+    /// TextKit colours only the glyphs. Extend a selected row across
+    /// the pane, including the indent of every wrapped continuation.
+    override func draw(_ dirtyRect: NSRect) {
+        if let layout = unsafe layoutManager, let container = unsafe textContainer, let storage = unsafe textStorage {
+            let visible = layout.glyphRange(forBoundingRect: dirtyRect, in: container)
+            unsafe layout.enumerateLineFragments(forGlyphRange: visible) { fragment, _, _, glyphs, _ in
+                let start = layout.characterIndexForGlyph(at: glyphs.location)
+                let background = unsafe storage.attribute(.backgroundColor, at: start, effectiveRange: nil)
+                guard let colour = background as? NSColor,
+                      colour == .selectedContentBackgroundColor || colour == .unemphasizedSelectedContentBackgroundColor
+                else {
+                    return
+                }
+
+                colour.setFill()
+                NSRect(x: 0, y: fragment.minY, width: self.bounds.width, height: fragment.height).fill()
+            }
+        }
+        super.draw(dirtyRect)
     }
 
     override func copy(_: Any?) {

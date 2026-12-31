@@ -3,25 +3,41 @@ import Foundation
 /// The review surfaces' diffs, split from the client body for
 /// length.
 public extension GitClient {
-    /// Arguments shared by every diff: `-w` drops whitespace-only
-    /// changes when the review asks for it.
     /// How `git cherry` marks a commit whose patch the upstream
     /// lacks; a minus marks one it already holds under another hash.
     private static let missingUpstream = "+ "
 
-    private func diffOptions(ignoringWhitespace: Bool) -> [String] {
-        if ignoringWhitespace {
-            ["--find-renames", "-w"]
-        } else {
-            ["--find-renames"]
+    /// Partial patches need context even when the repository sets diff.context to zero.
+    internal func diffOptions(ignoringWhitespace: Bool) -> [String] {
+        ["--find-renames", "--unified=3"] + (ignoringWhitespace ? ["-w"] : [])
+    }
+
+    /// Unresolved merge entries have no tree to compare against.
+    func indexTree(worktreePath: String) async throws -> String? {
+        let tree = try await git(["write-tree"], in: worktreePath, allowFailure: true)
+        if tree.succeeded {
+            return tree.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        guard try await git(["ls-files", "--unmerged", "--"], in: worktreePath).standardOutput.isEmpty == false else {
+            throw CommandError(command: "git write-tree", result: tree)
+        }
+
+        return nil
+    }
+
+    /// The real index against HEAD, or the empty tree before the first commit.
+    func stagedDiff(worktreePath: String, ignoringWhitespace: Bool = false) async throws -> String {
+        try await git(
+            ["diff", "--cached"] + diffOptions(ignoringWhitespace: ignoringWhitespace), in: worktreePath,
+        ).standardOutput
     }
 
     /// The worktree's uncommitted diff against `HEAD`, untracked
     /// files included as new ones: committing stages everything, so
     /// showing them is what makes them addable. `git diff` never
     /// shows untracked files, so they are marked intent-to-add in a
-    /// private index built from `HEAD`, or empty before the first commit.
+    /// private index built from the supplied index tree or `HEAD`,
+    /// or empty before the first commit.
     /// This normally takes three processes however many there are;
     /// one `diff --no-index` per file ran thirteen thousand times in a minute on a
     /// worktree an agent had filled. The real index is never touched.
@@ -29,6 +45,7 @@ public extension GitClient {
         worktreePath: String,
         ignoringWhitespace: Bool = false,
         comparedTo: String = "HEAD",
+        indexTree: String? = nil,
     ) async throws -> String {
         let scratch = FileManager.default
             .temporaryDirectory
@@ -36,11 +53,11 @@ public extension GitClient {
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         let environment = ["GIT_INDEX_FILE": scratch.appendingPathComponent("index").path]
-        var comparison = comparedTo
+        var comparison = indexTree ?? comparedTo
         do {
-            try await git(["read-tree", "HEAD"], in: worktreePath, environment: environment)
+            try await git(["read-tree", indexTree ?? "HEAD"], in: worktreePath, environment: environment)
         } catch {
-            guard await commitHash(of: "HEAD", worktreePath: worktreePath) == nil else {
+            guard indexTree == nil, await commitHash(of: "HEAD", worktreePath: worktreePath) == nil else {
                 throw error
             }
 
@@ -53,10 +70,17 @@ public extension GitClient {
         }
         try await git(["add", "--intent-to-add", "--all"], in: worktreePath, environment: environment)
         return try await git(
-            ["diff"] + diffOptions(ignoringWhitespace: ignoringWhitespace) + [comparison],
+            ["diff"] + diffOptions(ignoringWhitespace: ignoringWhitespace)
+                + (indexTree == nil ? [] : ["--full-index"]) + [comparison],
             in: worktreePath,
             environment: environment,
         ).standardOutput
+    }
+
+    internal func emptyTree(worktreePath: String) async throws -> String {
+        try await git(["hash-object", "-w", "-t", "tree", "/dev/null"], in: worktreePath)
+            .standardOutput
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// One commit's own diff, named by anything git resolves.

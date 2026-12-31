@@ -33,22 +33,21 @@ extension DiffFileView {
     }
 
     /// Internal, for the same gutters.
-    static func background(for kind: DiffLine.Kind, selected: Bool) -> Color {
-        let opacity = selected ? selectedOpacity : changeOpacity
+    static func background(for kind: DiffLine.Kind) -> Color {
         switch kind {
         case .context:
-            return .clear
+            .clear
 
         case .addition:
-            return .green.opacity(opacity)
+            .green.opacity(changeOpacity)
 
         case .deletion:
-            return .red.opacity(opacity)
+            .red.opacity(changeOpacity)
         }
     }
 
     /// One hunk as the selectable text view, its gutter clicks still
-    /// toggling changed lines for rejection.
+    /// toggling changed lines independently of text selection.
     func selectableHunk(hunkIndex: Int, hunk: DiffHunk) -> some View {
         let entries = numbered(hunk)
         // Bound first: the formatter rewrites a trailing closure
@@ -59,11 +58,11 @@ extension DiffFileView {
         return DiffHunkTextView(
             text: hunkText(hunkIndex: hunkIndex, entries: entries),
             gutterLength: Self.hunkGutterLength,
-            changedLines: Set(entries.indices.filter { entries[$0].line.kind != .context }),
+            changedLines: model.canSelectLines(in: file)
+                ? Set(entries.indices.filter { entries[$0].line.kind != .context }) : [],
             onToggleLine: toggle,
         )
-        .hoverHelp("Drag to select across lines; a copy leaves the numbers behind. "
-            + "Click a changed line's number to select it for rejection")
+        .hoverHelp(gutterHelp)
     }
 
     /// The hunk's lines as one attributed text: the gutter rides at
@@ -76,11 +75,28 @@ extension DiffFileView {
             if lineIndex > 0 {
                 text.append(NSAttributedString(string: "\n"))
             }
-            text.append(gutterText(
-                entry,
-                selected: isSelected(hunkIndex: hunkIndex, lineIndex: lineIndex),
-            ))
-            text.append(lineText(entry.line))
+            let gutter = Self.gutter(numbers: entry.numbers, kind: entry.line.kind)
+            if isSelected(hunkIndex: hunkIndex, lineIndex: lineIndex) {
+                let start = text.length + gutter.utf16.count
+                text.append(NSAttributedString(
+                    string: gutter + (entry.line.content.isEmpty ? " " : entry.line.content),
+                    attributes: [.foregroundColor: selectionForeground, .backgroundColor: selectionBackground],
+                ))
+                for match in model.findRanges(in: entry.line.content) {
+                    var range = NSRange(match, in: entry.line.content)
+                    range.location += start
+                    text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                }
+            } else {
+                text.append(NSAttributedString(
+                    string: gutter,
+                    attributes: [
+                        .foregroundColor: NSColor.secondaryLabelColor,
+                        .backgroundColor: NSColor(Self.background(for: entry.line.kind)),
+                    ],
+                ))
+                text.append(lineText(entry.line))
+            }
         }
         let whole = NSRange(location: 0, length: text.length)
         text.addAttribute(.font, value: codeStyle.appKitFont, range: whole)
@@ -92,13 +108,28 @@ extension DiffFileView {
 
     // MARK: Private
 
+    private var gutterHelp: String {
+        if model.canSelectLines(in: file) {
+            return "Click changed line numbers to select lines. Drag over code to copy without line numbers."
+        }
+        if model.showsCommitTicks {
+            if model.showsUncommitted, model.diffFingerprint == nil {
+                return "Resolve merge conflicts to select lines"
+            }
+            if model.hidesWhitespace {
+                return "Show whitespace to select lines"
+            }
+        }
+        return "Drag over code to copy without line numbers."
+    }
+
     private static let foundOpacity = 0.45
 
     /// Building a Swift attributed string token by token and converting
     /// the whole line to AppKit stalled Review on wide CSVs.
     private func lineText(_ line: DiffLine) -> NSAttributedString {
         let text = NSMutableAttributedString(string: line.content.isEmpty ? " " : line.content)
-        let background = Self.background(for: line.kind, selected: false)
+        let background = Self.background(for: line.kind)
         if background != .clear {
             text.addAttribute(
                 .backgroundColor, value: NSColor(background), range: NSRange(location: 0, length: text.length),
@@ -139,22 +170,6 @@ extension DiffFileView {
     /// marker and the space keeping the code off it.
     private static func gutter(numbers: String, kind: DiffLine.Kind) -> String {
         numbers + " " + marker(for: kind) + " "
-    }
-
-    private func gutterText(_ entry: NumberedLine, selected: Bool) -> NSAttributedString {
-        let gutter = NSMutableAttributedString(
-            string: Self.gutter(numbers: entry.numbers, kind: entry.line.kind),
-            attributes: [.foregroundColor: NSColor.secondaryLabelColor],
-        )
-        let background = Self.background(for: entry.line.kind, selected: selected)
-        if background != .clear {
-            gutter.addAttribute(
-                .backgroundColor,
-                value: NSColor(background),
-                range: NSRange(location: 0, length: gutter.length),
-            )
-        }
-        return gutter
     }
 
     /// Where wrapped continuations start: past the gutter, under

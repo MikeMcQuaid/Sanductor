@@ -1586,9 +1586,10 @@ An empty result says no findings, not that the code is correct. This
 first pass reviews diff context only and neither executes tests nor
 reads additional source files.
 
-1. `GitClient` explicitly requests rename detection, including untracked
-   destinations in its private index; renamed files retain both paths,
-   including pure renames with no hunks. `DiffParser` splits Git's
+1. `GitClient` requests three lines of context for partial patches
+   and enables rename detection, including untracked destinations
+   in its private index. Renamed files retain both paths, including
+   pure renames with no hunks. `DiffParser` splits Git's
    output at each LF, keeping any preceding carriage return for
    reverse patches. Treating CRLF as a single character hid file and
    hunk headers and made the lazy list format many files as one.
@@ -1625,21 +1626,47 @@ reads additional source files.
    on the exact bytes because equivalent Unicode strings can have
    different offsets. Markdown blocks and attributed strings are
    memoised by content.
-4. Rejecting lines builds a reverse patch with `PatchBuilder`, validates
-   with `git apply --check -R`, applies with `git apply -R --index` and
-   amends. Uncommitted changes skip the amend. Untracked files join
-   the uncommitted diff as new files through a private index built
-   from `HEAD` (empty before the first commit) with them marked
-   intent-to-add: normally three processes however many there are,
-   where one `diff --no-index` per file ran thirteen thousand times
-   in a minute on a worktree an agent had filled, and the real index
-   is never touched. Every file's header opens it in the editor; an
-   uncommitted tracked file can be put back to what HEAD has
+4. Uncommitted lists each file once, labelling staged hunks inline.
+   Clicking a changed line number highlights the full row, including
+   wrapped text. Find underlines matches on selected rows.
+   Click a file name to select every addition and deletion across
+   its hunks, even when collapsed. Click it again
+   to clear just that file or toggle individual lines to refine
+   the selection. Both footers show the selection count once beside
+   Clear and Discard. The controls appear only during a selection.
+   A line selection takes precedence over file ticks.
+   Commit makes a new commit from those lines. Amend adds them to
+   the last commit and keeps its message and the next commit's draft.
+   Both build a private index from HEAD with just the selection
+   and publish the commit only if HEAD still matches its starting
+   point. If changes cancel out in one file, Git still commits the
+   selected changes in other files.
+   The real index picks up only the selected unstaged edits, keeping
+   other staged changes out of the commit.
+   Discard asks first and reverses unstaged edits in a private index
+   of the reviewed working files. Git applies the result as a binary
+   patch so it checks the whole file before writing, even when two
+   blocks have identical context.
+   Discarding staged lines also updates the index and requires the
+   working file to match. In Last Commit, Discard removes lines from
+   the working files and amends the commit. Remove from Commit keeps
+   them locally. Line actions require visible whitespace and recheck the
+   diff before writing, since Git can apply a stale patch at an offset.
+   An insertion after an unterminated line needs its newline change
+   selected too.
+   An unresolved merge has no index tree, so Review shows working
+   changes against HEAD with line actions disabled.
+   Untracked files join the diff through a private copy of the
+   index tree. Marking them intent-to-add in one batch keeps the
+   process count independent of the number of files. Running
+   `diff --no-index` per file once spawned thirteen thousand processes
+   in a minute on a worktree an agent had filled.
+   The pencil in each file's header opens it in the editor. A tracked
+   file can be put back to what HEAD has
    (`git checkout HEAD -- <path>`, staged changes included) and a
    never-committed one deleted, each after a prompt.
    Lines once turned into fields on a click, which could not be
    selected across and read as jank, so a diff is now only ever read.
-   Each file appears once in the diff.
 5. Every text surface has macOS text substitution off: curly quotes and
    em dashes are wrong in code and commit messages.
 6. Cmd-F goes to whatever holds focus; `NSTextView` and terminals get
@@ -1650,8 +1677,8 @@ reads additional source files.
    does closing the bar or navigating to another match.
    History's hunks each draw as one selectable text
    (`DiffHunkTextView`): a drag crosses lines, a copy strips the
-   embedded gutter so it pastes as code, gutter clicks still toggle
-   rejection, and the view declines the find action so Cmd-F falls
+   embedded gutter so it pastes as code, gutter clicks toggle
+   line selection, and the view declines the find action so Cmd-F falls
    through to the review bar, in every scope, uncommitted included.
    The messages pane is one selectable
    document the same way (`SelectableTextView` over the whole log),
@@ -1929,20 +1956,22 @@ steps.
   `NS*UsageDescription` strings in `project.xcproj` decide only what a
   prompt says, so the app's answer is to not look.
 - **Amend adds to the commit before rather than making a new one.**
-  On the uncommitted scope it folds the ticked files into the last
+  In Uncommitted it adds selected lines or ticked files to the last
   commit and keeps its message, since the editor above the button is
   drafting the *next* commit's message, not rewriting this one's.
-  Last Commit starts with every file ticked; unticking files enables
-  Amend while at least one stays ticked. It removes those files'
-  changes from the commit, leaving them uncommitted, and can rewrite
-  the message at the same time. A private index starts from the
-  reviewed commit and restores unticked paths from its parent, both
-  sides of a rename together; the working tree and real index stay
-  intact, including unrelated staged work. If HEAD changed, Amend
-  refreshes and retries once, preserving the edited message and
-  unticked paths still in the new diff while keeping newly added
-  files. Recovery reports only the successful amend. An ordinary
-  refresh onto a new commit or a scope change resets the ticks.
+  Last Commit starts with every file ticked. Selecting lines alone
+  replaces Amend with Remove from Commit. Editing the message or
+  unticking files enables Amend, which also omits selected lines.
+  At least one change must remain. A private index starts from the
+  reviewed commit, restores unticked paths from its parent (both
+  sides of a rename together) and reverses the selected lines.
+  The working tree and real index stay intact, including unrelated
+  staged work. If HEAD changed, Amend refreshes and asks for a fresh
+  line selection. For file and message edits alone it retries once,
+  preserving the edited message and any unticked paths still in the
+  new diff while keeping newly added files. Recovery reports only
+  the successful amend. An ordinary refresh onto a new commit or a
+  scope change resets the ticks.
   The fold names its paths on the amend
   itself, so the last commit's tree plus those paths is what lands
   and anything else staged or uncommitted stays where it was. A
@@ -1951,11 +1980,10 @@ steps.
   (`UtilityTabTarget.requestSidebarRefresh`, also used by a
   rebase), so the counts and Push follow the moved tip on that
   reading rather than on the next poll.
-- **A commit can take some of the files, not all of them.** Every
-  uncommitted file's row carries a tick, all ticked to begin with, and
-  the button says what a click will carry ("Commit 3 of 7"). The model
-  holds what is *unticked*, so a file the agent writes while the pane
-  is open joins the commit rather than being silently dropped. A
+- **A commit can take a subset of the files.** In Uncommitted, every
+  file starts ticked and the button says what a click will carry
+  ("Commit 3 of 7"). The model holds what is *unticked*, so a file
+  the agent writes while the pane is open joins the commit. A
   selective commit stages the named paths and names them again on the
   commit, so whatever else was staged stays staged; ticking everything
   goes back to `add -A`, since a commit of everything must sweep up
