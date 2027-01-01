@@ -1,3 +1,4 @@
+import SanductorData
 import SwiftUI
 
 /// Connects Settings actions and schedule wake-ups to the main window.
@@ -23,10 +24,18 @@ struct SettingsEvents: ViewModifier {
             .onChange(of: closeBrowserRequest) {
                 onCloseBrowser(UserDefaults.standard.string(forKey: "closeBrowserPath") ?? "")
             }
+            .onChange(of: pinDescriptionsByDefault, initial: true) {
+                if pinDescriptionsByDefault == false {
+                    dependencies.store.clearDefaultDescriptionPins()
+                }
+            }
     }
 
     // MARK: Private
 
     @AppStorage("closeBrowserRequest")
     private var closeBrowserRequest = 0
+
+    @AppStorage(AppSettings.pinPullRequestDescriptionsKey)
+    private var pinDescriptionsByDefault = false
 }

@@ -49,6 +49,7 @@ public final class PortableSettings {
         var titles = [
             AppSettings.externalEditorKey: "External editor", AppSettings.externalBrowserKey: "External browser",
             AppSettings.requireSignedCommitsKey: "Require signed commits",
+            AppSettings.pinPullRequestDescriptionsKey: "Pin PR descriptions by default",
             AppSettings.repositoriesDirectoryKey: "Repositories",
             AppSettings.worktreesDirectoryKey: "Worktrees",
         ]
@@ -97,7 +98,7 @@ public final class PortableSettings {
             return
         }
 
-        if key == AppSettings.requireSignedCommitsKey {
+        if Self.toggles.contains(key) {
             defaults.set(value == "true", forKey: key)
         } else {
             defaults.set(value, forKey: key)
@@ -213,11 +214,12 @@ public final class PortableSettings {
     ] + AgentKind.allCases.flatMap { agent in
         [AppSettings.reviewModelKey(for: agent), AppSettings.reviewEffortKey(for: agent)]
     })
-    .union(hostKeys.subtracting([AppSettings.requireSignedCommitsKey]))
+    .union(hostKeys.subtracting(toggles))
     .union(["completionSound", "needsInputSound"])
     private static let toggles: Set<String> = [
         AppSettings.requireSignedCommitsKey, "sendFinishedToPhone", "sendNeedsInputToPhone",
         "notifyFinished", "notifyNeedsInput", "badgeNeedsInput", AppSettings.inhibitsSleepKey,
+        AppSettings.pinPullRequestDescriptionsKey,
         AppSettings.newestCommentsFirstKey, AppSettings.opensDetectedFileLinksKey,
     ]
     private static let fontSizes: Set<String> = [

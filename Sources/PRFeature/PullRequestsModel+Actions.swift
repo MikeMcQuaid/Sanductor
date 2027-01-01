@@ -94,8 +94,18 @@ extension PullRequestsModel {
         Task {
             await loadAvailableLabels()
         }
+        refreshSelection(summary.number)
+    }
+
+    func refreshSelection(_ number: Int) {
+        let pin = needsDefaultPin
+        // The first template read resumes this even if the listing fails.
+        guard pin == false || templateLoaded else {
+            return
+        }
+
         Task {
-            let full = try? await fetchSummary(summary.number)
+            let full = try? await (pin ? fetchPinSummary : fetchSummary)(number)
             if let full {
                 cacheEnriched(full)
                 let branch = pullRequests.branchSummary(repositoryPath: repository.path, branch: full.headBranch)
@@ -106,6 +116,9 @@ extension PullRequestsModel {
                 if selected?.number == full.number {
                     selected = withCachedUnresolved(full)
                     selectedLabels = full.labels
+                    if pin, needsDefaultPin {
+                        _ = await pinDescription(full, automatic: true)
+                    }
                 }
             }
         }
@@ -353,6 +366,15 @@ extension PullRequestsModel {
             report("Refreshing needs the network, and there is no route to the network right now.")
         }
         UtilityTabTarget.requestSidebarRefresh()
+        if let worktree = listedWorktree, let selected, selected.headBranch == worktree.branch,
+           selected.isStackCandidate(in: repository.fullName, defaultBranch: defaultBranch)
+        {
+            do {
+                try await performLinkStack(worktree)
+            } catch {
+                report("Stacking on GitHub failed: " + error.localizedDescription)
+            }
+        }
         // Manual refresh bypasses the caches used for idle polling.
         pullRequests.invalidateListings(repositoryPath: repository.path)
         pullRequests.forgetRepositorySettings(repositoryPath: repository.path)

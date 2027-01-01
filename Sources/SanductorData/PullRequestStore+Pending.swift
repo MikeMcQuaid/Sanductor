@@ -130,6 +130,7 @@ public extension PullRequestStore {
         tips: [String: String],
         destination: PushDestination = .origin,
         staleTrackingHeads: [String: String] = [:],
+        pinDescriptionsByDefault: Bool = AppSettings.pinDescriptionsByDefault,
     ) {
         let repositoryPath = worktree.repositoryPath
         let push = Date()
@@ -147,6 +148,9 @@ public extension PullRequestStore {
                 )
                 metadata.worktreePushes[key] = record
                 if let known = Self.pushedPR(repositoryPath, branch: branch, push: record, in: metadata) {
+                    if pinDescriptionsByDefault {
+                        Self.pinBeforePush(known, in: worktree, metadata: &metadata)
+                    }
                     Self.bind(known.awaitingChecks(at: push, head: tip), repositoryPath: repositoryPath, in: &metadata)
                     tipsByNumber[known.number] = tip
                 }
@@ -158,6 +162,19 @@ public extension PullRequestStore {
                 }
             }
         }
+    }
+
+    /// A stack push may include a PR whose form has never been opened.
+    private static func pinBeforePush(
+        _ summary: PullRequestSummary, in worktree: Worktree, metadata: inout AppMetadata,
+    ) {
+        var state = metadata.automation(repositoryPath: worktree.repositoryPath, summary: summary)
+        guard state.descriptionPinOverridden == false, state.pinnedDescription == nil else {
+            return
+        }
+
+        state.pinnedDescription = PinnedDescription(worktreePath: worktree.path, head: summary.headCommit)
+        metadata.pullRequestAutomation[PullRequestAutomation.key(for: summary.url)] = state
     }
 
     private static func bind(_ summary: PullRequestSummary, repositoryPath: String, in metadata: inout AppMetadata) {

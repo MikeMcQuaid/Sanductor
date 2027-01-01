@@ -1,4 +1,15 @@
 public extension MetadataStore {
+    /// Turning the default back on must start from a newly observed head for every PR.
+    func clearDefaultDescriptionPins() {
+        update { metadata in
+            for (key, state) in metadata.pullRequestAutomation
+                where state.descriptionPinOverridden == false && state.pinnedDescription != nil
+            {
+                metadata.pullRequestAutomation[key]?.pinnedDescription = nil
+            }
+        }
+    }
+
     /// Active loops retain their claims; interrupted local collections can retry after launch.
     func resumeFeedbackLoops() {
         update { metadata in

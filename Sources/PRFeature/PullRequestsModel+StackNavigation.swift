@@ -26,7 +26,8 @@ extension PullRequestsModel {
             }
 
         var navigation: BranchStack?
-        if let remote, remote.isStacked, remote.branches != stack.branches {
+        // A stale GitHub registration can add missing branches, but cannot reorder a complete local stack.
+        if let remote, remote.isStacked, Set(remote.branches).isSubset(of: stack.branches) == false {
             var branches = remote.branches
             for (index, branch) in stack.branches.enumerated() where branches.contains(branch) == false {
                 let next = stack.branches.dropFirst(index + 1).first { branches.contains($0) }

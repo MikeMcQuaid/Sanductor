@@ -144,13 +144,20 @@ private struct GeneralSettingsPane: View {
     @AppStorage(AppSettings.externalEditorKey)
     private var externalEditor = ""
 
+    @AppStorage(AppSettings.pinPullRequestDescriptionsKey)
+    private var pinPullRequestDescriptions = false
     @AppStorage(AppSettings.newestCommentsFirstKey)
     private var newestCommentsFirst = true
     @AppStorage(AppSettings.opensDetectedFileLinksKey)
     private var opensDetectedFileLinks = false
 
     private var conversationsSection: some View {
-        Section("Pull request conversations") {
+        Section("Pull requests") {
+            Toggle("Pin PR descriptions by default", isOn: $pinPullRequestDescriptions)
+            Text("Update the title and body from the commit message on single-commit pushes. "
+                + "Cmd-click the reset button on a PR to pin or unpin it.")
+                .interfaceFont(.caption)
+                .foregroundStyle(.secondary)
             Toggle("Show newest comments first", isOn: $newestCommentsFirst)
             Text("Off, a pull request's comments and reviews read oldest first; its description stays on top.")
                 .interfaceFont(.caption)

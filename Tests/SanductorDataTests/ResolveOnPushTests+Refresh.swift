@@ -5,6 +5,114 @@ import Synchronization
 import Testing
 
 extension ResolveOnPushTests {
+    @Test(arguments: [false, true])
+    func `an amended fix must retain its gitlink even with submodule log diffs`(retained: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let git = world.service.git
+        try await TestSupport.runGit(["config", "diff.submodule", "log"], in: path)
+        let initial = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        let link = ["update-index", "--add", "--cacheinfo", "160000"]
+        try await TestSupport.runGit(link + [initial, "library"], in: path)
+        try await TestSupport.runGit(["commit", "-m", "Add library"], in: path)
+        let base = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        try await TestSupport.runGit(link + [base, "library"], in: path)
+        try "fixed\n".write(toFile: path + "/README.md", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["add", "README.md"], in: path)
+        try await TestSupport.runGit(["commit", "-m", "Update library and readme"], in: path)
+        let fix = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        if retained == false {
+            try await TestSupport.runGit(link + [initial, "library"], in: path)
+        }
+        try "later\n".write(toFile: path + "/later", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["add", "later"], in: path)
+        try await TestSupport.runGit(["commit", "--amend", "--no-edit"], in: path)
+        let head = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        #expect(await git.containsFix(fix, since: base, in: head, worktreePath: path) == retained)
+    }
+
+    @Test(arguments: [false, true])
+    func `an amended fix must survive in the intended routine even when lines shift`(retained: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let git = world.service.git
+        let original = "first()\na\nb\nc\nunsafe()\nd\ne\nf\nsecond()\na\nb\nc\nsafe()\nd\ne\nf\n"
+        let fixed = original.replacing("unsafe()", with: "safe()")
+        let file = path + "/README.md"
+        try original.write(toFile: file, atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-am", "Add routines"], in: path)
+        let base = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        try fixed.write(toFile: file, atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-am", "Fix first routine"], in: path)
+        let fix = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        try ("intro\n" + (retained ? fixed : original)).write(toFile: file, atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["commit", "-a", "--amend", "--no-edit"], in: path)
+        let head = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        #expect(await git.containsFix(fix, since: base, in: head, worktreePath: path) == retained)
+    }
+
+    @Test(arguments: [false, true])
+    func `an amended mode change only counts when the executable bit survives`(retained: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let git = world.service.git
+        let base = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        try await TestSupport.runGit(["update-index", "--chmod=+x", "README.md"], in: path)
+        try await TestSupport.runGit(["commit", "-m", "Make executable"], in: path)
+        let fix = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        if retained == false {
+            try await TestSupport.runGit(["update-index", "--chmod=-x", "README.md"], in: path)
+        }
+        try "later\n".write(toFile: path + "/later", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["add", "later"], in: path)
+        try await TestSupport.runGit(["commit", "--amend", "--no-edit"], in: path)
+        let head = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        #expect(await git.containsFix(fix, since: base, in: head, worktreePath: path) == retained)
+    }
+
+    @Test(arguments: [false, true])
+    func `an amended push resolves manual marks and only complete Autofix changes`(retained: Bool) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = world.repository.path
+        let git = world.service.git
+        let marked = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        let file = path + "/README.md"
+        try "fixed\n".write(toFile: file, atomically: true, encoding: .utf8)
+        try "also fixed\n".write(toFile: path + "/other", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["add", "README.md", "other"], in: path)
+        try await TestSupport.runGit(["commit", "-m", "Fix both findings"], in: path)
+        let fix = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        if retained == false {
+            try "hello\n".write(toFile: file, atomically: true, encoding: .utf8)
+        }
+        try "later\n".write(toFile: path + "/later", atomically: true, encoding: .utf8)
+        try await TestSupport.runGit(["add", "README.md", "later"], in: path)
+        try await TestSupport.runGit(["commit", "--amend", "--no-edit"], in: path)
+        let head = try #require(await git.commitHash(of: "HEAD", worktreePath: path))
+        let runner = ResolutionRefreshRunner(fails: false, head: head)
+        let service = world.service(herdr: world.herdr, github: GitHubClient(runner: runner) { true })
+        let summary = reopeningSummary(number: 7, state: "OPEN")
+        try service.pullRequests.updateAutomation(repositoryPath: path, summary: summary) { state in
+            state.resolutions["first"] = .init(head: marked, commentID: "comment")
+            state.resolutions["second"] = .init(head: marked, commentID: "comment", fixCommit: fix)
+        }
+        let tree = StackedSessionIntegrationTests.worktree("feature", at: path, in: world.repository)
+        service.pullRequests.recordPush(in: tree, tips: ["feature": head])
+        try await service.resolveMarkedReviews(
+            repositoryPath: path,
+            branches: ["feature"],
+            number: nil,
+            confirmingPush: true,
+        ) {
+            // No UI is attached.
+        }
+        #expect(runner.resolved.withLock { $0.sorted() } == (retained ? ["id=first", "id=second"] : ["id=first"]))
+    }
+
     @Test
     func `an empty reopened summary cannot be remembered as a fresh head`() async throws {
         let root = try TestSupport.temporaryDirectory("empty-reopened-head")
@@ -187,8 +295,13 @@ private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
     // MARK: Lifecycle
 
     init(
-        fails: Bool, empty: Bool = false, state: String = "OPEN", onResolve: (@Sendable () async throws -> Void)? = nil,
+        fails: Bool,
+        empty: Bool = false,
+        state: String = "OPEN",
+        head: String = "fresh-head",
+        onResolve: (@Sendable () async throws -> Void)? = nil,
     ) {
+        self.head = head
         self.onResolve = onResolve
         self.fails = fails
         self.empty = empty
@@ -207,6 +320,7 @@ private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
     let fails: Bool
     let empty: Bool
     let state: String
+    let head: String
     let onResolve: (@Sendable () async throws -> Void)?
 
     func run(
@@ -240,7 +354,7 @@ private final class ResolutionRefreshRunner: ProcessRunner, Sendable {
             status: fails ? 1 : 0,
             standardOutput: empty ? "null" : #"""
             {"number":7,"title":"Work","url":"https://github.com/o/r/pull/7","headRefName":"feature",
-             "headRefOid":"fresh-head","state":"\#(state)","statusCheckRollup":[]}
+             "headRefOid":"\#(head)","state":"\#(state)","statusCheckRollup":[]}
             """#,
             standardError: fails ? "Offline" : "",
         )

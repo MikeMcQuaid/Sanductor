@@ -12,6 +12,28 @@ public extension GitClient {
         ["--find-renames", "--unified=3"] + (ignoringWhitespace ? ["-w"] : [])
     }
 
+    /// An amend or rebase can preserve the whole fix while changing both ancestry and tree.
+    internal func containsFix(_ fix: String, since base: String, in head: String, worktreePath: String) async -> Bool {
+        if await isAncestor(fix, of: head, worktreePath: worktreePath) {
+            return true
+        }
+        guard let published = await commitHash(of: head + "^{tree}", worktreePath: worktreePath) else {
+            return false
+        }
+
+        if await commitHash(of: fix + "^{tree}", worktreePath: worktreePath) == published {
+            return true
+        }
+        guard base != head, base != fix,
+              [base, fix, head].allSatisfy({ $0.wholeMatch(of: /[0-9a-f]{40}(?:[0-9a-f]{24})?/) != nil })
+        else {
+            return false
+        }
+
+        // The marked head anchors repeated lines to the change that fixed them.
+        return await mergedTree(head, fix, base: base, worktreePath: worktreePath) == published
+    }
+
     /// Unresolved merge entries have no tree to compare against.
     func indexTree(worktreePath: String) async throws -> String? {
         let tree = try await git(["write-tree"], in: worktreePath, allowFailure: true)
@@ -190,8 +212,12 @@ public extension GitClient {
             return upstreamRef
         }
 
+        return await mergedTree(upstreamRef, newBase, base: oldBase, worktreePath: worktreePath)
+    }
+
+    private func mergedTree(_ first: String, _ second: String, base: String, worktreePath: String) async -> String? {
         let merged = try? await git(
-            ["merge-tree", "--write-tree", "--merge-base=" + oldBase, upstreamRef, newBase],
+            ["merge-tree", "--write-tree", "--merge-base=" + base, first, second],
             in: worktreePath,
             allowFailure: true,
         )

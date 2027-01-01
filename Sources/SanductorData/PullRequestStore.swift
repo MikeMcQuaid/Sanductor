@@ -130,11 +130,13 @@ public final class PullRequestStore: Sendable {
         repositoryPath: String,
         number: Int,
         interval: TimeInterval = minimumInterval,
+        fresh: Bool = false,
     ) async throws -> PullRequestSummary? {
         let key = Self.summaryKey(repositoryPath: repositoryPath, number: number)
-        return try await Self.summaryReads.run(key: [store.file, key]) { [self] in
+        let read = fresh ? [store.file, key, "fresh"] : [store.file, key]
+        return try await Self.summaryReads.run(key: read) { [self] in
             let cached = store.load().enrichedSummaryCache[key]?.summary
-            guard due(key, interval: interval, floor: Self.inFlightFloor) || cached?.checkDetails == nil else {
+            guard fresh || due(key, interval: interval, floor: Self.inFlightFloor) || cached?.checkDetails == nil else {
                 return cached
             }
             guard let summary = try await github.pullRequestSummary(
@@ -144,7 +146,7 @@ public final class PullRequestStore: Sendable {
                 requiredChecks: requiredChecksReader(repositoryPath: repositoryPath),
             ) else {
                 let fallback = store.load().enrichedSummaryCache[key]
-                return fallback?.requiresHeadRefresh == true ? nil : fallback?.summary
+                return fresh || fallback?.requiresHeadRefresh == true ? nil : fallback?.summary
             }
 
             var fetched = await withStateChange(summary, previous: cached, repositoryPath: repositoryPath)

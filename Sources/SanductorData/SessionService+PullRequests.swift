@@ -83,30 +83,23 @@ public extension SessionService {
         )
     }
 
-    /// Asks GitHub to show the stack's open pull requests as a
-    /// stack, bottom up, which is what makes them a stack there
-    /// rather than pull requests that happen to chain. Read fresh
-    /// rather than from the cache, which may be a minute behind the
-    /// pull request just opened. The REST API adds to a stack it
-    /// already knows and never removes from one, so repeating it
-    /// whenever a pull request opens is safe, and two is the fewest
-    /// that make a stack.
+    /// A later creation must see the preceding link, even when both forms have already unlocked.
     func linkStack(worktree: Worktree) async throws {
-        let stack = await stack(for: worktree)
-        guard stack.isStacked else {
-            return
-        }
+        let path = worktree.repositoryPath
+        try await Self.stackLinks.run(repository: path, onWait: nil) {
+            let stack = await stack(for: worktree)
+            guard stack.isStacked, stack.branches.contains(worktree.branch) else {
+                return
+            }
 
-        try requireStackable(stack)
-        let numbers = try await github.openStackNumbers(
-            repositoryPath: worktree.repositoryPath, branches: stack.branches,
-        )
-        guard numbers.count >= Self.linkableCount else {
-            return
+            try requireStackable(stack)
+            if try await github.linkStack(repositoryPath: path, stack: stack, including: worktree.branch) {
+                pullRequests.invalidateListings(repositoryPath: path)
+            }
         }
-
-        try await github.linkStack(worktreePath: worktree.path, numbers: numbers)
     }
+
+    private static let stackLinks: RemoteOperations = .init()
 
     /// The repository's default branch by name, nil when neither
     /// the remote's head nor a local main or master says what it is.

@@ -77,21 +77,22 @@ public extension PullRequestStore {
         }) ?? []
     }
 
+    /// Empty means the owner has no template. A failed lookup without a cached answer returns nil.
     internal func defaultTemplate(owner: String) async -> String? {
         let key = "template#" + owner
         return await Self.templateReads.run(key: [store.file, key]) { [self] in
-            guard due(key, interval: Self.capabilityInterval),
-                  let template = await github.defaultPullRequestTemplate(owner: owner)
-            else {
+            guard due(key, interval: Self.capabilityInterval) else {
+                return store.load().defaultTemplates[owner] ?? ""
+            }
+            guard let template = await github.defaultPullRequestTemplate(owner: owner) else {
                 return store.load().defaultTemplates[owner]
             }
 
-            let value = template.isEmpty ? nil : template
             store.update { metadata in
-                metadata.defaultTemplates[owner] = value
+                metadata.defaultTemplates[owner] = template.isEmpty ? nil : template
                 metadata.fetchedAt[key] = Date()
             }
-            return value
+            return template
         }
     }
 

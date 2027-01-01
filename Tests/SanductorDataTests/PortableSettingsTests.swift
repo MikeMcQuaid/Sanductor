@@ -63,11 +63,15 @@ struct PortableSettingsTests {
         defer { defaults.removePersistentDomain(forName: domain) }
         try Self.write([
             "agentKind": "codex", "pushRequest": 5, "externalEditorCommand": "unexpected",
-            "requireSignedCommits": false,
+            "requireSignedCommits": false, "pinPullRequestDescriptions": true,
         ], to: target)
         try FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: "dotfiles.plist")
         let settings = try PortableSettings(file: file, defaults: defaults, domain: domain)
         #expect(defaults.string(forKey: "agentKind") == "codex")
+        #expect(defaults.bool(forKey: "pinPullRequestDescriptions") == false)
+        #expect(settings.restoredHostSettings["pinPullRequestDescriptions"] == "true")
+        settings.useHostSetting("pinPullRequestDescriptions", value: "true")
+        #expect(defaults.bool(forKey: "pinPullRequestDescriptions"))
         #expect(defaults.object(forKey: "pushRequest") == nil)
         #expect(defaults.object(forKey: "externalEditorCommand") == nil)
         #expect(defaults.object(forKey: AppSettings.requireSignedCommitsKey) == nil)

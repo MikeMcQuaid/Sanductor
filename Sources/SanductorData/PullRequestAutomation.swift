@@ -38,6 +38,8 @@ public struct PullRequestAutomation: Codable, Equatable, Sendable {
         autofixReviews = try container.decodeIfPresent(Bool.self, forKey: .autofixReviews) ?? false
         preparingThreadIDs = try container.decodeIfPresent(Set<String>.self, forKey: .preparingThreadIDs)
         pinnedDescription = try container.decodeIfPresent(PinnedDescription.self, forKey: .pinnedDescription)
+        descriptionPinOverridden = try container.decodeIfPresent(Bool.self, forKey: .descriptionPinOverridden)
+            ?? (pinnedDescription != nil)
         pending = try container.decodeIfPresent(String.self, forKey: .pending) ?? ""
         lastResult = try container.decodeIfPresent(String.self, forKey: .lastResult) ?? ""
         handledEvents = try container.decodeIfPresent(Set<String>.self, forKey: .handledEvents) ?? []
@@ -80,6 +82,8 @@ public struct PullRequestAutomation: Codable, Equatable, Sendable {
     // swiftlint:disable:next discouraged_optional_collection
     public var preparingThreadIDs: Set<String>?
     public var pinnedDescription: PinnedDescription?
+    /// An explicit unpin must survive reloading a PR with default pinning enabled.
+    public var descriptionPinOverridden = false
     public var pending = ""
     public var lastResult = ""
     public var handledEvents: Set<String> = []

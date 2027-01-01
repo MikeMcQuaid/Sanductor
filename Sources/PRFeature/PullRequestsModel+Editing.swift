@@ -27,6 +27,10 @@ extension PullRequestsModel {
     }
 
     var canPinDescription: Bool {
+        templateLoaded && canPinSelectedBranch
+    }
+
+    private var canPinSelectedBranch: Bool {
         guard let selected, selected.state == "OPEN", selected.headBranch == listedBranch,
               listedWorktree != nil
         else {
@@ -48,16 +52,21 @@ extension PullRequestsModel {
             if isResetPinned(selected) {
                 return setDescriptionPin(nil, summary: selected)
             }
-            guard canPinDescription, let worktree = listedWorktree else {
+            guard canPinDescription else {
                 return true
             }
 
-            let pin = PinnedDescription(
-                worktreePath: worktree.path,
-                head: pullRequests.pendingHead(for: worktree) ?? selected.headCommit,
-                template: originalTemplate,
-            )
-            return setDescriptionPin(pin, summary: selected)
+            do {
+                guard let fresh = try await fetchPinSummary(number) else {
+                    report("Could not read the published PR head.")
+                    return false
+                }
+
+                return await pinDescription(fresh, automatic: false)
+            } catch {
+                report(error.localizedDescription)
+                return false
+            }
         }
         guard canResetFromSingleCommit, let worktree = listedWorktree,
               isEditing == false, isOpening == false, isBranchActionRunning == false
@@ -91,13 +100,61 @@ extension PullRequestsModel {
     }
 
     func isResetPinned(_ summary: PullRequestSummary) -> Bool {
-        store.load().pullRequestAutomation[PullRequestAutomation.key(for: summary.url)]?.pinnedDescription != nil
+        let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: summary.url)]
+        return state?.pinnedDescription != nil && (state?.descriptionPinOverridden == true || pinDescriptionsByDefault)
     }
 
-    private func setDescriptionPin(_ pin: PinnedDescription?, summary: PullRequestSummary) -> Bool {
+    var needsDefaultPin: Bool {
+        guard pinDescriptionsByDefault, canPinSelectedBranch, let selected else {
+            return false
+        }
+
+        let state = store.load().pullRequestAutomation[PullRequestAutomation.key(for: selected.url)]
+        return state?.descriptionPinOverridden != true && state?.pinnedDescription == nil
+    }
+
+    func refreshDefaultPin() {
+        if needsDefaultPin, let selected {
+            refreshSelection(selected.number)
+        }
+    }
+
+    func pinDescription(_ summary: PullRequestSummary, automatic: Bool) async -> Bool {
+        guard canPinDescription, let worktree = listedWorktree, selected?.number == summary.number,
+              selected?.url == summary.url, summary.headBranch == worktree.branch, summary.state == "OPEN"
+        else {
+            return true
+        }
+
+        var pin = PinnedDescription(
+            worktreePath: worktree.path,
+            head: pullRequests.pendingHead(for: worktree) ?? summary.headCommit,
+        )
+        if pin.head != nil {
+            pin.template = await fetchPinTemplate(pin, summary.url)
+        }
+        guard selected?.number == summary.number, listedWorktree == worktree,
+              automatic == false || needsDefaultPin
+        else {
+            return true
+        }
+
+        return setDescriptionPin(pin, summary: summary, automatic: automatic)
+    }
+
+    private func setDescriptionPin(
+        _ pin: PinnedDescription?, summary: PullRequestSummary, automatic: Bool = false,
+    ) -> Bool {
         do {
-            try pullRequests
-                .updateAutomation(repositoryPath: repository.path, summary: summary) { $0.pinnedDescription = pin }
+            try pullRequests.updateAutomation(repositoryPath: repository.path, summary: summary) { state in
+                guard automatic == false || (state.descriptionPinOverridden == false && state.pinnedDescription == nil)
+                else {
+                    return
+                }
+
+                state.descriptionPinOverridden = automatic == false
+                state.pinnedDescription = pin
+            }
             UtilityTabTarget.resolutionMarksChanged()
             return true
         } catch {

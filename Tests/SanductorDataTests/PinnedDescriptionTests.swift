@@ -27,9 +27,11 @@ struct PinnedDescriptionTests {
         let service = world.service(
             herdr: world.herdr, git: GitClient(runner: git), github: GitHubClient(runner: runner) { true },
         )
+        service.store.update { $0.fetchedAt["template#example"] = Date() }
         let summary = try #require(try await service.github.pullRequestSummary(repositoryPath: path, number: 1))
         service.pullRequests.rememberListing(repositoryPath: path, scope: .branch("feature"), summaries: [summary])
         try service.pullRequests.updateAutomation(repositoryPath: path, summary: summary) { state in
+            state.descriptionPinOverridden = true
             state.pinnedDescription = PinnedDescription(worktreePath: path, head: previous)
         }
         let key = PullRequestAutomation.key(for: url)
@@ -73,6 +75,7 @@ struct PinnedDescriptionTests {
         let summary = try #require(try await service.github.pullRequestSummary(repositoryPath: path, number: 1))
         service.pullRequests.rememberListing(repositoryPath: path, scope: .branch("feature"), summaries: [summary])
         try service.pullRequests.updateAutomation(repositoryPath: path, summary: summary) { state in
+            state.descriptionPinOverridden = true
             state.pinnedDescription = PinnedDescription(worktreePath: path, head: nil, template: "## Testing")
         }
         let key = PullRequestAutomation.key(for: url)

@@ -105,6 +105,7 @@ extension PullRequestsModel {
         if selected == nil, summaries.count == 1, let only = summaries.first {
             select(only)
         }
+        let deferredPin = templateLoaded == false && needsDefaultPin ? selected?.number : nil
         loadDraft()
         if let worktree = branchItem?.worktree {
             if refreshingFacts {
@@ -130,7 +131,7 @@ extension PullRequestsModel {
             // is nothing else the list could be for.
             let chosen = summaries.first { $0.number == previous }
                 ?? (summaries.count == 1 ? summaries.first : nil)
-            if let chosen {
+            if let chosen, chosen.number != deferredPin || selected?.number != deferredPin {
                 select(chosen)
             }
             ServiceStatus.shared.recordSuccess(doing: "Pull requests for " + repository.name)

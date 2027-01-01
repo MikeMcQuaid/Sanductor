@@ -17,7 +17,7 @@ public struct PinnedDescription: Codable, Equatable, Sendable {
 
     public let worktreePath: String
     public var head: String?
-    /// Empty when the pin has no template. Older pins recover theirs from the previous head.
+    /// Empty for a known absence. A nil template still needs resolving before an edit.
     public var template: String?
 }
 
@@ -38,23 +38,39 @@ extension SessionService {
             return nil
         }
 
-        return await pullRequests.defaultTemplate(owner: String(owner))
+        let template = await pullRequests.defaultTemplate(owner: String(owner))
+        return template?.isEmpty == false ? template : nil
     }
 
-    func refreshPinnedDescriptions(repositoryPath: String? = nil, branches: Set<String> = []) async {
+    func refreshPinnedDescriptions(
+        repositoryPath: String? = nil,
+        branches: Set<String> = [],
+        pinByDefault: Bool = AppSettings.pinDescriptionsByDefault,
+    ) async {
         for (key, state) in store.load().pullRequestAutomation {
-            guard let pin = state.pinnedDescription,
+            guard let pin = state.pinnedDescription, state.descriptionPinOverridden || pinByDefault,
                   repositoryPath == nil || repositoryPath == state.repositoryPath
             else {
                 continue
             }
 
+            let cached = pullRequests.cachedSummary(repositoryPath: state.repositoryPath, number: state.number)
+            if let cached, branches.isEmpty == false, branches.contains(cached.headBranch) == false {
+                continue
+            }
+            // A settled lower branch may have no worktree to refresh its head in the sidebar.
+            if state.descriptionPinOverridden == false, branches.isEmpty, let cached,
+               cached.state == "OPEN", cached.headCommit == pin.head,
+               pullRequests.due(
+                   PullRequestStore.summaryKey(repositoryPath: state.repositoryPath, number: state.number),
+                   interval: PullRequestStore.backgroundInterval,
+               ) == false
+            {
+                continue
+            }
+
             await feedbackCollector.start("description#" + key) {
                 do {
-                    let cached = pullRequests.cachedSummary(repositoryPath: state.repositoryPath, number: state.number)
-                    if let cached, branches.isEmpty == false, branches.contains(cached.headBranch) == false {
-                        return
-                    }
                     guard let summary = try await automationSummary(state, fresh: branches.isEmpty == false),
                           state.matches(summary), branches.isEmpty || branches.contains(summary.headBranch)
                     else {
@@ -111,8 +127,12 @@ extension SessionService {
             return
         }
 
+        let previous = try await pinnedTemplate(for: pin, url: summary.url)
+        next.template = previous
         if count == 1 {
-            next.template = try await templateForPin(pin, head: head)
+            if previous.isEmpty {
+                next.template = try await committedTemplate(at: pin.worktreePath, revision: head) ?? ""
+            }
             let commits = await commitMessages(worktree: worktree, range: range)
             guard commits.count == 1, let message = commits.first else {
                 return
@@ -124,8 +144,6 @@ extension SessionService {
                     return
                 }
             }
-        } else if pin.template == nil {
-            next.template = try await previousTemplate(for: pin)
         }
         try rememberPin(next, replacing: pin, state: state)
     }
@@ -146,23 +164,28 @@ extension SessionService {
         return "refs/remotes/origin/" + summary.baseBranch + ".." + head
     }
 
-    private func templateForPin(_ pin: PinnedDescription, head: String) async throws -> String {
-        let previous = try await previousTemplate(for: pin)
-        if previous.isEmpty {
-            return try await committedTemplate(at: pin.worktreePath, revision: head) ?? ""
-        }
-        return previous
-    }
-
-    private func previousTemplate(for pin: PinnedDescription) async throws -> String {
+    /// Resolve the published revision's template, including the owner's default, independently of local edits.
+    public func pinnedTemplate(for pin: PinnedDescription, url: String) async throws -> String {
         if let template = pin.template {
             return template
         }
-        guard let previous = pin.head else {
+        if let previous = pin.head,
+           let template = try await committedTemplate(at: pin.worktreePath, revision: previous)
+        {
+            return template
+        }
+        guard let name = GitHubRemote.fullName(ofURL: url), let owner = name.split(separator: "/").first else {
             throw SessionServiceError("The previous pinned PR template is unknown.")
         }
 
-        return try await committedTemplate(at: pin.worktreePath, revision: previous) ?? ""
+        if name.hasSuffix("/.github") {
+            return ""
+        }
+        guard let template = await pullRequests.defaultTemplate(owner: String(owner)) else {
+            throw SessionServiceError("Could not read the owner's PR template.")
+        }
+
+        return template
     }
 
     private func committedTemplate(at path: String, revision: String) async throws -> String? {
@@ -203,6 +226,7 @@ extension SessionService {
               let fresh = try await automationSummary(state, fresh: true), fresh.state == "OPEN", state.matches(fresh),
               fresh.headCommit == head, fresh.title == summary.title, fresh.body == summary.body,
               store.load().pullRequestDrafts[draftKey] == nil,
+              state.descriptionPinOverridden || AppSettings.pinDescriptionsByDefault,
               store.load().pullRequestAutomation[key]?.pinnedDescription == pin
         else {
             return false

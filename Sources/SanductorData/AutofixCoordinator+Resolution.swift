@@ -139,7 +139,7 @@ extension AutofixCoordinator {
         confirming: Bool,
     ) async throws {
         var unconfirmed = [String]()
-        var publishedFixes = [String: Bool]()
+        var publishedFixes = [[String]: Bool]()
         for (id, mark) in state.resolutions {
             guard let current = context.store.load().pullRequestAutomation[context.key]?.resolutions[id],
                   current.head == mark.head, current.commentID == mark.commentID
@@ -157,10 +157,11 @@ extension AutofixCoordinator {
                 continue
             }
             if let fix = current.fixCommit, thread.isResolved == false, thread.latestCommentID == current.commentID {
-                if publishedFixes[fix] == nil {
-                    publishedFixes[fix] = await context.driver.containsFix(state, fix, head)
+                let change = [current.head, fix]
+                if publishedFixes[change] == nil {
+                    publishedFixes[change] = await context.driver.containsFix(state, current.head, fix, head)
                 }
-                guard publishedFixes[fix] == true else {
+                guard publishedFixes[change] == true else {
                     continue
                 }
             }

@@ -13,12 +13,12 @@ struct PullRequestTemplateTests {
         )
         runner.status = 1
         runner.standardError = "gh: Could not resolve to a Repository with the name 'example/.github'."
-        #expect(await store.defaultTemplate(owner: "example") == nil)
+        #expect(await store.defaultTemplate(owner: "example")?.isEmpty == true)
         runner.standardError = "Network unavailable"
         #expect(await store.defaultTemplate(owner: "another") == nil)
         runner.status = 0
         runner.standardOutput = "## Another template"
-        #expect(await store.defaultTemplate(owner: "example") == nil)
+        #expect(await store.defaultTemplate(owner: "example")?.isEmpty == true)
         #expect(await store.defaultTemplate(owner: "another") == "## Another template")
         #expect(runner.commands.count == 3)
     }

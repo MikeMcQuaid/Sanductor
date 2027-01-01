@@ -75,7 +75,7 @@ extension AutofixCoordinator {
         var marks = [String: PendingThreadResolution]()
         for (id, mark) in state.resolutions {
             if let commit = mark.fixCommit, mark.requested == false,
-               await context.driver.containsFix(state, commit, attempt.head)
+               await context.driver.containsFix(state, mark.head, commit, attempt.head)
             {
                 marks[id] = mark
             }
