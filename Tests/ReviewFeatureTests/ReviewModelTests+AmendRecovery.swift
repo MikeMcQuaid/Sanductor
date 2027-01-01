@@ -39,7 +39,7 @@ extension ReviewModelTests {
 
         await model.amendLastCommit()
 
-        #expect(model.isAmending == false)
+        #expect(model.isWriting == false)
         #expect(model.commitMessage == (editedMessage ? "My edited message" : "Newer message"))
         #expect(await git.commitHash(of: "HEAD^", worktreePath: path) == parent)
         #expect(await git.trackedFile(worktreePath: path, path: "excluded.txt") == (newCommit ? "reviewed\n" : nil))
@@ -76,7 +76,7 @@ extension ReviewModelTests {
         await model.amendLastCommit()
 
         #expect(await git.commitHash(of: "HEAD", worktreePath: path) == head)
-        #expect(model.isAmending == false)
+        #expect(model.isWriting == false)
         #expect(model.commitMessage == "My edited message")
         #expect(model.status == nil)
         let messages = ErrorLog.shared.entries.filter { $0.repository == marker }

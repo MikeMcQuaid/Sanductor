@@ -108,18 +108,6 @@ extension ReviewView {
                 hideAllByDefault: collapsedAll,
                 collapseOverrides: collapseOverrides,
             )
-            .contextMenu {
-                Button("Reject Selected Lines") {
-                    Task {
-                        await model.rejectSelected()
-                    }
-                }
-                .disabled(
-                    model.selections.values.allSatisfy(\.isEmpty)
-                        || model.scope == .branch || model.scope == .upstream
-                        || model.isReadOnly || localReview.isBusy,
-                )
-            }
             .disabled(localReview.isBusy)
         }
     }

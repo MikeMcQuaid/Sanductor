@@ -35,24 +35,25 @@ public struct ReviewView: View {
     /// The diff and local findings share the selected scope.
     public var body: some View {
         codeReview
-            .disabled(model.isAmending)
+            .disabled(model.isWriting)
             // The find bar fades in rather than popping; nothing else
             // in the stack changes with it.
             .animation(Motion.quick, value: showsFind)
-            .task(id: branchStatus) {
+            // A status update during a write must refresh the stack once the write finishes.
+            .task(id: model.isWriting ? nil : branchStatus) {
                 if model.worktreePath != worktreePath {
                     model = makeModel()
                     localReview = makeLocalReview()
                     showsLocalReview = false
                     selectedBranch = ""
                 }
-                guard model.isAmending == false else {
+                guard model.isWriting == false else {
                     return
                 }
 
                 model.configureResolveOnPush(worktree: worktree, pullRequests: service.pullRequestReads)
                 let fresh = await service.stack(for: worktree)
-                guard Task.isCancelled == false else {
+                guard Task.isCancelled == false, model.isWriting == false else {
                     return
                 }
 
@@ -80,7 +81,7 @@ public struct ReviewView: View {
             // The menu bar's Commit Outstanding lands here through the
             // storage bus.
             .onChange(of: commitRequest) {
-                if localReview.isBusy == false {
+                if localReview.isBusy == false, model.isWriting == false {
                     Task {
                         await commitOutstanding(model: model)
                     }
@@ -203,7 +204,6 @@ public struct ReviewView: View {
                     model: model,
                     onCommit: { await commitOutstanding(model: model) },
                     onAmend: { await amendOutstanding(model: model) },
-                    canCommit: model.showsUncommitted && model.files.isEmpty == false && model.isReadOnly == false,
                 )
                 .disabled(localReview.isBusy)
             }

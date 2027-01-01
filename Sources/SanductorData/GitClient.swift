@@ -256,17 +256,6 @@ public struct GitClient: Sendable {
         }
     }
 
-    /// Reverse-applies a patch to the index and worktree together.
-    public func applyReverse(patch: String, worktreePath: String) async throws {
-        let url = FileManager.default
-            .temporaryDirectory
-            .appendingPathComponent("sanductor-reject-" + UUID().uuidString + ".patch")
-        try patch.write(to: url, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: url) }
-        try await git(["apply", "--check", "-R", url.path], in: worktreePath)
-        try await git(["apply", "-R", "--index", url.path], in: worktreePath)
-    }
-
     /// One commit's full message, named by anything git resolves.
     public func commitMessage(worktreePath: String, commit: String) async throws -> String {
         try await git(["log", "-1", "--format=%B", commit], in: worktreePath)

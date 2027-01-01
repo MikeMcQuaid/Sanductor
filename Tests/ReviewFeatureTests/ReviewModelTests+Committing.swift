@@ -69,7 +69,7 @@ extension ReviewModelTests {
         #expect(model.committingCount == 1)
         #expect(model.canAmendLastCommit == false)
         #expect(model.commitMessage == "Keep two")
-        #expect(model.isAmending == false)
+        #expect(model.isWriting == false)
         #expect(await git.trackedFile(worktreePath: path, path: "one.txt") == nil)
         #expect(try String(contentsOfFile: path + "/one.txt", encoding: .utf8) == "added\n")
 

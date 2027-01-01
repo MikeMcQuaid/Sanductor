@@ -80,9 +80,9 @@ struct GitClientIntegrationTests {
             file.hunks[0].lines.firstIndex { $0.kind == .deletion && $0.content == "two" },
         )
         let selection = [DiffSelection(hunkIndex: 0, lineIndex: deletionIndex)]
-        let patch = try #require(PatchBuilder.reversePatch(file: file, selection: Set(selection)))
+        let patch = try #require(try PatchBuilder.reversePatch(file: file, selection: Set(selection)))
 
-        try await git.applyReverse(patch: patch, worktreePath: repoPath)
+        try await git.apply(patch: patch, action: .reject, worktreePath: repoPath)
         try await git.amend(worktreePath: repoPath, message: nil)
 
         let content = try String(contentsOfFile: path, encoding: .utf8)
@@ -117,9 +117,9 @@ struct GitClientIntegrationTests {
             .indices
             .filter { file.hunks[0].lines[$0].kind != .context }
             .map { DiffSelection(hunkIndex: 0, lineIndex: $0) })
-        let patch = try #require(PatchBuilder.reversePatch(file: file, selection: selection))
+        let patch = try #require(try PatchBuilder.reversePatch(file: file, selection: selection))
 
-        try await git.applyReverse(patch: patch, worktreePath: repoPath)
+        try await git.apply(patch: patch, action: .reject, worktreePath: repoPath)
         let content = try String(contentsOfFile: repoPath + "/f.txt", encoding: .utf8)
         #expect(content.contains("\nline25\n"))
         #expect(content.contains("LINE25") == false)
@@ -153,9 +153,9 @@ struct GitClientIntegrationTests {
             .indices
             .filter { lower.lines[$0].kind != .context }
             .map { DiffSelection(hunkIndex: lowerIndex, lineIndex: $0) })
-        let patch = try #require(PatchBuilder.reversePatch(file: file, selection: selection))
+        let patch = try #require(try PatchBuilder.reversePatch(file: file, selection: selection))
 
-        try await git.applyReverse(patch: patch, worktreePath: repoPath)
+        try await git.apply(patch: patch, action: .reject, worktreePath: repoPath)
         let content = try String(contentsOfFile: repoPath + "/f.txt", encoding: .utf8)
         #expect(content.contains("\nline30\n"))
         #expect(content.contains("LINE30") == false)

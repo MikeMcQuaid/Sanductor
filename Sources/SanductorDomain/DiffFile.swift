@@ -31,13 +31,11 @@ public struct DiffLine: Hashable, Sendable {
 
     // MARK: Internal
 
-    /// Git needs the original line ending when applying a reverse patch.
+    var missingNewline = false
+
+    /// Git needs the original line ending when applying a patch.
     var patchContent: String {
-        if hasCarriageReturn {
-            content + "\r"
-        } else {
-            content
-        }
+        content + (hasCarriageReturn ? "\r" : "") + (missingNewline ? "\n\\ No newline at end of file" : "")
     }
 
     // MARK: Private
@@ -132,4 +130,14 @@ public struct DiffFile: Identifiable, Hashable, Sendable {
             line >= hunk.newStart && line - hunk.newStart < hunk.lines.count { $0.kind != .deletion }
         }
     }
+
+    // MARK: Package
+
+    /// Git's blob IDs also cover the parts of the file outside the hunks.
+    package var indexLine: String?
+
+    // MARK: Internal
+
+    /// A new or deleted file's mode header, for patches that create or remove it.
+    var modeChange: String?
 }

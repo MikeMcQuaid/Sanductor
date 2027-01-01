@@ -1,5 +1,5 @@
+import SanductorInterface
 import SwiftUI
-import TerminalUI
 
 /// The per-file commit tick; split from the file view for
 /// length.
@@ -16,6 +16,7 @@ extension DiffFileView {
                 ),
             )
             .toggleStyle(.checkbox)
+            .disabled(model.showsUncommitted && model.selections.isEmpty == false)
             .labelsHidden()
             .hoverHelp(
                 model.showsUncommitted ? "Include this file in the next commit" : "Keep this file in the last commit",
