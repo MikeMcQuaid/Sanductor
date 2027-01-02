@@ -5,6 +5,81 @@ import Testing
 
 /// Editing an open pull request's title and body in the form.
 extension PullRequestsModelTests {
+    @Test(arguments: ["## Testing\n## Checklist", "", nil])
+    func `a cached selection waits for the published head and the loaded template before pinning`(
+        template: String?,
+    ) async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        let cached = summary(9, head: "feature", headCommit: "old")
+        let current = summary(9, head: "feature", body: "Custom body", headCommit: "published")
+        model.pullRequests.rememberListing(repositoryPath: "/repo", scope: .branch("feature"), summaries: [cached])
+        model.pullRequests.rememberSummary(repositoryPath: "/repo", summary: cached)
+        model.pinDescriptionsByDefault = true
+        model.fetchList = { _, _ in [cached] }
+        model.fetchSummary = { _ in Issue.record("Redundant summary read before pinning"); return nil }
+        model.fetchPinSummary = { _ in current }
+        model.fetchPinTemplate = { _, _ in template }
+        model.fetchTemplate = { _ in
+            #expect(model.isResetPinned(cached) == false)
+            return template
+        }
+        await model.reload()
+        for _ in 0 ..< 10 {
+            await Task.yield()
+        }
+        let key = PullRequestAutomation.key(for: current.url)
+        let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
+        #expect(pin.head == "published")
+        #expect(pin.template == template)
+        #expect(model.selected?.body == "Custom body")
+    }
+
+    @Test
+    func `default pins respect the PR's own choice across reloads and pushes`() async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        let open = summary(9, head: "feature", headCommit: "published")
+        model.fetchList = { _, _ in [open] }
+        model.fetchPinTemplate = { _, _ in "## Testing" }
+        await model.reload()
+        #expect(model.isResetPinned(open) == false)
+        model.pinDescriptionsByDefault = true
+        for _ in 0 ..< 10 {
+            await Task.yield()
+        }
+        #expect(model.isResetPinned(open))
+        let key = PullRequestAutomation.key(for: open.url)
+        let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
+        #expect(pin.head == "published")
+        #expect(pin.template == "## Testing")
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
+        await model.reload()
+        #expect(model.isResetPinned(open) == false)
+        #expect(await model.push())
+        #expect(model.store.load().pullRequestAutomation[key]?.pinnedDescription == nil)
+        #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
+        model.pinDescriptionsByDefault = false
+        #expect(model.isResetPinned(open))
+    }
+
+    @Test
+    func `a new PR inherits the pin without resetting its submitted text`() async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 0)])
+        model.pinDescriptionsByDefault = true
+        await model.reload()
+        model.performCreate = { _, _, _, _, _ in "https://github.com/o/r/pull/42" }
+        model.prTitle = "Keep this title"
+        model.performEdit = { _, _, _ in Issue.record("Unexpected edit") }
+        #expect(await model.createPullRequest())
+        for _ in 0 ..< 10 {
+            await Task.yield()
+        }
+        let open = try #require(model.selected)
+        #expect(model.isResetPinned(open))
+        #expect(open.title == "Keep this title")
+        model.pinDescriptionsByDefault = false
+        #expect(model.isResetPinned(open) == false)
+    }
+
     @Test
     func `one click saves the listed stack entry's sole commit and filled template`() async throws {
         let model = makeModel(items: [item(branch: "feature", ahead: 0)])
@@ -42,7 +117,7 @@ extension PullRequestsModelTests {
         let model = makeModel(items: [item(branch: "feature", ahead: 1)])
         let summary = summary(9, head: "feature", body: "Original", headCommit: head)
         model.fetchList = { _, _ in [summary] }
-        model.fetchTemplate = { _ in "## Testing" }
+        model.fetchPinTemplate = { _, _ in "## Testing" }
         model.fetchCommitCount = { _, _ in count }
         await model.reload()
         model.fetchTipCommit = { _ in Issue.record("Pinning read the local tip"); return nil }
@@ -53,7 +128,7 @@ extension PullRequestsModelTests {
         let key = PullRequestAutomation.key(for: summary.url)
         let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
         #expect(pin.head == head)
-        #expect(pin.template == "## Testing")
+        #expect(pin.template == (head == nil ? nil : "## Testing"))
         #expect(model.selected?.body == "Original")
         #expect(await model.resetFromSingleCommit(number: 9, togglePin: true))
         #expect(model.isResetPinned(summary) == false)

@@ -20,7 +20,7 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 - Finds issues inside and outside the diff with fresh agent reviews, [CodeRabbit](https://www.coderabbit.ai) or [Copilot](https://docs.github.com/copilot/code-review).
 - Fills PR templates, syncs pinned single-commit PRs, resolves marked reviews on push, copies queue failures and stack feedback and reruns CI.
 - Opt-in autofix handles reviews, PR and merge queue CI failures and conflicts, resumes after relaunch and never signs or pushes.
-- Rebases, signs and pushes stacks, advances after merges, supports labels, queues and automerge and lets you keep merged worktrees.
+- Repairs, rebases, signs and pushes stacks, advances after merges and supports labels, queues, automerge and keeping merged worktrees.
 - Keeps agents running and reachable over SSH after quitting, with private backups and 30-day retention that preserves ongoing work.
 - Saves prompts, attaches files and schedules recurring tasks per repo.
 - Groups work by repository or latest event, with unpushed commits, queue removals, CI, reviews, dated blockers, bulk actions and alerts.
@@ -67,7 +67,7 @@ Upgrading from the former app preserves settings and conversations; keep old ses
 
 Quit the app and link `~/.sanductor/settings.plist` to your dotfiles.
 
-- **General**: Set host settings, apps, signing, PR comments and paths.
+- **General**: Set apps, signing, PR pinning, comment order and paths.
 - **Work hours**: Hide work after hours and pause its jobs while away.
 - **Prompts**: Edit prompts, check models and back up to iCloud.
 - **Secrets**: Manage `$NAME` prompt secrets and GitHub tokens.

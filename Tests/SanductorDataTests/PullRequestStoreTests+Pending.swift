@@ -5,6 +5,26 @@ import Testing
 
 /// What a push paints into the caches before GitHub has seen it.
 extension PullRequestStoreTests {
+    @Test
+    func `pinning bypasses a recent summary and never falls back to its head`() async throws {
+        let file = try TestSupport.temporaryDirectory("pr-pin") + "/state.json"
+        let runner = RecordingRunner()
+        let store = PullRequestStore(
+            github: GitHubClient(runner: runner) { true }, store: MetadataStore(file: file),
+        )
+        runner.standardOutput = """
+        {"number":7,"title":"Old","url":"https://github.com/example/repo/pull/7","headRefName":"work",
+        "headRefOid":"old","state":"OPEN","statusCheckRollup":[]}
+        """
+        #expect(try await store.summary(repositoryPath: "/repo", number: 7)?.headCommit == "old")
+        runner.standardOutput = runner.standardOutput.replacing("old", with: "published")
+        #expect(try await store.summary(repositoryPath: "/repo", number: 7)?.headCommit == "old")
+        #expect(try await store.summary(repositoryPath: "/repo", number: 7, fresh: true)?.headCommit == "published")
+        runner.standardOutput = ""
+        #expect(try await store.summary(repositoryPath: "/repo", number: 7, fresh: true) == nil)
+        #expect(store.cachedSummary(repositoryPath: "/repo", number: 7)?.headCommit == "published")
+    }
+
     @Test(arguments: [GitHubClient.ListScope.mine, .open, .branch("upper")], [false, true])
     func `a stack push finds only its destination in other listings`(scope: GitHubClient.ListScope, fork: Bool) throws {
         let file = try TestSupport.temporaryDirectory("pr-store-wide") + "/state.json"
@@ -34,11 +54,17 @@ extension PullRequestStoreTests {
         }
         let tree = Worktree(repositoryName: "repo", repositoryPath: "/repo", branch: "lower", path: "/tree")
         store.recordPush(
-            in: tree, tips: ["lower": "one", "upper": "two"], destination: fork ? .fork(owner: "Fork") : .origin,
+            in: tree,
+            tips: ["lower": "one", "upper": "two"],
+            destination: fork ? .fork(owner: "Fork") : .origin,
+            pinDescriptionsByDefault: true,
         )
         let listed = try #require(store.cachedListing(repositoryPath: "/repo", scope: scope))
         let pushed = fork ? 1 : 2
         for row in listed {
+            let key = PullRequestAutomation.key(for: row.url)
+            let pin = store.store.load().pullRequestAutomation[key]?.pinnedDescription
+            #expect(pin?.head == (row.number == pushed ? "old" : nil))
             #expect(row.checks == (row.number == pushed ? "PENDING" : "SUCCESS"))
             let cached = store.cachedSummary(repositoryPath: "/repo", number: row.number)
             #expect(cached?.headCommit == (row.number == pushed ? "two" : "old"))

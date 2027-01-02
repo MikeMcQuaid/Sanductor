@@ -9,6 +9,44 @@ import Testing
 /// stack read overlaps them; split from the model tests for length.
 @MainActor
 extension PullRequestsModelTests {
+    @Test(arguments: [false, true])
+    func `a cached PR pins its published template even if the listing fails`(listingFails: Bool) async throws {
+        let model = makeModel(items: [item(branch: "feature", ahead: 1)])
+        let cached = summary(9, head: "feature", headCommit: "old")
+        let body = "## Testing\nPassed\n## Checklist\nDone"
+        let current = summary(9, head: "feature", body: body, headCommit: "published")
+        model.pullRequests.rememberListing(repositoryPath: "/repo", scope: .branch("feature"), summaries: [cached])
+        model.pinDescriptionsByDefault = true
+        model.fetchTemplate = { _ in "## Checklist" }
+        model.fetchPinTemplate = { pin, _ in
+            #expect(pin.head == "published")
+            return "## Testing\n## Checklist"
+        }
+        model.fetchList = { _, _ in
+            if listingFails {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return [cached]
+        }
+        var reads = 0
+        model.fetchPinSummary = { _ in
+            #expect(model.templateLoaded)
+            reads += 1
+            return current
+        }
+        await model.reload()
+        for _ in 0 ..< 10 {
+            await Task.yield()
+        }
+        #expect(reads == 1)
+        #expect(model.selected?.body == body)
+        #expect(model.originalTemplate == "## Checklist")
+        let key = PullRequestAutomation.key(for: current.url)
+        let pin = try #require(model.store.load().pullRequestAutomation[key]?.pinnedDescription)
+        #expect(pin.head == "published")
+        #expect(pin.template == "## Testing\n## Checklist")
+    }
+
     @Test
     func `a facts refresh verifies the newly checked out branch`() async {
         let row = item(branch: "feature", ahead: 1)

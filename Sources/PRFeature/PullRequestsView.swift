@@ -118,6 +118,7 @@ public struct PullRequestsView: View {
             }
         }
         .task(id: model.registeredStackRequest) { await model.loadRegisteredStack() }
+        .onChange(of: pinDescriptionsByDefault) { model.pinDescriptionsByDefault = pinDescriptionsByDefault }
         .onChange(of: items) { model.items = items }
         // The sidebar's poll cached a fresher summary: the pane reads
         // the same cache, so the header and the row change together.
@@ -142,6 +143,9 @@ public struct PullRequestsView: View {
     // MARK: Private
 
     private static let headerPadding: CGFloat = 8
+
+    @AppStorage(AppSettings.pinPullRequestDescriptionsKey)
+    private var pinDescriptionsByDefault = false
 
     @AppStorage(UtilityTabTarget.pullRequestCacheKey)
     private var cacheGeneration = 0

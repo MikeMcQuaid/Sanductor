@@ -24,7 +24,7 @@ extension GitClient {
 
 // MARK: - RemoteOperations
 
-private actor RemoteOperations {
+actor RemoteOperations {
     // MARK: Internal
 
     static let shared: RemoteOperations = .init()

@@ -22,6 +22,7 @@ extension PullRequestsModelTests {
         let model = makeBareModel(items: items, metadataFile: metadataFile, worktreePath: worktreePath, runner: runner)
         model.fetchList = { _, _ in [] }
         model.fetchSummary = { _ in nil }
+        model.fetchPinSummary = { [weak model] _ in model?.selected }
         model.fetchHasMergeQueue = { false }
         model.fetchAcceptsDefaultPushes = { false }
         model.performCreate = { _, _, _, _, _ in "" }
@@ -33,6 +34,7 @@ extension PullRequestsModelTests {
         }
         model.performMergeStack = { _, _ in .merged }
         model.fetchTemplate = { _ in nil }
+        model.fetchPinTemplate = { _, _ in nil }
         model.fetchCommitMessages = { _, _ in [] }
         model.generateDescription = { _, _ in nil }
         model.fillTemplate = { _, _ in nil }

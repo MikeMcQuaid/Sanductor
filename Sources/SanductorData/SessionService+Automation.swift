@@ -52,11 +52,8 @@ public extension SessionService {
             containsHead: { target, head in
                 await git.isAncestor(head, of: "HEAD", worktreePath: target.worktree.path)
             },
-            containsFix: { state, commit, head in
-                if await git.isAncestor(commit, of: head, worktreePath: state.repositoryPath) {
-                    return true
-                }
-                return await git.sameTree(commit, head, worktreePath: state.repositoryPath)
+            containsFix: { state, marked, commit, head in
+                await git.containsFix(commit, since: marked, in: head, worktreePath: state.repositoryPath)
             },
             waitReason: { target, head in await automationWaitReason(target: target, head: head) },
             includesOptionalChecks: { state in includesOptionalChecks(state) },

@@ -2309,11 +2309,11 @@ steps.
   edits, which preserve the whole description. Older drafts without
   that default are preserved until explicitly reset. Command-clicking
   Reset title and body pins future pushes without editing the PR.
-  Pinning records the last published head and the template, even when
-  local work has moved on or the branch has several commits. With no
-  known head the first reading sets the baseline. An in-app push
-  supplies its own head until GitHub catches up. Once confirmed,
-  pinning uses the PR's latest published head.
+  A cached selection resumes its pin refresh when the form template
+  loads, even if the listing fails. Pinning reads the published head
+  from GitHub and uses that revision's template independently of local
+  edits. Later pushes from outside Sanductor count too.
+  An in-app push supplies its own head until GitHub catches up.
   The stack parent or the PR's remote base determines the commit range.
   A single commit updates the PR only while its observed text still
   matches. The saved template identifies completed sections across
@@ -2322,6 +2322,15 @@ steps.
   An uncertain match defers the reset.
   Command-click again to unpin. When a one-off reset is unavailable,
   the pin button toggles automatic updates directly.
+  General settings can pin PR titles and bodies by default (off until
+  enabled). Turning it off clears automatic pins across repositories
+  and preserves individual pins and opt-outs. Settled automatic pins
+  use the background summary interval to catch external pushes even
+  on stack branches without a worktree. A push includes eligible PRs
+  on other stack layers even if the user has never selected them.
+  Pins without a known template recover the previous commit's template
+  or the owner's inherited template before editing. An unavailable
+  template lookup defers the edit.
   Labels come from `gh label list` once a day per repository through
   the store, forgotten by Refresh, since the form asked on every visit
   and a label-less repository on every reading; a pull request's own
@@ -2481,17 +2490,27 @@ steps.
   in the performance log; a failed retry reports both attempts and
   rolls the stack back. Each pull request opens against the branch
   below with both `--head` and `--base` named.
-  GitHub's REST Stacks API links what is open: query by pull request,
-  create a new stack or append only missing entries to an existing
-  stack. Repeating a link leaves existing members in place; conflicting
-  membership or order fails before mutation. No CLI extension is needed.
+  After creation and on manual PR refresh, Sanductor derives the stack
+  from current local ancestry. One branch-filtered GraphQL query checks
+  open PR heads, bases and stack positions. If lower positions are
+  missing, a stack read must confirm they merged. After a rebuild,
+  one batched query checks the latest PR for each retained lower
+  branch outside the registration. Links run in sequence per repository
+  and retry a missing PR once. A matching stack costs no writes.
+  The REST Stacks API appends new top layers together. An insertion,
+  a different order or a wrong base inside the stack requires dissolving
+  the registration, retargeting only incorrect bases and linking the
+  same PRs bottom up.
+  Ambiguous heads, conflicting stacks, missing members and queued PRs
+  prevent destructive repairs. Background polling never relinks PRs.
   Stack merge uses the shared merge action after linking,
   offered only when every pull request below is mergeable, green and
   approved. Standing (`2/3`) measures the remote stack from GitHub's
   REST metadata when available, otherwise the cached pull request chain,
   and includes unpublished branches when the local stack is taller.
-  The PR branch strip also shows the other layers when a rebase
-  separates their local histories. Selecting one opens its PR.
+  The PR branch strip keeps local order when all layers are present
+  and shows remote layers when a rebase separates their local histories.
+  Selecting one opens its PR.
   The sidebar and PR pane exclude known forks and the repository's default
   branch from inferred PR chains. Matching head and base names identify
   a fork even when a cached PR has no head repository.
@@ -2800,8 +2819,8 @@ Move the file to a dotfiles checkout and symlink it back while the app
 is closed. On launch the file supplies the preferences; changing one in
 the app updates its entry. A private symlink can name a file directly in
 the shared checkout. Notification sound paths and phone delivery choices
-travel with it. Host commands, signing and workspace paths restored from
-another configuration can be reviewed in General settings before use.
+travel with it. Review imported host commands, signing, automatic PR
+pinning and workspace paths in General settings before use.
 Performance logging and pairing stay local.
 
 Saved prompts, schedules, built-in prompt overrides and Work hours settings
@@ -4279,7 +4298,12 @@ the saved collection reflects those resolutions too. The result names
 all supplied findings verified fixed locally, including existing fixes
 on an unchanged local commit. Delivered remote threads are marked
 Resolve on push and remain unresolved until the user pushes and GitHub
-confirms a head containing the fix, or an identical tree after signing.
+confirms a head containing the fix. Signing can leave the same tree.
+When ancestry and tree equality cannot confirm the fix after an amend
+or rebase, `git merge-tree` merges it into the published head using
+the marked head as the base. The merge must be clean and leave the
+published tree intact, including file modes and submodule revisions.
+This check leaves the worktree and index untouched.
 Summary findings have no thread resolution action.
 
 The dashboard's coalesced refresh drives observation through
@@ -4300,8 +4324,8 @@ sending the prompt. New replies contribute only their unseen comments.
 New remote threads found while combining feedback join that preview.
 The delivery claim turns the preview into a Resolve on push mark.
 Completion adds the verified fix commit to addressed marks, so an
-unrelated push leaves them open. Threads marked with the same fix share
-one Git containment check against the published head per refresh.
+unrelated push leaves them open. Threads sharing a marked head and fix
+share one Git containment check against the published head per refresh.
 Automatic marks for findings left unfixed are removed. Manual marks and
 user cancellations are preserved. The PR pane shows both pending
 activity and the last result, and individual threads show a cancellable

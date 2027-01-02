@@ -37,7 +37,7 @@ struct AutofixDriver {
     var conflictBase: @Sendable (Target, PullRequestSummary) async throws -> String? = { _, _ in nil }
     var containsHead: @Sendable (Target, String) async -> Bool = { _, _ in false }
 
-    var containsFix: @Sendable (PullRequestAutomation, String, String) async -> Bool = { _, commit, head in
+    var containsFix: @Sendable (PullRequestAutomation, String, String, String) async -> Bool = { _, _, commit, head in
         commit == head
     }
 

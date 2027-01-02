@@ -49,9 +49,8 @@ final class PullRequestsModel {
                 interval: isSelected ? PullRequestStore.minimumInterval : PullRequestStore.backgroundInterval,
             )
         }
-        fetchSummary = { number in
-            try await gate.summary(repositoryPath: repository.path, number: number)
-        }
+        fetchSummary = { try await gate.summary(repositoryPath: repository.path, number: $0) }
+        fetchPinSummary = { try await gate.summary(repositoryPath: repository.path, number: $0, fresh: true) }
         fetchHasMergeQueue = {
             await gate.hasMergeQueue(repositoryPath: repository.path)
         }
@@ -98,11 +97,9 @@ final class PullRequestsModel {
         performMergeStack = { worktree, number in
             try await service.mergeStack(worktree: worktree, number: number)
         }
-        // On disk first, so an edited template is the one offered,
-        // then out of git: a sparse checkout carries the tracked
-        // template without materialising it, which is how the
-        // Homebrew taps look.
+        // The form prefers local edits and falls back to git for sparse checkouts.
         fetchTemplate = { await service.pullRequestTemplate(at: $0) }
+        fetchPinTemplate = { try? await service.pinnedTemplate(for: $0, url: $1) }
         fetchCommitMessages = { worktree, range in
             await service.commitMessages(worktree: worktree, range: range)
         }
@@ -252,6 +249,7 @@ final class PullRequestsModel {
     var resolveMarkedReviews: (Set<String>, Int?, Bool) async throws -> Void
     var fetchList: (GitHubClient.ListScope, Int) async throws -> [PullRequestSummary]
     var fetchSummary: (Int) async throws -> PullRequestSummary?
+    var fetchPinSummary: (Int) async throws -> PullRequestSummary?
     var fetchHasMergeQueue: () async -> Bool
 
     var fetchAcceptsDefaultPushes: () async -> Bool
@@ -293,6 +291,7 @@ final class PullRequestsModel {
     var stacking: StackWork = .init()
 
     var fetchTemplate: (String) async -> String?
+    var fetchPinTemplate: (PinnedDescription, String) async -> String?
     var fetchCommitMessages: (Worktree, String?) async -> [String]
 
     /// How many commits the listed entry has of its own, which is
@@ -342,11 +341,20 @@ final class PullRequestsModel {
     /// The selected pull request's labels, as GitHub last said.
     var selectedLabels: [String] = []
 
-    /// The template as the repository wrote it, so Open PR can wait
-    /// for it to be filled in rather than opened with placeholders.
+    private(set) var templateLoaded = false
+
+    var pinDescriptionsByDefault: Bool = AppSettings.pinDescriptionsByDefault {
+        didSet { refreshDefaultPin() }
+    }
+
+    /// Open PR compares the form with the original template to spot unfilled placeholders.
     var originalTemplate = "" {
         didSet {
             remainingSections = PullRequestFormDraft.sections(in: originalTemplate)?.template
+            if templateLoaded == false {
+                templateLoaded = true
+                refreshDefaultPin()
+            }
         }
     }
 

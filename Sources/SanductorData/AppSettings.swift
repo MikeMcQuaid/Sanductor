@@ -22,6 +22,9 @@ public enum AppSettings {
     /// off is oldest first.
     public static let newestCommentsFirstKey = "newestCommentsFirst"
 
+    /// The default for syncing PR text after a push.
+    public static let pinPullRequestDescriptionsKey = "pinPullRequestDescriptions"
+
     /// Whether a click on a plain-text file path SwiftTerm detected in
     /// agent output opens it like a hyperlinked one; off by default.
     public static let opensDetectedFileLinksKey = "opensDetectedFileLinks"
@@ -88,6 +91,11 @@ public enum AppSettings {
     public static var stackInterval: TimeInterval {
         let stored = UserDefaults.standard.double(forKey: stackIntervalKey)
         return stored > 0 ? stored : defaultStackInterval
+    }
+
+    /// Whether to pin PR descriptions without an explicit choice.
+    public static var pinDescriptionsByDefault: Bool {
+        UserDefaults.standard.bool(forKey: pinPullRequestDescriptionsKey)
     }
 
     /// Whether running agents and shells block idle sleep.

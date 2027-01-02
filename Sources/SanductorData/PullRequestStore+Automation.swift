@@ -9,9 +9,7 @@ public extension PullRequestStore {
     ) throws {
         let key = PullRequestAutomation.key(for: summary.url)
         try store.updatePersisting { metadata in
-            var state = metadata.pullRequestAutomation[key]
-                ?? PullRequestAutomation(repositoryPath: repositoryPath, number: summary.number, url: summary.url)
-                .applying(metadata.repositoryFeedbackDefaults[repositoryPath])
+            var state = metadata.automation(repositoryPath: repositoryPath, summary: summary)
             let previous = state
             change(&state)
             if state.reviewBot != previous.reviewBot {
@@ -92,5 +90,13 @@ public extension PullRequestStore {
             return mark.autofixAttemptID == nil || mark.fixCommit != nil ? "Marked for resolution" : "Awaiting Autofix"
         }
         return state?.preparingThreadIDs?.contains(threadID) == true ? "Awaiting Autofix" : nil
+    }
+}
+
+extension AppMetadata {
+    func automation(repositoryPath: String, summary: PullRequestSummary) -> PullRequestAutomation {
+        pullRequestAutomation[PullRequestAutomation.key(for: summary.url)]
+            ?? PullRequestAutomation(repositoryPath: repositoryPath, number: summary.number, url: summary.url)
+            .applying(repositoryFeedbackDefaults[repositoryPath])
     }
 }

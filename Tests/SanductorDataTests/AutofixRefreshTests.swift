@@ -25,7 +25,7 @@ struct AutofixRefreshTests {
         }
         let checks = Mutex<[String]>([])
         var driver = await fixture.driver()
-        driver.containsFix = { _, fix, head in
+        driver.containsFix = { _, _, fix, head in
             checks.withLock { $0.append(fix + "/" + head) }
             return fix == "first"
         }

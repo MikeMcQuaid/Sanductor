@@ -5,6 +5,53 @@ import Testing
 
 extension PullRequestStackTests {
     @Test
+    func `manual refresh checks for new layers even when the cached stack is a singleton`() async {
+        let fixtures = PullRequestsModelTests()
+        let model = fixtures.makeModel(items: [fixtures.item(branch: "feature", ahead: 0)])
+        model.fetchList = { _, _ in [fixtures.summary(7, head: "feature")] }
+        var linked = [String]()
+        model.performLinkStack = { linked.append($0.branch) }
+        await model.reload()
+        #expect(model.isInStack == false)
+        model.stacking.facts = { _ in
+            StackFacts(stack: BranchStack(base: "main", branches: ["lower", "feature"], checkedOut: "feature"))
+        }
+        await model.refresh()
+        #expect(linked == ["feature"])
+    }
+
+    @Test
+    func `only manual refresh checks the selected local PR stack`() async {
+        let fixtures = PullRequestsModelTests()
+        let model = fixtures.makeModel(items: [fixtures.item(branch: "feature", ahead: 0)])
+        model.stacking.facts = { _ in
+            StackFacts(stack: BranchStack(base: "main", branches: ["lower", "feature"], checkedOut: "feature"))
+        }
+        model.fetchList = { _, _ in [fixtures.summary(12, head: "lower")] }
+        var linked = [String]()
+        model.performLinkStack = { linked.append($0.branch) }
+        await model.reload()
+        #expect(linked.isEmpty)
+        await model.refresh()
+        #expect(linked == ["lower"])
+    }
+
+    @Test
+    func `a stale registration cannot reverse the local stack while GitHub catches up`() throws {
+        let fixtures = PullRequestsModelTests()
+        let model = fixtures.makeModel()
+        model.stacking.stack = BranchStack(base: "main", branches: ["lower", "feature"], checkedOut: "feature")
+        var own = fixtures.summary(7, head: "feature")
+        own.stackStanding = StackStanding(position: 1, height: 2, number: 42)
+        model.pullRequests.rememberListing(repositoryPath: "/repo", scope: .branch("feature"), summaries: [own])
+        let request = try #require(model.registeredStackRequest)
+        let stale = BranchStack(base: "main", branches: ["feature", "lower"], checkedOut: "feature")
+        model.stacking.registered = (request, stale)
+        model.updateStackNavigation()
+        #expect(model.navigationStack.branches == ["lower", "feature"])
+    }
+
+    @Test
     func `an inferred stack skips fork children and includes reopened upstream PRs`() {
         let fixtures = PullRequestsModelTests()
         let model = fixtures.makeModel()

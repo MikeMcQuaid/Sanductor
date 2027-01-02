@@ -345,9 +345,6 @@ public extension SessionService {
 
     // MARK: Internal
 
-    /// The fewest pull requests that make a stack.
-    internal static let linkableCount = 2
-
     internal func stackError(_ message: String, in path: String) -> CommandError {
         CommandError(
             command: "stack in " + path,
