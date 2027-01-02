@@ -320,13 +320,27 @@ Hard-won on macOS 27 beta; check before assuming they expired.
   therefore uses `swift build --disable-sandbox` in the sandbox,
   which runs the same plugin unsandboxed and compiles every target,
   `App` included, through the `SanductorAppSources` target that
-  exists for that alone. The bundle itself and SwiftLint analysis
+  exists for that alone. The Mac bundle and SwiftLint analysis
   belong to the host and CI: SwiftLint's analyser wants a full
   `xcodebuild` log and reads a `swift build` one as a confident zero.
   Sandbox Periphery uses a fresh native
   SwiftPM index and an exported package description, avoiding its
   own nested manifest sandbox. The native engine is deprecated;
   recheck this workaround when the toolchain changes.
+- After changing package pins or how scripts prepare Xcode, check
+  the iPhone scheme with automatic resolution and its own cache.
+  It can build in the sandbox. The Swift flag below avoids nesting
+  a second sandbox for macros. Keep it local to this check.
+
+  ```bash
+  SWIFTPM_DISABLE_SANDBOX=1 SWIFT_BUILD_USE_SANDBOX=0 \
+    nice -n 10 xcodebuild -project Sanductor.xcodeproj \
+    -scheme Sanductor-iOS -configuration Debug -jobs 6 \
+    -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath .build/ios-xcode -skipPackagePluginValidation \
+    CODE_SIGNING_ALLOWED=NO ARCHS=arm64 \
+    'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox' build
+  ```
 - SwiftTerm 1.19's PTY callbacks raced main-thread process teardown.
   SwiftTerm 1.99 includes the upstream lifecycle fix for both SwiftPM
   and direct Xcode builds. Keep sanitizer tests enabled and use the

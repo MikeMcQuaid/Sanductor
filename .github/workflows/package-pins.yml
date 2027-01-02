@@ -63,7 +63,7 @@ jobs:
           VERSION: ${{ matrix.update.version }}
         shell: bash -euo pipefail {0}
         run: |
-          [[ "${PACKAGE}" =~ ^(tree-sitter-(ruby|python|css)|textual)$ ]] || exit 1
+          [[ "${PACKAGE}" =~ ^(tree-sitter-(ruby|python|css|php)|textual)$ ]] || exit 1
           [[ "${VERSION}" =~ ^([0-9a-f]{40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
           branch="package-pins/${PACKAGE}-${VERSION}"
           existing="$(gh pr list --repo "${GITHUB_REPOSITORY}" --base main --head "${branch}" --state all --json url --jq '.[].url')"

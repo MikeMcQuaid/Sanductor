@@ -37,18 +37,30 @@ actor CodexTranscriptIndex {
     }
 
     /// Serves every worktree from the same completed scan of this sandbox.
-    func sessions(workingDirectory: String) -> [TranscriptSession] {
-        if let listedAt, listedAt.duration(to: .now) < Self.listingLifetime {
-            return byDirectory[workingDirectory] ?? []
+    func sessions(
+        workingDirectory: String, resuming resumeID: String? = nil, resumedAt: Date? = nil,
+    ) -> [TranscriptSession] {
+        if ContinuousClock.now >= nextScan {
+            let started = Date()
+            refresh()
+            nextScan = .now + Self.listingLifetime
+            PerformanceLog.record(
+                .cacheMiss, "codex-transcripts", seconds: Date().timeIntervalSince(started), context: root,
+            )
         }
 
-        let started = Date()
-        refresh()
-        listedAt = .now
-        PerformanceLog.record(
-            .cacheMiss, "codex-transcripts", seconds: Date().timeIntervalSince(started), context: root,
-        )
-        return byDirectory[workingDirectory] ?? []
+        // Resuming in a different worktree leaves the original cwd in the rollout header.
+        let sessions = byDirectory[workingDirectory] ?? []
+        guard let resumeID, let resumed = byResumeID[resumeID], resumed.id != sessions.first?.id else {
+            return sessions
+        }
+
+        // An explicit resume may pick an older conversation. A subsequent /new takes over.
+        var ordered = sessions.filter { $0.id != resumed.id }
+        let latest = ordered.first.flatMap { entries[$0.path]?.modifiedAt } ?? .distantPast
+        let lastWrite = entries[resumed.path]?.modifiedAt ?? .distantPast
+        ordered.insert(resumed, at: latest > max(resumedAt ?? .distantPast, lastWrite) ? 1 : 0)
+        return ordered
     }
 
     // MARK: Private
@@ -119,9 +131,10 @@ actor CodexTranscriptIndex {
 
     private let root: String
     private let enumerate: @Sendable (String) -> FileManager.DirectoryEnumerator?
-    private var listedAt: ContinuousClock.Instant?
+    private var nextScan: ContinuousClock.Instant = .now
     private var entries: [String: Entry] = [:]
     private var byDirectory: [String: [TranscriptSession]] = [:]
+    private var byResumeID: [String: TranscriptSession] = [:]
 
     /// Reads the file head: the metadata line names the session and
     /// its working directory, and the first user message titles it.
@@ -131,9 +144,7 @@ actor CodexTranscriptIndex {
         }
 
         defer { try? handle.close() }
-        guard let head = try? handle.read(upToCount: headBytes),
-              let text = decodeHead(head)
-        else {
+        guard var head = try? handle.read(upToCount: headBytes) else {
             return nil
         }
 
@@ -141,8 +152,16 @@ actor CodexTranscriptIndex {
         var workingDirectory: String?
         var sessionID: String?
         var title = ""
-        for raw in text.split(separator: "\n") {
-            guard let line = try? decoder.decode(Line.self, from: Data(raw.utf8)) else {
+        let newline = Data("\n".utf8)
+        let user = Data("user".utf8)
+        while head.isEmpty == false {
+            let end = head.range(of: newline)?.lowerBound ?? head.endIndex
+            let raw = head[..<end]
+            head = head[end...].dropFirst()
+            // Skip large tool definitions and instructions before the first user message.
+            guard sessionID == nil || raw.range(of: user, options: []) != nil,
+                  let line = try? decoder.decode(Line.self, from: raw)
+            else {
                 continue
             }
 
@@ -202,8 +221,7 @@ actor CodexTranscriptIndex {
     }
 
     private func refresh() {
-        let manager = FileManager.default
-        var results = [String: Entry]()
+        var files = [(path: String, modifiedAt: Date)]()
         let enumerator = enumerate(root)
         while let name = enumerator?.nextObject() as? String {
             guard name.hasSuffix(".jsonl") else {
@@ -211,7 +229,20 @@ actor CodexTranscriptIndex {
             }
 
             let path = root + "/" + name
-            let modifiedAt = (try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? .distantPast
+            guard let attributes = try? LocalTemporaryFileReader().attributes(path, relativeTo: AT_FDCWD) else {
+                continue
+            }
+
+            let modifiedAt = Date(timeIntervalSince1970: Double(attributes.st_mtimespec.tv_sec)
+                + Double(attributes.st_mtimespec.tv_nsec) / Double(NSEC_PER_SEC))
+            files.append((path, modifiedAt))
+        }
+        // Cap before parsing so evicted files are not read again on every refresh.
+        if files.count > Self.entryCap {
+            files.sort { $0.modifiedAt > $1.modifiedAt }
+        }
+        var results = [String: Entry]()
+        for (path, modifiedAt) in files.prefix(Self.entryCap) {
             if let cached = entries[path], cached.modifiedAt == modifiedAt {
                 results[path] = cached
             } else {
@@ -222,30 +253,27 @@ actor CodexTranscriptIndex {
                     ?? Entry(modifiedAt: modifiedAt, workingDirectory: "", sessionID: "", title: "")
             }
         }
-        // The cache mirrors disk exactly and caps at the newest
-        // entries, so deleted sessions drop out and it never grows
-        // without bound.
-        var bounded = results
-        if bounded.count > Self.entryCap {
-            let newest = bounded.sorted { $0.value.modifiedAt > $1.value.modifiedAt }.prefix(Self.entryCap)
-            bounded = Dictionary(uniqueKeysWithValues: Array(newest))
-        }
-        entries = bounded
+        entries = results
         byDirectory = [:]
-        for (path, entry) in bounded where entry.workingDirectory.isEmpty == false {
+        byResumeID = [:]
+        for (path, entry) in results where entry.workingDirectory.isEmpty == false {
             // Subagent rollouts can share the parent's session ID. The file stem is unique.
-            byDirectory[entry.workingDirectory, default: []].append(TranscriptSession(
-                id: URL(filePath: path).deletingPathExtension().lastPathComponent,
+            let session = TranscriptSession(
+                id: URL(filePath: path, directoryHint: .notDirectory).deletingPathExtension().lastPathComponent,
                 path: path,
                 agent: .codexCLI,
                 modifiedAt: Int(entry.modifiedAt.timeIntervalSince1970),
                 title: entry.title,
                 resumeID: entry.sessionID,
-            ))
+            )
+            byDirectory[entry.workingDirectory, default: []].append(session)
+            byResumeID[entry.sessionID] = session
         }
         for directory in byDirectory.keys {
             byDirectory[directory]?.sort { lhs, rhs in
-                lhs.modifiedAt == rhs.modifiedAt ? lhs.path < rhs.path : lhs.modifiedAt > rhs.modifiedAt
+                let left = results[lhs.path]?.modifiedAt ?? .distantPast
+                let right = results[rhs.path]?.modifiedAt ?? .distantPast
+                return left == right ? lhs.path < rhs.path : left > right
             }
         }
     }

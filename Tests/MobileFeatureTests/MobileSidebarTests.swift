@@ -5,6 +5,29 @@ import SanductorRemote
 import Testing
 
 struct MobileSidebarTests {
+    @Test(arguments: ["pane", "replacement"])
+    func `a branch change keeps only the same pane's transcript`(paneID: String) {
+        let entry = SidebarEntry(
+            target: SidebarTarget(repository: "repo", repositoryPath: "/repo", branch: "old", path: "/tree"),
+            status: .idleAgent,
+            activity: .idle,
+            block: nil,
+            paneID: paneID,
+            transcriptPath: "/saved.jsonl",
+        )
+        let sidebar = [SidebarRepository(name: "repo", owner: nil, worktrees: ["/tree"], entries: [entry])]
+        let session = MobileSession(
+            id: "pane",
+            name: "agent",
+            repository: "repo",
+            branch: "new",
+            agent: .codexCLI,
+            activity: .working,
+            directory: "/tree",
+        )
+        #expect(session.sidebarEntry(in: sidebar)?.transcriptPath == (paneID == "pane" ? "/saved.jsonl" : nil))
+    }
+
     @Test(arguments: ["work", "other"], [AgentActivity.idle, .working])
     func `phone PR links follow the branch independently of agent activity`(branch: String, activity: AgentActivity) {
         let pullRequest = SidebarPullRequest(PullRequestSummary(

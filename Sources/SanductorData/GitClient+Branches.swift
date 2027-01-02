@@ -171,6 +171,7 @@ public extension GitClient {
         branch: String,
         at path: String,
         base: String? = nil,
+        replacingMissing: Bool = false,
     ) async throws {
         let startPoint =
             if let base {
@@ -178,7 +179,9 @@ public extension GitClient {
             } else {
                 await defaultBaseRef(of: repository) ?? "HEAD"
             }
-        try await git(["worktree", "add", "--no-track", "-b", branch, path, startPoint], in: repository.path)
+        // A directory removed outside Git can still be registered. Keep any surviving branch.
+        let add = ["worktree", "add"] + (replacingMissing ? ["--force"] : [])
+        try await git(add + ["--no-track", "-b", branch, path, startPoint], in: repository.path)
     }
 
     /// Cuts a branch at the worktree's tip and checks it out, which

@@ -1,9 +1,33 @@
 @testable import SanductorData
+import SanductorDomain
 import Testing
 
 // MARK: - SessionServiceStartupTests
 
 struct SessionServiceStartupTests {
+    @Test(arguments: ["replacement", nil])
+    func `a refused resume remembers the successful fallback`(fallback: String?) async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let worktree = await world.service.mainCheckout(of: world.repository, baseRef: nil)
+        let name = SessionName.make(repository: worktree.repositoryName, branch: worktree.branch, agent: .codexCLI)
+        let runner = StartupRunner(finished: true, name: name)
+        let service = world.service(herdr: HerdrClient(
+            runner: runner, launcher: SandvaultLauncher(hostUser: "test"), isInsideSandbox: true,
+        ))
+        service.store.update { metadata in
+            metadata.agentVersions[name] = "test"
+            metadata.resumeIDs[name] = fallback ?? "refused"
+        }
+        let past = TranscriptSession(
+            id: "refused", path: world.root + "/refused.jsonl", agent: .codexCLI, modifiedAt: 1, title: "",
+        )
+        try await service.resumePast(past, worktree: worktree)
+        #expect(await runner.creations == 2)
+        #expect(service.store.load().resumeIDs[name] == fallback)
+        #expect((service.store.load().resumedAt[name] != nil) == (fallback != nil))
+    }
+
     @Test(arguments: [false, true])
     func `a missing startup pane waits but a finished pane tries the next command`(finished: Bool) async throws {
         let world = try await World.make()
@@ -13,7 +37,9 @@ struct SessionServiceStartupTests {
             runner: runner, launcher: SandvaultLauncher(hostUser: "test"), isInsideSandbox: true,
         ))
 
-        try await service.start(sessionName: "starting", directory: world.repository.path, trying: ["first", "second"])
+        try await service.start(
+            sessionName: "starting", directory: world.repository.path, trying: [("first", nil), ("second", nil)],
+        )
 
         #expect(await runner.creations == (finished ? 2 : 1))
     }
@@ -24,8 +50,9 @@ struct SessionServiceStartupTests {
 private actor StartupRunner: ProcessRunner {
     // MARK: Lifecycle
 
-    init(finished: Bool) {
+    init(finished: Bool, name: String = "starting") {
         self.finished = finished
+        self.name = name
     }
 
     // MARK: Internal
@@ -48,7 +75,7 @@ private actor StartupRunner: ProcessRunner {
                 readings += 1
             }
             output = active && readings > 1 ? #"""
-            {"result":{"snapshot":{"workspaces":[{"workspace_id":"workspace","label":"starting"}],
+            {"result":{"snapshot":{"workspaces":[{"workspace_id":"workspace","label":"\#(name)"}],
             "panes":[{"workspace_id":"workspace","pane_id":"pane","cwd":"/repo"}]}}}
             """# : #"{"result":{"snapshot":{"workspaces":[],"panes":[]}}}"#
         } else if arguments.contains("process-info") {
@@ -66,6 +93,7 @@ private actor StartupRunner: ProcessRunner {
     // MARK: Private
 
     private let finished: Bool
+    private let name: String
     private var active = false
     private var readings = 0
 }

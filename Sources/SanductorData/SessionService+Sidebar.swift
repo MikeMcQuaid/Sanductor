@@ -360,7 +360,7 @@ public extension SessionService {
         var lastActivity = [reading.activity[pane.sessionName], pane.stateChangedAt].compactMap(\.self).max()
         var transcriptPath: String?
         if let agent {
-            let resumeID = reading.metadata.resumeIDs[pane.sessionName]
+            let resumeID = agent == .codexCLI ? nil : reading.metadata.resumeIDs[pane.sessionName]
             let transcripts = await sessionsInDirectories(of: worktree.path, liveSession: nil, agent: agent)
             transcriptPath = transcripts.first?.path
             if let newest = transcripts.first(where: { resumeID == nil || $0.resumeID == resumeID }) {

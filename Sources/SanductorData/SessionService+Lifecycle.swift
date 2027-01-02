@@ -114,7 +114,9 @@ public extension SessionService {
 
     /// Adds the worktree a new session works in, under the
     /// repository's own directory, on `base` or the default branch.
-    func createWorktreePath(repository: Repository, branch: String, base: String? = nil) async throws -> String {
+    func createWorktreePath(
+        repository: Repository, branch: String, base: String? = nil, restoring originalPath: String? = nil,
+    ) async throws -> String {
         try await fetchIfStale(repositoryPath: repository.path, maxAge: Self.worktreeFetchInterval)
         if let base {
             // It may have been deleted since the form listed it.
@@ -135,9 +137,23 @@ public extension SessionService {
                 await progress("The default branch moved from `" + move.previous + "` to `" + move.current + "`")
             }
         }
-        let path = worktreeContainer(repository: repository) + "/" + branch.replacing("/", with: "-")
+        let container = worktreeContainer(repository: repository) + "/"
+        let restored = try originalPath.flatMap { path -> String? in
+            let name = URL(filePath: path).lastPathComponent
+            guard path == container + name, name.hasPrefix(".") == false,
+                  name.contains(where: \.isNewline) == false,
+                  try LocalTemporaryFileReader().attributes(path, relativeTo: AT_FDCWD) == nil
+            else {
+                return nil
+            }
+
+            return path
+        }
+        let path = restored ?? container + branch.replacing("/", with: "-")
         await progress("Running `git worktree add " + path + "`" + (base.map { " on `" + $0 + "`" } ?? ""))
-        try await git.createWorktree(repository: repository, branch: branch, at: path, base: base)
+        try await git.createWorktree(
+            repository: repository, branch: branch, at: path, base: base, replacingMissing: restored != nil,
+        )
         await progress("Worktree ready at `" + path + "`")
         return path
     }
@@ -151,10 +167,13 @@ public extension SessionService {
         repository: Repository,
         named name: String,
         base: String? = nil,
+        restoring originalPath: String? = nil,
     ) async throws -> WorktreeSlot {
         try await git.withRemoteOperation(worktreePath: repository.path, onWait: progress) {
             let branch = await availableBranch(repository: repository, base: name)
-            let path = try await createWorktreePath(repository: repository, branch: branch, base: base)
+            let path = try await createWorktreePath(
+                repository: repository, branch: branch, base: base, restoring: originalPath,
+            )
             return WorktreeSlot(repository: repository, branch: branch, path: path)
         }
     }

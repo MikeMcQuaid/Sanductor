@@ -7,7 +7,12 @@ import subprocess
 import tempfile
 
 # Last reviewed releases. Python and CSS 0.25.0 omit scanner sources.
-reviewed = {"tree-sitter-ruby": "0.23.1", "tree-sitter-python": "0.25.0", "tree-sitter-css": "0.25.0"}
+reviewed = {
+    "tree-sitter-ruby": "0.23.1",
+    "tree-sitter-python": "0.25.0",
+    "tree-sitter-css": "0.25.0",
+    "tree-sitter-php": "0.26.0",
+}
 textual = "https://github.com/gonzalezreal/textual"
 
 

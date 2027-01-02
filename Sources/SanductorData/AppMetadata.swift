@@ -20,8 +20,7 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         includeOptionalCheckLogs = try container
             .decodeIfPresent([String: Bool].self, forKey: .includeOptionalCheckLogs) ?? [:]
         localReviews = try container.decodeIfPresent([String: LocalReview].self, forKey: .localReviews) ?? [:]
-        conversationBackupAt = try container
-            .decodeIfPresent([String: Date].self, forKey: .conversationBackupAt) ?? [:]
+        conversationBackupAt = try container.decodeIfPresent([String: Date].self, forKey: .conversationBackupAt) ?? [:]
         pullRequestCache = try container
             .decodeIfPresent([String: PullRequestSummary].self, forKey: .pullRequestCache) ?? [:]
         organisations = try container.decodeIfPresent([String].self, forKey: .organisations) ?? []
@@ -35,9 +34,9 @@ public struct AppMetadata: Codable, Equatable, Sendable {
         prompts = try container.decodeIfPresent([String: String].self, forKey: .prompts) ?? [:]
         arguments = try container.decodeIfPresent([String: String].self, forKey: .arguments) ?? [:]
         agentVersions = try container.decodeIfPresent([String: String].self, forKey: .agentVersions) ?? [:]
-        sessionsByWorktree = try container
-            .decodeIfPresent([String: String].self, forKey: .sessionsByWorktree) ?? [:]
+        sessionsByWorktree = try container.decodeIfPresent([String: String].self, forKey: .sessionsByWorktree) ?? [:]
         resumeIDs = try container.decodeIfPresent([String: String].self, forKey: .resumeIDs) ?? [:]
+        resumedAt = try container.decodeIfPresent([String: Date].self, forKey: .resumedAt) ?? [:]
         cachedSidebar = try container.decodeIfPresent([CachedRepository].self, forKey: .cachedSidebar) ?? []
         pullRequestListsCache = try container
             .decodeIfPresent([String: CachedPullRequestList].self, forKey: .pullRequestListsCache) ?? [:]
@@ -201,8 +200,9 @@ public struct AppMetadata: Codable, Equatable, Sendable {
     /// session can be resumed without a live workspace to name it.
     public var sessionsByWorktree: [String: String] = [:]
 
-    /// The agent-native resume id last observed per session.
+    /// The agent-native resume ID and when its launch started, by session.
     public var resumeIDs: [String: String] = [:]
+    public var resumedAt: [String: Date] = [:]
 
     /// The last rendered sidebar, so a fresh launch paints instantly
     /// while the first poll runs.
