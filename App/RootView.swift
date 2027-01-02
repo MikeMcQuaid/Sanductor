@@ -44,15 +44,6 @@ struct RootView: View {
     @AppStorage("editorFileRequest") // swiftformat:disable:next privateSwiftUIDynamicProperties -- Cross-file access.
     var editorFileRequest = 0
 
-    /// The worktree whose conversation is being resumed, so its pane
-    /// shows the resume's progress rather than a terminal bound to
-    /// the pane the resume is replacing; internal and settable
-    /// because the extension files cannot see the view's own state.
-    var resumingWorktree: String? {
-        get { resumingIn }
-        nonmutating set { resumingIn = newValue }
-    }
-
     /// Whether the utility pane is both wanted and able to fit: a
     /// window too narrow for three panes shows the two the work
     /// happens in, without forgetting the pane was asked for.
@@ -278,7 +269,7 @@ struct RootView: View {
 
             // The pane fills with progress before the resume starts,
             // so the conversation list never flashes first.
-            resumingWorktree = item.worktree.path
+            dependencies.dashboard.resumingPaths.insert(item.worktree.path)
             Task {
                 await resumeLatest(in: item)
             }
@@ -330,10 +321,6 @@ struct RootView: View {
     /// Whether the window is fullscreen, where the traffic lights
     /// hide and the sidebar starts higher.
     @State private var isFullScreen = false
-
-    /// Fills the primary pane with progress while the launch resume
-    /// runs, instead of flashing the conversation list first.
-    @State private var resumingIn: String?
 
     /// The worktrees with running sessions when the machine slept,
     /// so wake can resume exactly the ones sleep killed.

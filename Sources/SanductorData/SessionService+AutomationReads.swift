@@ -142,14 +142,9 @@ extension SessionService {
         summary: PullRequestSummary,
         groups: [RepositoryGroup],
     ) -> AutofixDriver.Target? {
-        guard let group = groups.first(where: { $0.repository.path == state.repositoryPath }),
-              let defaultBranch = group.defaultBranch, summary.headBranch != defaultBranch,
-              let item = group.items.first(where: { item in
-                  item.worktree.branch == summary.headBranch
-                      && (state.localWorktreePath == nil || item.worktree.path == state.localWorktreePath)
-              }),
+        guard let item = automationItem(state, headBranch: summary.headBranch, groups: groups),
               let session = item.session, session.status == .running, session.agent != nil,
-              session.paneID != nil, item.worktree.isHostDirectory == false
+              session.paneID != nil
         else {
             return nil
         }
@@ -159,5 +154,24 @@ extension SessionService {
             session: session,
             allowsUncommitted: state.attempt == nil,
         )
+    }
+
+    /// The worktree a loop's fixes belong in, whether or not an agent
+    /// runs there. A local loop knows its path rather than its branch.
+    public static func automationItem(
+        _ state: PullRequestAutomation, headBranch: String?, groups: [RepositoryGroup],
+    ) -> WorktreeItem? {
+        guard headBranch != nil || state.localWorktreePath != nil,
+              let group = groups.first(where: { $0.repository.path == state.repositoryPath }),
+              let defaultBranch = group.defaultBranch
+        else {
+            return nil
+        }
+
+        return group.items.first { item in
+            item.worktree.branch != defaultBranch && item.worktree.isHostDirectory == false
+                && (headBranch == nil || item.worktree.branch == headBranch)
+                && (state.localWorktreePath == nil || item.worktree.path == state.localWorktreePath)
+        }
     }
 }

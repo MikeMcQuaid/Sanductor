@@ -17,7 +17,7 @@ extension RootView {
     func centreCanShowEditor(for item: WorktreeItem) -> Bool {
         item.worktree.isHostDirectory
             || (item.isPlaceholder == false
-                && resumingWorktree != item.worktree.path
+                && dependencies.dashboard.resumingPaths.contains(item.worktree.path) == false
                 && dependencies.dashboard.isAwaitingSession(item) == false
                 && item.session == nil
                 && holdsSessionForm(item) == false)

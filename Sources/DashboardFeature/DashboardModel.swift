@@ -114,6 +114,11 @@ public final class DashboardModel {
     /// `launchFailures`, so two side by side never mix their steps.
     public internal(set) var launchProgresses: [String: LaunchProgress] = [:]
 
+    /// The worktrees whose conversation is being resumed, so their
+    /// panes show its progress rather than a terminal bound to the
+    /// pane the resume is replacing, and nothing launches over it.
+    public var resumingPaths: Set<String> = []
+
     /// Worktrees mid-deletion, so their rows grey out instantly.
     public internal(set) var deletingPaths: Set<String> = []
 

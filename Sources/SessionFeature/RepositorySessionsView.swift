@@ -16,6 +16,7 @@ public struct RepositorySessionsView: View {
 
     /// Creates the browser; `worktreePath` scopes the list to one
     /// worktree,
+    /// `resumingPaths` holds the worktrees being resumed in place,
     /// `onResumed` runs after a resume launches and
     /// `onWorktreeFocus` reports the selected conversation's still
     /// existing worktree, so other panes can follow along,
@@ -28,6 +29,7 @@ public struct RepositorySessionsView: View {
         service: SessionService,
         worktreePath: String? = nil,
         progress: LaunchProgress? = nil,
+        resumingPaths: Binding<Set<String>> = .constant([]),
         onWorktreeFocus: (@MainActor (String?) -> Void)? = nil,
         onNewSession: (@MainActor () -> Void)? = nil,
         onOpenEditor: (@MainActor () -> Void)? = nil,
@@ -38,6 +40,7 @@ public struct RepositorySessionsView: View {
         self.onOpenEditor = onOpenEditor
         self.onResumed = onResumed
         self.progress = progress
+        _resumingPaths = resumingPaths
         identity = repository.id + "#" + (worktreePath ?? "")
         makeModel = {
             RepositorySessionsModel(
@@ -108,6 +111,7 @@ public struct RepositorySessionsView: View {
     private static let listHeight: CGFloat = 200
 
     @State private var model: RepositorySessionsModel
+    @Binding private var resumingPaths: Set<String>
 
     private let identity: String
     private let progress: LaunchProgress?
@@ -163,7 +167,7 @@ public struct RepositorySessionsView: View {
         // worktree still exists, into a fresh worktree only when
         // it is gone and that is all that can be done.
         if model.selected == nil || model.selectedWorktreePath != nil {
-            Button("Resume here") { model.resumeSelectedHere(onResumed: onResumed) }
+            Button("Resume here") { model.resumeSelectedHere(marking: $resumingPaths, onResumed: onResumed) }
                 .controlSize(.small)
                 .disabled(model.selectedWorktreePath == nil)
                 .hoverHelp("Continue the selected conversation in the worktree it ran in")

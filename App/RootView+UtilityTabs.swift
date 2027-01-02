@@ -139,6 +139,12 @@ extension RootView {
                 )
             }
         }
+        .environment(\.startAutofixAgent) { state, branch in
+            await dependencies.dashboard.startAutofixAgent(
+                for: state,
+                branch: branch,
+            ) { await resumeLatest(in: $0) }
+        }
     }
 
     /// The Pull requests tab, out of the stack for its length.

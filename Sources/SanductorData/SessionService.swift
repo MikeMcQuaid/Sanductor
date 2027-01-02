@@ -263,8 +263,11 @@ public struct SessionService: Sendable {
         let catalogue = store.load().modelCatalogues[agent.rawValue]
         let model = launch.model ?? catalogue?.models.first
         let effort = launch.effort ?? model.flatMap { catalogue?.defaultEfforts[$0] } ?? agentRunner.defaultEffort
-        await progress("Writing the prompt file")
-        let promptFile = try PromptPayload.write(prompt.delivery, paths: paths, store: store)
+        var promptFile: String?
+        if prompt.delivery.isEmpty == false {
+            await progress("Writing the prompt file")
+            promptFile = try PromptPayload.write(prompt.delivery, paths: paths, store: store)
+        }
 
         // The prompt travels inside the launch command, read from
         // its file as the agent starts: pasting it after launch

@@ -88,7 +88,7 @@ extension RootView {
                 "Creating the worktree and starting the agent…",
                 progress: dependencies.dashboard.launchProgress(for: item),
             )
-        } else if resumingWorktree == item.worktree.path {
+        } else if dependencies.dashboard.resumingPaths.contains(item.worktree.path) {
             // Before the terminal: a finished session's pane is what
             // the resume kills, and a terminal left attached to it
             // reported the pane gone.
