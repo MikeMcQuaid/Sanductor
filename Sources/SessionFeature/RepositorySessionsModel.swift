@@ -58,16 +58,13 @@ final class RepositorySessionsModel {
     var listSessions: () async -> [(session: TranscriptSession, worktreePath: String)]
     var fileExists: (String) -> Bool
 
+    var originalWorktreePath: String? {
+        sessions.first { $0.session.id == selected?.id }?.worktreePath
+    }
+
     /// The selected conversation's worktree, when it still exists.
     var selectedWorktreePath: String? {
-        guard let selected,
-              let path = sessions.first(where: { $0.session.id == selected.id })?.worktreePath,
-              fileExists(path)
-        else {
-            return nil
-        }
-
-        return path
+        originalWorktreePath.flatMap { fileExists($0) ? $0 : nil }
     }
 
     /// The first user prompt, or the worktree's directory name for
@@ -114,14 +111,16 @@ final class RepositorySessionsModel {
     }
 
     func resumeSelected(onResumed: @escaping @MainActor () async -> Void) {
-        guard let selected else {
+        guard let selected, let originalWorktreePath else {
             return
         }
 
         isResuming = true
         progress?.begin("Resuming into a fresh worktree")
         let work: () async throws -> Void = { [service, repository] in
-            _ = try await service.resumeInNewWorktree(selected, repository: repository)
+            _ = try await service.resumeInNewWorktree(
+                selected, repository: repository, restoring: originalWorktreePath,
+            )
         }
         Task {
             await resume(Self.name(of: selected), work, onResumed: onResumed)

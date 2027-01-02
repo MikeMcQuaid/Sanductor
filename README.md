@@ -40,7 +40,7 @@ No Sanductor account, subscription or hosted relay exists or is planned.
 brew install sanductor
 ```
 
-Or unzip a [signed release](https://github.com/MikeMcQuaid/Sanductor/releases) into /Applications.
+Or [download](https://github.com/MikeMcQuaid/Sanductor/releases) and unzip a signed release into /Applications.
 
 ### 🎬 Getting started
 
@@ -58,6 +58,7 @@ Host Git skips hooks and uses `~/.gitconfig` for filters and signers.
 Symlinks can point here but cannot grant access outside the workspace.
 Run `brew install` for your agents in the main checkout’s Shell.
 Agents survive quitting via [`herdr`][herdr]; Shell tabs close.
+Resuming a conversation recreates its old worktree path when possible.
 Agents can change shared files and upload readable code; [review their work](https://mikemcquaid.com/why-open-source-maintainers-thrive-in-the-llm-era/) before trusting it.
 Keep your main keychain; see [`sandvault` recovery](https://github.com/webcoyote/sandvault#fix-the-security-popup) for permission prompts.
 

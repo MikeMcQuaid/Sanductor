@@ -161,6 +161,24 @@ struct SessionServiceIntegrationTests {
         let kept = try #require(sessions.first { $0.session.id == "doomed" })
         #expect(kept.worktreePath == worktreePath)
         #expect(kept.session.title == "doomed")
+
+        _ = try await world.service.resumeInNewWorktree(
+            kept.session, repository: world.repository, restoring: kept.worktreePath,
+        )
+        #expect(FileManager.default.fileExists(atPath: worktreePath + "/.git"))
+    }
+
+    @Test
+    func `restore keeps the directory spelling when Git still knows the worktree`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let path = try await world.service.createWorktreePath(repository: world.repository, branch: "Mixed_name-1")
+        try FileManager.default.removeItem(atPath: path)
+        let restored = try await world.service.createWorktreePath(
+            repository: world.repository, branch: "resume", restoring: path,
+        )
+        #expect(restored == path)
+        #expect(await world.service.git.branchExists(repository: world.repository, branch: "Mixed_name-1"))
     }
 
     @Test
@@ -231,7 +249,7 @@ struct SessionServiceIntegrationTests {
         #expect(past.title == "old prompt")
         #expect(world.service.transcriptEntries(for: past).first?.text == "old prompt")
 
-        _ = try await world.service.resumeInNewWorktree(past, repository: world.repository)
+        _ = try await world.service.resumeInNewWorktree(past, repository: world.repository, restoring: worktree.path)
         let groups = await world.service.overview().groups
         let resumed = try #require(groups.first?.items.first { $0.worktree.branch.contains("resume") })
         let copied = try #require(runner.transcriptDirectory(

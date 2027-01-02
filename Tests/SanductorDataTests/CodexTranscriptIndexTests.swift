@@ -99,13 +99,18 @@ struct CodexTranscriptIndexTests {
             #"{"cwd":"/worktrees/one","id":"session-new","thread_source":"subagent"}}"#
         try (subagent + "\n").write(toFile: day + "/rollout-subagent.jsonl", atomically: true, encoding: .utf8)
 
-        let sessions = await CodexTranscriptIndex(root: root).sessions(workingDirectory: "/worktrees/one")
+        let index = CodexTranscriptIndex(root: root)
+        let sessions = await index.sessions(workingDirectory: "/worktrees/one")
         // The file stem is the row identity; the embedded session id
         // is what resume passes to Codex.
         #expect(sessions.map(\.id) == ["rollout-newer", "rollout-older"])
         #expect(sessions.map(\.resumeID) == ["session-new", "session-old"])
         #expect(sessions.first?.title == "fix the crash")
         #expect(sessions.allSatisfy { $0.agent == .codexCLI })
+        let resumed = await index.sessions(
+            workingDirectory: "/worktrees/one", resuming: "session-old", resumedAt: Date(),
+        )
+        #expect(resumed.map(\.resumeID) == ["session-old", "session-new"])
     }
 
     @Test

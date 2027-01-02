@@ -1,4 +1,3 @@
-import Foundation
 import SanductorDomain
 
 public extension RemoteHerdr {
@@ -10,21 +9,11 @@ public extension RemoteHerdr {
             throw RemoteError("The Mac has not published a transcript for this agent.")
         }
 
-        let size = try await connection.execute(configuration.command(["/usr/bin/stat", "-Lf", "%z", path]))
-        guard let fileSize = Int(size.trimmingCharacters(in: .whitespacesAndNewlines)), fileSize >= 0 else {
-            throw RemoteError("Could not read the agent's transcript size.")
-        }
-
-        var window = RecentTranscript(fileSize: fileSize)
+        var window = RecentTranscript()
         try Task.checkCancellation()
-        let stream = try await followFile(
-            #"test -r "$1" || exit 1"#, options: "-c +\(window.offset + 1) -f", arguments: [path],
-        )
+        let stream = try await followFile(Self.transcriptSetup, options: #"-c "+$start" -f"#, arguments: [path])
         defer { stream.close() }
         try await withTaskCancellationHandler {
-            if fileSize == 0 {
-                await update([])
-            }
             for try await packet in stream.output {
                 try Task.checkCancellation()
                 if try window.append(packet) {
@@ -35,6 +24,15 @@ public extension RemoteHerdr {
             stream.close()
         }
     }
+
+    /// One SSH channel. Include the byte before the window to detect a split record.
+    internal static let transcriptSetup = #"""
+    test -f "$1" && test -r "$1" || exit 1
+    size=$(/usr/bin/stat -Lf %z "$1") || exit 1
+    start=$((size - \#(RecentTranscript.maximumBytes)))
+    [ "$start" -gt 0 ] || start=1
+    printf '%s\n' "$size"
+    """#
 
     /// Uses the same agent-only submission as the Mac, without a terminal takeover.
     func reply(_ reply: ReaderReply, paneID: String) async throws {

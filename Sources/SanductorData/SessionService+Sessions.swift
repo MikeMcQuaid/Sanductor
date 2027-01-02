@@ -12,8 +12,8 @@ public extension SessionService {
         transcripts.entries(in: URL(fileURLWithPath: past.path))
     }
 
-    /// The transcript a live session's agent is writing: its newest
-    /// in the worktree, the one `pastSessions` leaves out of the list.
+    /// The resumed Codex transcript or the agent's newest in the
+    /// worktree, the one `pastSessions` leaves out of the list.
     @concurrent
     func liveTranscript(agent: AgentKind?, in worktreePath: String) async -> TranscriptSession? {
         guard let agent else {
@@ -259,14 +259,6 @@ public extension SessionService {
         store.load().intentionallyClosed.contains(worktreePath)
     }
 
-    /// A session starting or resuming clears the deliberate-close
-    /// mark, so automatic resumes apply again afterwards.
-    internal func clearIntentionalClose(worktreePath: String) {
-        store.update { metadata in
-            metadata.intentionallyClosed.removeAll { $0 == worktreePath }
-        }
-    }
-
     /// Whether a closed session is recorded for a worktree, so panes
     /// can offer resuming even when no transcript lists under it.
     func hasRecordedSession(worktreePath: String) -> Bool {
@@ -328,8 +320,7 @@ public extension SessionService {
     // MARK: Internal
 
     /// Earlier conversations for a worktree, newest first, from every
-    /// runner with per-directory transcripts. A live session's own
-    /// transcript is its directory's newest, so that one is skipped.
+    /// runner. A live session's own transcript is skipped.
     /// The repository's main checkout also collects conversations
     /// orphaned by deleted worktrees, so they stay readable and
     /// resumable.
@@ -369,7 +360,13 @@ public extension SessionService {
             return scoped
         }
 
-        let codex = await codexIndex.sessions(workingDirectory: workingDirectory)
+        let metadata = store.load()
+        let name = liveSession?.name ?? metadata.sessionsByWorktree[workingDirectory]
+        let codex = await codexIndex.sessions(
+            workingDirectory: workingDirectory,
+            resuming: name.flatMap { agentKind(of: $0) == .codexCLI ? metadata.resumeIDs[$0] : nil },
+            resumedAt: name.flatMap { metadata.resumedAt[$0] },
+        )
         let hidesNewestCodex = liveSession?.agent == .codexCLI
         return scoped + (hidesNewestCodex ? Array(codex.dropFirst()) : codex)
     }

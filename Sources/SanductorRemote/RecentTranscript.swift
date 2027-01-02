@@ -3,27 +3,36 @@ import SanductorDomain
 
 /// A bounded snapshot followed by live JSONL records from the same byte offset.
 struct RecentTranscript {
-    // MARK: Lifecycle
-
-    init(fileSize: Int) {
-        // Include the preceding byte: if the window starts on a record boundary
-        // it is a newline, otherwise discard the fragment through its newline.
-        offset = max(0, fileSize - Self.maximumBytes - 1)
-        initialBytesRemaining = fileSize - offset
-        lines = RemoteLines(skippingRecordsOver: Self.maximumBytes, skippingFirst: fileSize > Self.maximumBytes)
-    }
-
     // MARK: Internal
 
-    let offset: Int
+    static let maximumBytes = 262_144
+
     private(set) var entries: [TranscriptEntry] = []
 
     /// Publish the opening window once, then only when a visible record arrives.
     mutating func append(_ packet: Data) throws -> Bool {
-        let loading = initialBytesRemaining > 0
-        initialBytesRemaining = max(0, initialBytesRemaining - packet.count)
+        let loading = lines == nil || initialBytesRemaining > 0
+        var body = packet
+        if lines == nil {
+            // The size line can straddle packets or share one with the first records.
+            let end = packet.firstIndex(of: UInt8(ascii: "\n")) ?? packet.endIndex
+            header.append(packet[..<end])
+            guard header.count <= String(Int.max).utf8.count,
+                  let text = String(data: header, encoding: .utf8), let size = Int(text), size >= 0
+            else {
+                throw RemoteError("Could not read the agent's transcript size.")
+            }
+            guard end < packet.endIndex else {
+                return false
+            }
+
+            initialBytesRemaining = min(size, Self.maximumBytes + 1)
+            lines = RemoteLines(skippingRecordsOver: Self.maximumBytes, skippingFirst: size > Self.maximumBytes)
+            body = packet[end...].dropFirst()
+        }
+        initialBytesRemaining = max(0, initialBytesRemaining - body.count)
         let count = entries.count
-        for line in try lines.append(packet) {
+        for line in try lines?.append(body) ?? [] {
             let start = entries.count
             TranscriptParser.append(line, to: &entries)
             if start < entries.count, entries[start].role == .user {
@@ -55,9 +64,9 @@ struct RecentTranscript {
 
     private static let maximumTurns = 3
     private static let maximumEntries = 100
-    private static let maximumBytes = 262_144
 
-    private var initialBytesRemaining: Int
-    private var lines: RemoteLines
+    private var header: Data = .init()
+    private var initialBytesRemaining = 0
+    private var lines: RemoteLines?
     private var userInputs: [Int] = []
 }

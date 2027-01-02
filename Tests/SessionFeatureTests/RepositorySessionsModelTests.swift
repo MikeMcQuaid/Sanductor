@@ -62,6 +62,7 @@ struct RepositorySessionsModelTests {
         model.fileExists = { _ in false }
         await model.load()
         #expect(model.selected != nil)
+        #expect(model.originalWorktreePath == "/worktrees/gone")
         #expect(model.selectedWorktreePath == nil)
 
         model.fileExists = { _ in true }

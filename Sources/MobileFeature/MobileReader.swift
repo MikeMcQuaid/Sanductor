@@ -63,18 +63,32 @@
                             .environment(\.openURL, .agentWebLink)
                     }
                 } else {
-                    LaunchProgressView("Reading the conversation…", waitingOn: path == nil
-                        ? "the updated Mac app to publish this agent's transcript" : "the agent's first message")
+                    LaunchProgressView("Reading the conversation…", waitingOn: "the agent's transcript")
                 }
             }
-            .task(id: phase == .active ? path : nil) {
+            .task(id: phase == .active ? path ?? "" : nil) {
                 error = nil
                 entries = nil
-                guard phase == .active, let path, let client = model.remote else {
+                guard phase == .active, let client = model.remote else {
                     return
                 }
 
                 do {
+                    guard let path else {
+                        let sidebar = try await client.sidebar()
+                        try Task.checkCancellation()
+                        guard model.remote === client else {
+                            return
+                        }
+                        guard session.sidebarEntry(in: sidebar)?.transcriptPath != nil else {
+                            error = "Reader will open automatically when the Mac publishes this transcript."
+                            return
+                        }
+
+                        model.sidebar = sidebar
+                        return
+                    }
+
                     try await client.followTranscript(at: path) { @MainActor latest in
                         if Task.isCancelled == false {
                             entries = latest

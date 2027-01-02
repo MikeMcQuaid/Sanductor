@@ -245,8 +245,13 @@ fi
 resolved="${scratch}/Sanductor.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 for configuration in Release Debug; do
   override="${configuration/Release/}"
+  : >"${scratch}/xcode-invocations"
   env -u SANDUCTOR_DEVELOPMENT_TEAM PATH="${scratch}/bin:${PATH}" HOME="${none}" SV_SESSION_ID= \
     XCODE_CONFIGURATION="${override}" "${scratch}/script/build" >"${scratch}/build.log" 2>&1
+  # The IDE has its own package cache, independent of the scripted build.
+  grep -- '-resolvePackageDependencies' "${scratch}/xcode-invocations" |
+    grep -- '-scheme Sanductor-iOS' | grep -- '-onlyUsePackageVersionsFromResolvedFile' |
+    grep -Ev -- '-derivedDataPath|-clonedSourcePackagesDirPath' >/dev/null
   ! grep -q '^DEVELOPMENT_TEAM=' "${scratch}/xcode-arguments" || exit 1
   app=".DerivedData/Build/Products/${configuration}/Sanductor.app"
   [[ "$(tail -1 "${scratch}/build.log")" == "${app}" ]] || exit 1
@@ -276,11 +281,17 @@ PINS
   [[ "$(stat -f %Sm -t %Y "${resolved}")" == 2000 ]] || exit 1
 
   /bin/rm -f "${scratch}/profiles-read" "${resolved}"
+  : >"${scratch}/xcode-invocations"
   env -u SANDUCTOR_DEVELOPMENT_TEAM PATH="${scratch}/bin:${PATH}" SV_SESSION_ID=fixture \
     XCODE_CONFIGURATION="${override}" HOME="${scratch}/home-one" \
     "${scratch}/script/build" >"${scratch}/sandbox.log" 2>&1
   [[ ! -e "${scratch}/profiles-read" && ! -e "${scratch}/Signing.xcconfig" ]] || exit 1
-  [[ -f "${resolved}" ]] || exit 1
+  [[ ! -s "${scratch}/xcode-invocations" ]] || exit 1
+  [[ "$(stat -f %Lp "${resolved}")" == 644 ]] || exit 1
+  # Repair the private copy left by older sandbox builds even if the pins match.
+  chmod 600 "${resolved}"
+  "${scratch}/script/package-pins"
+  [[ "$(stat -f %Lp "${resolved}")" == 644 ]] || exit 1
   grep -A 1 '^--configuration$' "${scratch}/swift-arguments" |
     grep -x "$(tr '[:upper:]' '[:lower:]' <<<"${configuration}")" >/dev/null
   grep -qx -- --force-resolved-versions "${scratch}/swift-arguments"

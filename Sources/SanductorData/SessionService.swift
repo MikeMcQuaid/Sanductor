@@ -284,6 +284,8 @@ public struct SessionService: Sendable {
         store.update { metadata in
             metadata.prompts[sessionName] = prompt.template
             metadata.arguments[sessionName] = arguments
+            metadata.resumeIDs[sessionName] = nil
+            metadata.resumedAt[sessionName] = nil
             metadata.sessionsByWorktree[slot.path] = sessionName
             metadata.intentionallyClosed.removeAll { $0 == slot.path }
         }

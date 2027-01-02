@@ -84,6 +84,11 @@ fi
 # the app's alone, so the flag is the only answer from a script.
 ARGS+=(-skipPackagePluginValidation)
 
+# Xcode opened from Finder uses its own package cache. Populate it with
+# the same pins even when the build below already has every checkout.
+xcodebuild -resolvePackageDependencies -project Sanductor.xcodeproj -scheme Sanductor-iOS \
+  -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation -quiet ARCHS=arm64
+
 xcodebuild "${ARGS[@]}" "${ACTIONS[@]}"
 
 app=".DerivedData/Build/Products/${configuration}/Sanductor.app"

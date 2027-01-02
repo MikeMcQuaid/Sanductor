@@ -53,7 +53,7 @@ extension MobileSession {
             lastEventAt: matches ? entry.lastEventAt : nil,
             feedbackPhase: entry.target.branch == branch ? entry.feedbackPhase : nil,
             paneID: id,
-            transcriptPath: matches ? entry.transcriptPath : nil,
+            transcriptPath: entry.paneID == id || matches ? entry.transcriptPath : nil,
         )
     }
 }

@@ -690,7 +690,12 @@ anything. Foreign-session discovery is reconciliation in
 
 All worktrees share a Codex transcript index for their sandbox. One
 scan groups the rollouts by working directory, and concurrent callers
-use its result. The one-second listing lifetime starts at completion.
+use its result. A resumed Codex rollout keeps its original directory
+in the header. The same index resolves its recorded resume ID across
+directories for Reader and the phone's sidebar. Each scan checks
+modification times and only parses changed heads among the newest
+2,000 files, stopping at the first prompt.
+The one-second listing lifetime starts at completion.
 The performance log records each scan as `codex-transcripts`.
 
 Model names and per-model effort levels come from Claude Code's SDK
@@ -1037,7 +1042,7 @@ answers with the launch's failure when there is one rather than
 claiming it started; they are tested from
 the `SanductorIntentTests` UI bundle through `AppIntentsTesting`, with
 Start Agent Session checked to exist rather than run. The repository
-page resumes any past conversation into a fresh worktree.
+page resumes a conversation in its worktree or recreates it if gone.
 
 ### Watch and steer
 
@@ -2708,23 +2713,31 @@ steps.
   a process whose files an upgrade deleted. herdr keeps sessions across
   app restarts, not across agent upgrades. Startup keeps checking when
   a snapshot temporarily omits the named pane; a liveness check only
-  retries when the matching pane is reported finished.
+  retries when the matching pane is reported finished. Sanductor
+  remembers the conversation that actually started and clears the
+  recorded ID when only a fresh session succeeds.
 - While agents or shells run, `SleepInhibitor` defers idle sleep;
   sessions that died with sleep resume on wake.
 - Every earlier conversation in a worktree is listed from its
-  transcript directory and readable as a rendered log; resuming into a
-  fresh worktree copies the transcript into the new cwd's directory
-  first. Deleting a worktree keeps its conversations on the repository
+  transcript directory and readable as a rendered log. When the
+  worktree is gone, resume reuses its recorded path if it is a free
+  direct child of the repository's worktree directory. Only then can
+  `git worktree add --force` replace a stale registration, always
+  with `-b` to preserve any surviving branch.
+  The new branch starts from the usual default base.
+  A different directory needs a copy of a per-directory transcript.
+  Deleting a worktree keeps its conversations on the repository
   page: the recorded session names attribute orphaned transcript
   directories, and every directory under the repository's `worktrees`
   containers is scanned too.
 - A live session can show its conversation in place of its terminal:
   the session strip's reader button swaps in the rendered log the
-  conversations page uses, read from the transcript the agent is
-  writing (its newest in the worktree, the one the list leaves out).
-  Lookup searches only that agent’s transcripts. The live Reader keeps
-  its rendered log and scroll position across terminal and worktree
-  switches, then catches up with writes made while it was hidden.
+  conversations page uses. Reader follows the agent's newest transcript
+  in the worktree. An explicit Codex resume takes precedence until a
+  different conversation gets a later update in the worktree, as happens
+  with `/new`. The list leaves the live transcript out. Reader keeps its
+  rendered log and scroll position across terminal and worktree switches,
+  then catches up with writes made while it was hidden.
   Both Mac views start with the newest 256 KiB of transcript. If that
   contains only bookkeeping or a partial record, they look back up to
   8 MiB for readable text. They lay out at most 24 recent entries
@@ -2744,10 +2757,13 @@ steps.
   session with none yet is asked again on
   `RefreshCadence.transcriptDiscoverySeconds`: the agent creates the
   file, and a new worktree's directory with it, so nothing is there to
-  watch. The iPhone opens the latest 256 KiB over SSH and follows
-  appends from the same file position. It shows up to three user
-  turns, keeping at most 256 KiB of text across 100 entries, even when
-  an agent runs for a long time between prompts. The phone orders
+  watch. The iPhone reads the file size and latest 256 KiB over one
+  SSH channel and follows appends from the same file position.
+  A branch switch keeps the transcript for the same pane. A missing
+  path prompts one sidebar read, then Reader opens automatically on
+  publication. It shows up to three user turns, keeping at most
+  256 KiB of text across 100 entries, even when an agent runs for a
+  long time between prompts. The phone orders
   its live sessions by the Mac's status and latest event. Reader on
   either device accepts short single-line replies for the selected
   agent. Drafts live only in the native field, which clears when herdr
@@ -3376,7 +3392,7 @@ package activity and measured release size and build costs.
 | Textual | native Markdown rendering and GitHub style | approved exception to the star threshold. The `sanductor` branch of [our fork](https://github.com/MikeMcQuaid/textual) includes rich copying. Both apps disable maths. |
 | SwiftSoup | HTML fragments in Markdown | native parsing of nested review disclosures and formatting |
 | swift-tree-sitter | highlighting runtime | official-organisation exception, pinned to a published release |
-| tree-sitter-* grammars | highlighting | Prefer release tags, including alex-pinkus's generated Swift parser. Ruby tracks `master` for the heredoc scanner fix, locked in `Package.resolved`. Python 0.23.6 and CSS 0.23.2 stay on working revisions because 0.25.0 omits their scanners. |
+| tree-sitter-* grammars | highlighting | Prefer release tags, including alex-pinkus's generated Swift parser. Ruby tracks `master` for the heredoc scanner fix, locked in `Package.resolved`. Python 0.23.6 and CSS 0.23.2 stay on working revisions because 0.25.0 omits their scanners. PHP pins the 0.26.0 commit because Xcode can have the commit without its tag. |
 
 System frameworks (WebKit, UserNotifications, FSEvents, Network and
 FoundationModels, weak-linked because CI's runner OS lacks it) and
@@ -3404,8 +3420,12 @@ SwiftPM hashes the root manifest for `originHash`. Xcode's only
 direct dependency is the local package at `.`, so it hashes the
 checkout's absolute path. `script/package-pins` sets that hash in
 the workspace copy so opening the project uses the pinned commits
-without resolving release tags again. Unchanged pins keep their
-timestamp. User-specific Xcode state stays ignored.
+without resolving release tags again. The copy stays readable by
+the host after a sandbox build. Unchanged pins keep their timestamp.
+On the host, `script/build` resolves the iPhone scheme in Xcode's
+default package directory before building the Mac app with the
+separate checkouts in `.build`.
+User-specific Xcode state stays ignored.
 Builds, tests and analysis require those pinned versions,
 so pull requests and main use the same dependencies with warm or cold
 caches.
@@ -3573,7 +3593,7 @@ Its [Swift parser](https://github.com/dependabot/dependabot-core/blob/v0.409.0/s
 skips branch and revision pins. At 08:20 UTC on Friday a separate
 [workflow](.github/workflows/package-pins.yml) checks these exceptions.
 It can also run manually on `main`. It proposes new Textual `sanductor`
-and Ruby `master` commits and eligible Ruby, Python or CSS releases.
+and Ruby `master` commits and eligible Ruby, Python, CSS or PHP releases.
 Ordinary releases return to Dependabot once the revision or branch pin
 is replaced. A new upstream Textual release gets a separate draft PR to
 check whether we can drop the fork without losing fixes or adding maths.

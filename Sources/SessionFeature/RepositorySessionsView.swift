@@ -171,7 +171,7 @@ public struct RepositorySessionsView: View {
             Button("Resume in new worktree") { model.resumeSelected(onResumed: onResumed) }
                 .controlSize(.small)
                 .hoverHelp(
-                    "This conversation's worktree is gone; continue it in a fresh worktree and branch",
+                    "Continue on a new branch, recreating the original worktree directory if available",
                 )
         }
     }
@@ -217,7 +217,7 @@ public struct RepositorySessionsView: View {
                 .agentOutputLinks(
                     service: model.service,
                     path: model.worktreePath ?? model.repository.path,
-                    relativeTo: model.sessions.first { $0.session.id == selected.id }?.worktreePath,
+                    relativeTo: model.originalWorktreePath,
                 )
                 .id(selected)
         } else {

@@ -5,6 +5,59 @@ import Testing
 
 struct ReaderReplyIntegrationTests {
     @Test
+    func `both Readers find Codex sessions resumed in another worktree`() async throws {
+        let world = try await World.make()
+        defer { world.tearDown() }
+        let directory = world.paths.sandboxHome + "/.codex/sessions"
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let rollout = directory + "/rollout-one.jsonl"
+        let header = #"{"type":"session_meta","payload":{"cwd":"/deleted","id":"original"}}"#
+        try Data(header.utf8).write(to: URL(filePath: rollout))
+        let path = world.repository.path
+        let name = SessionName.make(repository: world.repository.name, branch: "old", agent: .codexCLI)
+        world.service.store.update { metadata in
+            metadata.sessionsByWorktree[path] = name
+            metadata.resumeIDs[name] = "original"
+            metadata.resumedAt[name] = Date()
+        }
+        let pane = HerdrPane(
+            sessionName: name,
+            paneID: "p1",
+            isFinished: false,
+            activity: .done,
+            foregroundCommand: nil,
+            currentPath: path,
+        )
+        let item = await world.service.item(
+            worktree: world.service.mainCheckout(of: world.repository, baseRef: nil),
+            baseRef: nil,
+            facts: nil,
+            reading: SidebarReading(panes: [pane], activity: [:], metadata: world.service.store.load()),
+        )
+        #expect(item.session?.transcriptPath == rollout)
+        #expect(await world.service.liveTranscript(agent: .codexCLI, in: path)?.path == rollout)
+
+        let next = directory + "/rollout-two.jsonl"
+        let conversation = """
+        {"type":"session_meta","payload":{"cwd":"\(path)","id":"new"}}
+        {"type":"event_msg","payload":{"type":"agent_message","message":"new reply"}}
+        """
+        try Data(conversation.utf8).write(to: URL(filePath: next))
+        try await Task.sleep(for: .milliseconds(1_100))
+        let updated = await world.service.item(
+            worktree: item.worktree,
+            baseRef: nil,
+            facts: nil,
+            reading: SidebarReading(panes: [pane], activity: [:], metadata: world.service.store.load()),
+        )
+        #expect(updated.session?.transcriptPath == next)
+        #expect(updated.pastSessions.map(\.resumeID) == ["original"])
+        #expect(await world.service.lastReply(agent: .codexCLI, in: path) == "new reply")
+        let attempts = await world.service.resumeCommands(sessionName: name, agent: .codexCLI, worktreePath: path)
+        #expect(attempts.first?.resumeID == "new")
+    }
+
+    @Test
     func `opening a Claude reader leaves the Codex index untouched`() async throws {
         let world = try await World.make()
         defer { world.tearDown() }

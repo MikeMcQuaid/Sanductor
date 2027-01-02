@@ -8,6 +8,8 @@ import SanductorDomain
 /// prompt. Every way in therefore replaces whatever holds the label
 /// and is checked for still being alive a moment later.
 extension SessionService {
+    typealias ResumeAttempt = (command: String, resumeID: String?)
+
     /// Resumes the session last recorded in a worktree, whether or
     /// not a live workspace still carries it, and whether or not
     /// the one that does is still alive: a refused conversation
@@ -35,7 +37,6 @@ extension SessionService {
             trying: resumeCommands(sessionName: sessionName, agent: agent, worktreePath: worktree.path),
             repositoryTokenID: repositoryTokenID,
         )
-        clearIntentionalClose(worktreePath: worktree.path)
     }
 
     /// Relaunches a past conversation in its own worktree, replacing
@@ -53,39 +54,40 @@ extension SessionService {
             branch: worktree.branch,
             agent: past.agent,
         )
-        let agentRunner = runner(for: past.agent)
-        var commands = [agentRunner.resumeCommand(resumeID: past.resumeID, extraArguments: "")]
-        commands += await resumeCommands(
+        let preferred = runner(for: past.agent).resumeCommand(resumeID: past.resumeID, extraArguments: "")
+        var commands = await resumeCommands(
             sessionName: sessionName,
             agent: past.agent,
             worktreePath: worktree.path,
-        ).filter { commands.contains($0) == false }
+        ).filter { $0.command != preferred }
+        commands.insert((preferred, past.resumeID), at: 0)
         try await start(
             sessionName: sessionName, directory: worktree.path, trying: commands, repositoryTokenID: repositoryTokenID,
         )
-        remember(sessionName: sessionName, worktreePath: worktree.path, resumeID: past.resumeID)
         await ConversationBackup(paths: paths).store(past, worktree: worktree)
         return sessionName
     }
 
-    /// Creates a fresh worktree and branch and resumes a past
-    /// conversation there. The transcript is copied into the new
-    /// working directory's transcript directory first, because agents
-    /// look sessions up by working directory.
-    public func resumeInNewWorktree(_ past: TranscriptSession, repository: Repository) async throws -> String {
+    /// Recreate the original directory independently of the new branch name.
+    public func resumeInNewWorktree(
+        _ past: TranscriptSession, repository: Repository, restoring originalPath: String,
+    ) async throws -> String {
         let seed = past.title.isEmpty ? past.id : past.title
-        let slot = try await createWorktree(repository: repository, named: branchName(for: "resume " + seed))
-        let worktreePath = slot.path
+        let slot = try await createWorktree(
+            repository: repository, named: branchName(for: "resume " + seed), restoring: originalPath,
+        )
         let sessionName = SessionName.make(repository: repository.name, branch: slot.branch, agent: past.agent)
         let agentRunner = runner(for: past.agent)
-        await progress("Copying the transcript into the new worktree")
-        copyTranscript(past, intoWorktree: worktreePath, using: agentRunner)
+        if slot.path != originalPath {
+            await progress("Copying the transcript into the new worktree")
+            copyTranscript(past, intoWorktree: slot.path, using: agentRunner)
+        }
         try await startFresh(
             sessionName: sessionName,
-            directory: worktreePath,
+            directory: slot.path,
             command: agentRunner.resumeCommand(resumeID: past.resumeID, extraArguments: ""),
         )
-        remember(sessionName: sessionName, worktreePath: worktreePath, resumeID: past.resumeID)
+        remember(sessionName: sessionName, worktreePath: slot.path, resumeID: past.resumeID)
         await awaitReady(sessionName: sessionName)
         return sessionName
     }
@@ -94,10 +96,10 @@ extension SessionService {
     /// until one is still running, and killing whatever holds the
     /// name before each attempt. Throws when none of them stayed up.
     func start(
-        sessionName: String, directory: String, trying commands: [String], repositoryTokenID: String? = nil,
+        sessionName: String, directory: String, trying commands: [ResumeAttempt], repositoryTokenID: String? = nil,
     ) async throws {
         var failure: any Error?
-        for command in commands {
+        for (command, resumeID) in commands {
             let token = try await repositoryToken(for: .init(repositoryTokenID: repositoryTokenID), at: directory)
             await progress("Trying `" + command.prefix(Self.commandPreview) + "`")
             do {
@@ -108,14 +110,16 @@ extension SessionService {
                 failure = error
                 continue
             }
+            let started = Date()
             await progress("Checking the agent is still running")
             if await isRunning(sessionName: sessionName) {
+                remember(sessionName: sessionName, worktreePath: directory, resumeID: resumeID, at: started)
                 await awaitReady(sessionName: sessionName)
                 return
             }
         }
         throw failure ?? CommandError(
-            command: commands.last ?? sessionName,
+            command: commands.last?.command ?? sessionName,
             result: ProcessResult(
                 status: 1,
                 standardOutput: "",
@@ -212,19 +216,22 @@ extension SessionService {
     /// transcripts still name, then a fresh one. Relaunching with
     /// the original prompt is deliberately not among them: it would
     /// re-run the whole task against an already changed worktree.
-    func resumeCommands(sessionName: String, agent: AgentKind, worktreePath: String) async -> [String] {
+    func resumeCommands(sessionName: String, agent: AgentKind, worktreePath: String) async -> [ResumeAttempt] {
         let metadata = store.load()
         let arguments = metadata.arguments[sessionName] ?? ""
         let agentRunner = runner(for: agent)
-        var commands = [String]()
-        if let resumeID = metadata.resumeIDs[sessionName] {
-            commands.append(agentRunner.resumeCommand(resumeID: resumeID, extraArguments: arguments))
-        }
-        let past = await sessionsInDirectories(of: worktreePath, liveSession: nil, agent: agent)
+        var ids = await sessionsInDirectories(of: worktreePath, liveSession: nil, agent: agent)
             .prefix(Self.transcriptAttempts)
-            .map { agentRunner.resumeCommand(resumeID: $0.resumeID, extraArguments: arguments) }
-        commands += past.filter { commands.contains($0) == false }
-        commands.append(agentRunner.launchCommand(extraArguments: arguments, promptFile: nil))
+            .map(\.resumeID)
+        // The Codex index already accounts for a later /new in the same pane.
+        if let recorded = metadata.resumeIDs[sessionName], agent != .codexCLI || ids.contains(recorded) == false {
+            ids.removeAll { $0 == recorded }
+            ids.insert(recorded, at: 0)
+        }
+        var commands: [ResumeAttempt] = ids.map { id in
+            (agentRunner.resumeCommand(resumeID: id, extraArguments: arguments), id)
+        }
+        commands.append((agentRunner.launchCommand(extraArguments: arguments, promptFile: nil), nil))
         return commands
     }
 
@@ -299,9 +306,10 @@ extension SessionService {
         try? FileManager.default.copyItem(atPath: past.path, toPath: directory + "/" + past.resumeID + ".jsonl")
     }
 
-    private func remember(sessionName: String, worktreePath: String, resumeID: String) {
+    private func remember(sessionName: String, worktreePath: String, resumeID: String?, at started: Date = Date()) {
         store.update { metadata in
             metadata.resumeIDs[sessionName] = resumeID
+            metadata.resumedAt[sessionName] = resumeID == nil ? nil : started
             metadata.sessionsByWorktree[worktreePath] = sessionName
             metadata.intentionallyClosed.removeAll { $0 == worktreePath }
         }

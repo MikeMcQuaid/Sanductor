@@ -21,7 +21,7 @@ extension RepositoryTokenTests {
         try await service.start(
             sessionName: "resume-test",
             directory: path,
-            trying: ["false", verify + "; command cat >/dev/null"],
+            trying: [("false", nil), (verify + "; command cat >/dev/null", nil)],
             repositoryTokenID: "U_one/R_one",
         )
         #expect(FileManager.default.fileExists(atPath: path + "/resumed"))
