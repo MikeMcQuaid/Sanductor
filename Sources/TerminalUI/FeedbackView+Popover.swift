@@ -2,6 +2,8 @@ import SanductorData
 import SwiftUI
 
 extension FeedbackView {
+    static let spacing: CGFloat = 8
+
     var currentActivity: String {
         if reviewIsBusy {
             "Review in progress"
@@ -50,13 +52,10 @@ extension FeedbackView {
                 if canStop {
                     update { $0.stopLoop() }
                 } else {
-                    startLoop()
+                    await startLoop()
                 }
             }
-            .hoverHelp(canStop
-                ? "Stop loop; the agent’s current turn continues"
-                : startUnavailableReason ?? (localOnly ? "Start loop: review and fix up to the chosen round limit"
-                    : "Start loop: fix selected feedback locally and keep watching GitHub"))
+            .hoverHelp(canStop ? "Stop loop; the agent’s current turn continues" : startUnavailableReason ?? startHelp)
         }
     }
 
@@ -72,6 +71,12 @@ extension FeedbackView {
             }
             .hoverHelp("Run the chosen local reviewer; inspect findings before copying or fixing")
         }
+    }
+
+    private var startHelp: String {
+        (localOnly ? "Start loop: review and fix up to the chosen round limit"
+            : "Start loop: fix selected feedback locally and keep watching GitHub")
+            + ", starting an agent if none is running"
     }
 
     private var canStop: Bool {

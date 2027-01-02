@@ -4123,7 +4123,21 @@ a changed or otherwise diverged remote head waits for the user to
 integrate it. Captured heads, branch, session, permissions and feedback
 are checked again immediately before delivery. Agents receive both the
 published feedback and the current local scope and preserve unrelated
-changes. No automation starts a session or switches branches.
+changes.
+
+Only the Start loop click can start an agent for Autofix. When the
+branch's worktree has none running, the click resumes its last
+conversation, or launches the default agent without a prompt, and the
+loop begins once the agent is listed. Starting the loop first would
+report it as needing attention while its agent was still launching. A
+launch or resume already under way there, from any surface, is waited
+for instead, since a second launch under the same session name would
+kill it. Whoever started the agent, one that fails to appear leaves the
+loop stopped and says so in the popover. These launches never receive
+a repository token. Nothing else in Autofix starts a session, creates a
+worktree or switches branches: a loop without a worktree waits for one,
+and a running loop whose agent closes waits rather than replacing it, so
+remote feedback alone never launches an agent.
 
 A PR loop also handles upstream merge conflicts before gathering CI and
 reviews, since conflicts can prevent those checks from running. When

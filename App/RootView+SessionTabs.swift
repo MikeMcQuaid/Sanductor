@@ -63,6 +63,7 @@ extension RootView {
             repository: repository(of: item),
             service: dependencies.service,
             progress: dependencies.dashboard.launchProgress,
+            resumingPaths: Bindable(dependencies.dashboard).resumingPaths,
             onWorktreeFocus: { focusConversation(at: $0) },
             onNewSession: { startingSession = item.worktree.path },
             onOpenEditor: { setCentreEditor(true, at: item.worktree.path) },
@@ -79,6 +80,7 @@ extension RootView {
             service: dependencies.service,
             worktreePath: item.worktree.path,
             progress: dependencies.dashboard.launchProgress,
+            resumingPaths: Bindable(dependencies.dashboard).resumingPaths,
             onNewSession: { startingSession = item.worktree.path },
             onOpenEditor: { setCentreEditor(true, at: item.worktree.path) },
             onResumed: { await sessionStarted(in: item.worktree.path) },
@@ -107,9 +109,9 @@ extension RootView {
     /// try to attach without a terminal). Failures surface in the
     /// error log, so a resume that cannot launch says why.
     func resumeLatest(in item: WorktreeItem, repositoryTokenID: String? = nil) async {
-        resumingWorktree = item.worktree.path
+        dependencies.dashboard.resumingPaths.insert(item.worktree.path)
         defer {
-            resumingWorktree = nil
+            dependencies.dashboard.resumingPaths.remove(item.worktree.path)
         }
         let context = item.worktree.path
         dependencies.dashboard.launchProgress.begin("Resuming")

@@ -54,8 +54,6 @@ public struct FeedbackView: View {
 
     // MARK: Internal
 
-    static let spacing: CGFloat = 8
-
     let service: SessionService
     let repositoryPath: String
     let worktreePath: String?
@@ -191,11 +189,15 @@ public struct FeedbackView: View {
         onReview?(state.reviewer ?? .claudeCode)
     }
 
-    func startLoop() {
+    func startLoop() async {
         isStarting = true
+        message = "Starting an agent on this branch"
         defer { isStarting = false; generation += 1 }
         do {
-            try service.startFeedbackLoop(state)
+            message = await startAutofixAgent?(state, summary?.headBranch) ?? ""
+            if message.isEmpty {
+                try service.startFeedbackLoop(state)
+            }
         } catch {
             message = error.localizedDescription
         }
@@ -212,6 +214,8 @@ public struct FeedbackView: View {
     @State private var message = ""
     @Environment(\.feedbackStack)
     private var feedbackStack
+    @Environment(\.startAutofixAgent)
+    private var startAutofixAgent
 
     @State private var isCopying = false
     @State private var isReviewing = false

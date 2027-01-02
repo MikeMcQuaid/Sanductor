@@ -5,6 +5,18 @@ import SanductorDomain
 /// Starting an agent from the Pull requests tab, which has no form of
 /// its own; split from the sessions file for length.
 public extension DashboardModel {
+    /// The last agent, model and effort, for launches without a form.
+    internal static var lastLaunchChoice: (agent: AgentKind, options: AgentLaunchOptions) {
+        let defaults = UserDefaults.standard
+        return (
+            defaults.string(forKey: "agentKind").flatMap(AgentKind.init(rawValue:)) ?? .claudeCode,
+            AgentLaunchOptions(
+                model: defaults.string(forKey: "agentModel").flatMap { $0.isEmpty ? nil : $0 },
+                effort: defaults.string(forKey: "agentEffort").flatMap { $0.isEmpty ? nil : $0 },
+            ),
+        )
+    }
+
     /// Whether a pull request's launch holds a progress log under its
     /// placeholder's path.
     internal func isLaunching(pullRequest number: Int, in repository: Repository) -> Bool {
@@ -16,12 +28,7 @@ public extension DashboardModel {
     /// agent, model and effort, as Shortcuts do, never moving the
     /// selection the list belongs to, or through the new session form.
     func startAgent(onPullRequest number: Int, repository: Repository, immediately: Bool) async {
-        let defaults = UserDefaults.standard
-        let agent = defaults.string(forKey: "agentKind").flatMap(AgentKind.init(rawValue:)) ?? .claudeCode
-        let options = AgentLaunchOptions(
-            model: defaults.string(forKey: "agentModel").flatMap { $0.isEmpty ? nil : $0 },
-            effort: defaults.string(forKey: "agentEffort").flatMap { $0.isEmpty ? nil : $0 },
-        )
+        let (agent, options) = Self.lastLaunchChoice
         guard immediately else {
             launchRetry = LaunchRetry(
                 repositoryPath: repository.path,

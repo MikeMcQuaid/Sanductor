@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SanductorData
 import SanductorDomain
+import SwiftUI
 import TerminalUI
 
 /// The conversations pane's state and actions: listing, titles,
@@ -131,12 +132,15 @@ final class RepositorySessionsModel {
     /// Resumes the selected conversation in the worktree it ran in;
     /// the branch only names the session, so the path's last
     /// component serves.
-    func resumeSelectedHere(onResumed: @escaping @MainActor () async -> Void) {
+    func resumeSelectedHere(
+        marking resumingPaths: Binding<Set<String>>, onResumed: @escaping @MainActor () async -> Void,
+    ) {
         guard let selected, let path = selectedWorktreePath else {
             return
         }
 
         isResuming = true
+        resumingPaths.wrappedValue.insert(path)
         progress?.begin("Resuming here")
         let worktree = resumeWorktree(at: path)
         let work: () async throws -> Void = { [service] in
@@ -144,6 +148,7 @@ final class RepositorySessionsModel {
         }
         Task {
             await resume(Self.name(of: selected), work, onResumed: onResumed)
+            resumingPaths.wrappedValue.remove(path)
         }
     }
 

@@ -27,4 +27,29 @@ struct AutofixTargetTests {
         let closed = RepositoryGroup(repository: repository, items: [item.withoutSession()], defaultBranch: "main")
         #expect(SessionService.automationTarget(state, summary: summary, groups: [closed]) == nil)
     }
+
+    @Test
+    func `a loop's worktree is found without an agent, by branch or by its own path`() {
+        let repository = Repository(name: "repo", path: "/repo")
+        let items = ["main", "feature"].map { branch in
+            WorktreeItem(
+                worktree: Worktree(
+                    repositoryName: "repo", repositoryPath: "/repo", branch: branch, path: "/worktrees/" + branch,
+                ),
+                session: nil,
+                isDirty: false,
+                aheadOfUpstream: 0,
+            )
+        }
+        let groups = [RepositoryGroup(repository: repository, items: items, defaultBranch: "main")]
+        let remote = PullRequestAutomation(repositoryPath: repository.path, number: 1, url: "pr")
+        #expect(SessionService.automationItem(remote, headBranch: "feature", groups: groups) == items[1])
+        #expect(SessionService.automationItem(remote, headBranch: "main", groups: groups) == nil)
+        #expect(SessionService.automationItem(remote, headBranch: nil, groups: groups) == nil)
+        var local = PullRequestAutomation(repositoryPath: repository.path, number: 0, url: "local")
+        local.localWorktreePath = "/worktrees/feature"
+        #expect(SessionService.automationItem(local, headBranch: nil, groups: groups) == items[1])
+        local.localWorktreePath = "/worktrees/main"
+        #expect(SessionService.automationItem(local, headBranch: nil, groups: groups) == nil)
+    }
 }
